@@ -10,7 +10,11 @@ import {
   generateNavLogInput,
   type GenerateNavLogInput,
 } from "../../../src/tools/navigation/generate-nav-log/schema";
-import { windAt, windTriangle } from "../../../src/tools/navigation/generate-nav-log/wind";
+import {
+  levelsNear,
+  windAt,
+  windTriangle,
+} from "../../../src/tools/navigation/generate-nav-log/wind";
 
 const NORTH = [
   { identifier: "A", latitude: 32, longitude: 35 },
@@ -43,6 +47,33 @@ describe("generate_nav_log", () => {
     expect(data.legs.at(-1)?.fuelRemainingLbs).toBeCloseTo(200 - (data.fuel?.tripLbs ?? 0), 0);
     expect(data.formattedHtml).toContain("Navigation Log");
     expect(data.metadata.magneticModel).toMatch(/WMM-2025/);
+  });
+
+  it("descends on a path angle at the descent TAS, and shows the cruise power setting", async () => {
+    const example = generateNavLogTool.meta?.example as Record<string, unknown>;
+    const input = parse({
+      ...example,
+      cruise: { tasKt: 110, fuelFlowPph: 50, powerSetting: "65 % / 2400 rpm" },
+      descent: { tasKt: 115, angleDeg: 3, fuelFlowPph: 40 },
+    });
+    expect(input.descent?.rateFpm).toBe(610); // 115 kt × 101.27 ft/min per kt × tan 3°
+    const result = await generateNavLogTool.execute({
+      ...example,
+      cruise: { tasKt: 110, fuelFlowPph: 50, powerSetting: "65 % / 2400 rpm" },
+      descent: { tasKt: 115, angleDeg: 3, fuelFlowPph: 40 },
+    });
+    if (!result.success) throw new Error(result.error);
+    expect(result.data.cruise).toEqual({
+      tasKt: 110,
+      fuelFlowPph: 50,
+      powerSetting: "65 % / 2400 rpm",
+    });
+    expect(result.data.formattedHtml).toContain("65 % / 2400 rpm, 110 kt TAS, 50 pph");
+    const both = generateNavLogInput.safeParse({
+      ...example,
+      descent: { tasKt: 115, rateFpm: 500, angleDeg: 3 },
+    });
+    expect(both.success).toBe(false);
   });
 
   it("places TOC where the climb time runs out at the climb ground speed", () => {
@@ -267,6 +298,43 @@ describe("nav log winds", () => {
     expect(windAt([], 4000)).toBeNull();
   });
 
+  it("takes the levels of the forecast position nearest a point", () => {
+    const levels = [
+      { altitudeFt: 5000, directionDeg: 360, speedKt: 40, latitude: 32, longitude: 35 },
+      { altitudeFt: 5000, directionDeg: 180, speedKt: 40, latitude: 33, longitude: 35 },
+    ];
+    expect(levelsNear(levels, { latitude: 32.1, longitude: 35 })).toEqual([levels[0]]);
+    expect(levelsNear(levels, { latitude: 32.9, longitude: 35 })).toEqual([levels[1]]);
+    const unplaced = [{ altitudeFt: 5000, directionDeg: 90, speedKt: 10 }];
+    expect(levelsNear(unplaced, { latitude: 0, longitude: 0 })).toBe(unplaced);
+  });
+
+  it("flies each leg in the wind forecast nearest its midpoint", () => {
+    const log = generateNavLog(
+      parse({
+        routePoints: NORTH,
+        cruiseAltitudeFt: 5000,
+        cruise: { tasKt: 100 },
+        winds: [
+          { altitudeFt: 5000, directionDeg: 360, speedKt: 40, latitude: 32, longitude: 35 },
+          { altitudeFt: 5000, directionDeg: 180, speedKt: 40, latitude: 33, longitude: 35 },
+        ],
+      }),
+      JULY_2026,
+    );
+    expect(log.legs[0]?.groundSpeedKt).toBe(60);
+    expect(log.legs[1]?.groundSpeedKt).toBe(140);
+    expect(log.notes.join(" ")).toMatch(/Winds by position/);
+    expect(() =>
+      parse({
+        routePoints: NORTH,
+        cruiseAltitudeFt: 5000,
+        cruise: { tasKt: 100 },
+        winds: [{ altitudeFt: 5000, directionDeg: 0, speedKt: 1, latitude: 32 }],
+      }),
+    ).toThrow(/latitude and longitude together/);
+  });
+
   it("solves the wind triangle (FAA-H-8083-25C ch. 16)", () => {
     const cross = windTriangle(360, 100, { directionDeg: 90, speedKt: 20 });
     expect(cross.trueHeadingDeg).toBeCloseTo(11.54, 1); // asin(20 / 100)
@@ -287,7 +355,7 @@ describe("nav log into generate_flight_briefing", () => {
     const briefing = await generateFlightBriefingTool.execute({
       flight: generateFlightBriefingTool.meta.example.flight,
       navLog: log.data,
-      excludeSections: ["weather", "notams"],
+      excludeSections: ["weather", "notams", "weather_charts"],
     });
     if (!briefing.success) throw new Error(briefing.error);
     expect(briefing.data.sections).toEqual(expect.arrayContaining(["nav_log", "fuel"]));

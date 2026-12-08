@@ -148,7 +148,7 @@ Lays out chart images (SIGWX, wind charts) as an HTML fragment with titles, vali
 | --------- | ---------------------------------------------------------- | ----- |
 | `charts`  | 1–8 of `{ title, url, validTime?, source?, description? }` |       |
 
-Returns `{ formattedHtml, charts[] (title, url, validTime, isEmbedded, lastModifiedUtc, note), skippedCharts[] (title, url, reason) }`. `formattedHtml` can go into a briefing's `chartsHtml`.
+Returns `{ formattedHtml, charts[] (title, url, validTime, isEmbedded, lastModifiedUtc, note), skippedCharts[] (title, url, reason) }`. `formattedHtml` can go into the briefing's `weatherCharts`.
 
 ```ts
 await handlers.generate_weather_charts({
@@ -163,30 +163,42 @@ await handlers.generate_weather_charts({
 
 ### `generate_flight_briefing`
 
-A printable pre-flight briefing for a flight given inline (the `flight` object of [`generate_flight_plan`](#generate_flight_plan)). Weather and NOTAMs come from the caller when given (the `get_metar_taf` / `get_notams` output as it comes) and are fetched otherwise, per airport (departure, destination, alternates; ZZZZ skipped). A failed fetch goes into that airport's `notes`, which are printed in its weather or NOTAM block; the briefing still renders. An empty NOTAM list that may be incomplete reads "No NOTAMs found …; the list may be incomplete", never "No NOTAMs in force". Every other section is filled only from data the caller passes; a section with no data is left out and `notes` says what to pass.
+A complete printable pre-flight briefing for a flight given inline (the `flight` object of [`generate_flight_plan`](#generate_flight_plan)). **Every section is in it by default**, in this order, and only `excludeSections` leaves one out: flight identification, route summary (departure and destination side by side, alternates, cruise, route, ICAO message), navigation log, weight and balance, fuel summary, weather (METAR/TAF), weather charts, NOTAMs, crew notes (an empty box to write in when none are given) and the ICAO flight plan form.
 
-| Parameter         | Type                               | Notes                                                                                                                                                                               |
-| ----------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `flight`          | flight object                      | Required; see `generate_flight_plan`                                                                                                                                                |
-| `metarTaf`        | `get_metar_taf` outputs?           | Up to 4; airports not listed are fetched                                                                                                                                            |
-| `notams`          | `get_notams` outputs?              | Up to 4; airports not listed are fetched                                                                                                                                            |
-| `navLog`          | `generate_nav_log` output?         | `formattedHtml` embedded; `totals` and `fuel` used when present                                                                                                                     |
-| `compliance`      | `check_flight_compliance` output?  | Verdict, failed checks and regulatory fuel                                                                                                                                          |
-| `weightBalance`   | `calculate_weight_balance` output? | `formattedHtml` embedded                                                                                                                                                            |
-| `weatherCharts`   | `generate_weather_charts` output?  | `formattedHtml` embedded                                                                                                                                                            |
-| `crewNotes`       | text?                              | Up to 5,000 characters                                                                                                                                                              |
-| `excludeSections` | section names?                     | `flight_summary`, `weather`, `notams`, `nav_log`, `fuel`, `weight_balance`, `weather_charts`, `crew_notes`, `flight_plan_form`; an excluded weather or NOTAM section is not fetched |
+What the caller passes is used as it comes; what it does not pass, the briefing fetches or computes. From the aircraft type, date/time and route alone it plans the nav log, fuel and times, and weight and balance on the type's profile (once `loading` gives the people, baggage and fuel), as the original ai-aero-tools did:
 
-Returns `{ flight, icaoMessage, missingFields, airports, compliance, sections, notes, generatedAtUtc, formattedHtml }`. Each airport: `role`, `icao`, `name` (bundled database), `weather { metar, taf, source }`, `notams { source, isPossiblyIncomplete, notams[] }` with each NOTAM's `category` and `notes`.
+- **Weather and NOTAMs**: the `get_metar_taf` / `get_notams` output when given, else fetched per airport (departure, destination, alternates; ZZZZ skipped). A failed fetch goes into that airport's `notes`, printed in its block; the briefing still renders. An empty NOTAM list that may be incomplete reads "No NOTAMs found …; the list may be incomplete", never "No NOTAMs in force".
+- **Navigation log**: `navLog` when given, else planned from the flight: `routeString` expanded from the bundled data (airways into their fixes, Item 15 coordinates read; speed/level changes, `DCT` and SID/STAR names skipped, and a point not in the data skipped with a note), `cruiseLevel` (`F`, `A`, `S`, `M`; not `VFR`), `cruiseTasKt` (or `cruiseMach` at the forecast temperature), and GFS winds and temperatures (`get_winds_aloft`'s source) for up to 19 points of the route and the alternate, at FL050, 100, 180, 240 and 300 below the cruise level, the cruise level and the alternate's level, interpolated by altitude; each leg flown in the forecast nearest its midpoint. Without winds (a forecast more than 16 days ahead, or the fetch failed) it is planned in still air, with a note on the page. Every figure in `performance` is used as given: the cruise power setting (`powerSetting` label, `tasKt`, `fuelFlowPph`; its TAS replaces the flight's filed speed for planning, with a note when they differ), climb (`tasKt`, `rateFpm`, `fuelFlowPph`), descent (`tasKt`, `rateFpm` or `angleDeg`, `fuelFlowPph`) and airport elevations. For the rest the original tool's defaults stand in, each named in a "Defaults used" note and in `missingData`: 1,500 fpm climb at 75 % of cruise TAS (85 % above 300 kt), descent on a 3° path at 90 % (95 %), climb fuel 1.3 × and descent fuel 0.5 × cruise, elevations from aviationweather.gov (0 ft when unknown). The alternate is flown direct at `fuelPlan.alternateCruiseLevel`, or by default at about 100 ft per nm of the alternate leg (at least 3,000 ft, never above the cruise level), named in a note and in `missingData`. When a leg is too short to climb and descend at its level, the alternate is planned lower; failing that the alternate, then climb and descent, are dropped, each with a note.
+- **Fuel**: `compliance.fuel` (FAR 91.151 / 91.167 via `check_flight_compliance`) when given, with its verdict; else the fuel along the nav log at `performance.cruise.fuelFlowPph`, or the type's typical cruise fuel flow from the original reference table (flagged as unverified). Contingency defaults to 5 % and the final reserve to 30 min (VFR) or 45 min (IFR), each named in a note. Fuel on board is `fuelPlan.fuelOnboardLbs`, else `loading.fuelGal`, else the flight's endurance (E/) at the cruise fuel flow. Each line shows its time at the cruise fuel flow.
+- **Weight and balance**: `weightBalance` when given, else computed from `loading` (the input of `calculate_weight_balance`). With no `aircraftModel` or `aircraft`, the profile is the built-in one for `flight.aircraftType` (verified for the C152, C172, C182 and PA-28, typical for the other 22 types), and an omitted empty weight takes the profile's typical one. Without `tripFuelGal`, the landing condition uses the nav log's trip fuel.
+- **Weather charts**: `weatherCharts` when given, else the SIGWX chart for each area the flight's airports are in (EUR: B, E, L, U; Middle East: H, O, LL, LC) and, for Europe, the WAFC wind/temperature chart nearest the cruise level, fetched from the allowlisted chart hosts and embedded. A chart that does not load, or is more than 30 hours old, is shown as a link with the reason.
+
+A section that cannot be computed stays in the document with a "Not computed: needs …" box, and is listed in `incompleteSections` and `notes`.
+
+**`missingData`** lists what the user could supply, each item `{ section, ask, isRequired }`, where `ask` is a phrase for the agent to put to the user ("the loading of the C650: weight in pounds at each station used (pilot, copilot, …) and fuel in US gallons"). `isRequired` items left a section incomplete. The others replaced a typical or default value: the type's fuel flow, the alternate's level, the empty weight, an airport elevation, the fuel on board, an IFR alternate, flight plan fields. They are also printed in the section's "Check" box. The agent asks the user for them and generates the briefing again with the answers.
+
+| Parameter         | Type                               | Notes                                                                                                                                                                                                                                |
+| ----------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `flight`          | flight object                      | Required; see `generate_flight_plan`                                                                                                                                                                                                 |
+| `fuelPlan`        | object?                            | `fuelOnboardLbs?`, `alternateCruiseLevel?`, `contingencyPercent?` (5), `finalReserveMin?` (30 VFR, 45 IFR)                                                                                                                           |
+| `performance`     | object?                            | `cruise { powerSetting?, tasKt?, fuelFlowPph? }`, `climb { tasKt?, rateFpm?, fuelFlowPph? }`, `descent { tasKt?, rateFpm? or angleDeg?, fuelFlowPph? }`, `departureElevationFt?`, `destinationElevationFt?`, `alternateElevationFt?` |
+| `loading`         | `calculate_weight_balance` input?  | `stationLoads`, `fuelGal`; `aircraftModel` or `aircraft` (default: the profile of `flight.aircraftType`); `emptyWeightLbs`, `emptyArmIn` (default: typical); `profileOverrides?`; `taxiFuelGal?`, `tripFuelGal?`                     |
+| `metarTaf`        | `get_metar_taf` outputs?           | Up to 4; airports not listed are fetched                                                                                                                                                                                             |
+| `notams`          | `get_notams` outputs?              | Up to 4; airports not listed are fetched                                                                                                                                                                                             |
+| `navLog`          | `generate_nav_log` output?         | Embedded instead of the briefing's own nav log; `totals` and `fuel` used when present                                                                                                                                                |
+| `compliance`      | `check_flight_compliance` output?  | Verdict, failed checks and regulatory fuel                                                                                                                                                                                           |
+| `weightBalance`   | `calculate_weight_balance` output? | Embedded instead of the W&B computed from `loading`                                                                                                                                                                                  |
+| `weatherCharts`   | `generate_weather_charts` output?  | Embedded instead of the charts the briefing fetches                                                                                                                                                                                  |
+| `crewNotes`       | text?                              | Up to 5,000 characters                                                                                                                                                                                                               |
+| `excludeSections` | section names?                     | `flight_summary`, `route_summary`, `nav_log`, `weight_balance`, `fuel`, `weather`, `weather_charts`, `notams`, `crew_notes`, `flight_plan_form`; an excluded section is neither fetched nor computed                                 |
+
+Returns `{ flight, icaoMessage, missingFields, airports, compliance, sections, incompleteSections, missingData, navLog { totals, source }, fuel, weightBalance { isWithinLimits, takeoffWeightLbs, source }, notes, generatedAtUtc, formattedHtml }` (`source` is `given` or `computed`). Each airport: `role`, `icao`, `name` (bundled database), `weather { metar, taf, source }`, `notams { source, isPossiblyIncomplete, notams[] }` with each NOTAM's `category` and `notes`.
 
 - **NOTAM categories** come from the ICAO NOTAM Code (Doc 8126): runway, movement area, threshold, aerodrome, rescue and fire fighting, fuel (MR, MA, MT, FA, FF, FU), ILS/MLS (I) and en-route navaids (N) with an out-of-service condition (LC, AS, AU, AW, AC) are `critical`; taxiways, aprons and stands are `operational`; `K` checklists are `informational`; an `XX` subject or condition falls back to rules on the text (closed runway or aerodrome, unserviceable ILS/VOR/NDB/DME). Critical and operational NOTAMs are shown in full, informational ones up to 20, with a count of the rest.
-- **Fuel**: from `compliance.fuel` (FAR 91.151 / 91.167 via `check_flight_compliance`) when given, else from `navLog.fuel`, labelled as having no regulatory check.
 - **Embedded documents** are sanitized (`sanitizeEmbeddedHtml`): scripts, event handlers, frames, remote images and CSS that loads URLs are removed; their own page header and footer are stripped.
 - The ICAO flight plan form and message are built from `flight` (`icaoMessage` is null with `missingFields` when a mandatory field is missing).
 
 ```ts
-const navLog = (await handlers.generate_nav_log({/* ... */})).data;
-const compliance = (await handlers.check_flight_compliance({/* ... */})).data;
 const { data } = await handlers.generate_flight_briefing({
   flight: {
     aircraftId: "4XCGB",
@@ -198,12 +210,23 @@ const { data } = await handlers.generate_flight_briefing({
     destinationIcao: "LLHA",
     offBlockTime: "0800",
     flightDate: "2026-12-10",
+    cruiseTasKt: 110,
+    cruiseLevel: "A035",
+    routeString: "DCT",
   },
-  navLog,
-  compliance,
+  fuelPlan: { finalReserveMin: 45 },
+  performance: { cruise: { powerSetting: "65 % / 2400 rpm", tasKt: 110, fuelFlowPph: 51 } },
+  loading: {
+    emptyWeightLbs: 1680,
+    emptyArmIn: 39.6,
+    stationLoads: [{ station: "frontSeats", weightLbs: 340 }],
+    fuelGal: 40,
+  },
   crewNotes: "Two circuits at Haifa before the full-stop landing.",
 });
-// data.sections, data.notes, data.formattedHtml
+// data.sections (all ten), data.incompleteSections ([] here), data.missingData, data.formattedHtml
+// The C172's verified C172S profile is used; leave out fuelPlan and loading and the briefing still
+// plans the nav log and fuel (typical 54 pph) and asks for the loading in missingData.
 ```
 
 ---
@@ -356,7 +379,7 @@ await handlers.find_airways_by_waypoint({ identifier: "BALMA" });
 
 **Purpose**: navigation log (OFP style) for a route given as points. Pure calculation: no network, no bundled data.
 
-**Nothing is assumed.** Performance comes from the aircraft's POH or AFM. Without `climb`, the log starts at cruise altitude; without `descent`, it ends there; without `winds`, ground speed equals TAS; without temperatures, OAT and ISA deviation are `null`; a reserve not asked for is not added. The notes say which of these apply.
+**Nothing is assumed.** Performance comes from the aircraft's POH or AFM. Without `climb`, the log starts at cruise altitude; without `descent`, it ends there; without `winds`, ground speed equals TAS (wind levels may carry a `latitude` / `longitude`: each leg then uses the levels of the forecast position nearest its midpoint); without temperatures, OAT and ISA deviation are `null`; a reserve not asked for is not added. The notes say which of these apply.
 
 **Input**
 
@@ -364,9 +387,9 @@ await handlers.find_airways_by_waypoint({ identifier: "BALMA" });
 type NavLogInput = {
   routePoints: { identifier: string; latitude: number; longitude: number; via?: string }[]; // 2-300, in order; via = airway, CVFR or DCT reaching the point (default DCT)
   cruiseAltitudeFt: number; // 500-60,000
-  cruise: { tasKt: number; fuelFlowPph?: number };
+  cruise: { tasKt: number; fuelFlowPph?: number; powerSetting?: string }; // powerSetting: label for the figures, e.g. "65 % / 2400 rpm" or "LRC", shown with them
   climb?: { tasKt: number; rateFpm: number; fuelFlowPph?: number }; // needs departureElevationFt
-  descent?: { tasKt: number; rateFpm: number; fuelFlowPph?: number }; // needs destinationElevationFt
+  descent?: { tasKt: number; rateFpm?: number; angleDeg?: number; fuelFlowPph?: number }; // rateFpm or angleDeg (rate = TAS × 101.27 × tan angle; 3° ≈ 5.3 fpm per knot); needs destinationElevationFt
   departureElevationFt?: number;
   destinationElevationFt?: number;
   winds?: { altitudeFt: number; directionDeg: number; speedKt: number; temperatureC?: number }[]; // by altitude, e.g. from get_winds_aloft
@@ -546,7 +569,7 @@ Returns `{ center, radiusNm, areaSqNm, source, observedAtUtc, aircraftCount, air
 
 ### `get_aircraft_performance`
 
-Characteristics of an aircraft type from the bundled FAA Aircraft Characteristics Database (388 types): ICAO designator, engines, approach category and speed, wingspan, length, tail height, MTOW, MLW, wake category. An exact designator (`C172`, `B738`) gives that type; other text is a word search (`"boeing 737"`), designators that start with it first. With `API_NINJAS_KEY` set, the first match also gets `performanceVariants` from API Ninjas: every variant it lists for the type, each named in `matchedAircraft` (a designator such as `C172` covers the 172 Skyhawk, 172S, 172 RG Cutlass and more), with cruise and max speed, ceiling, range, takeoff and landing ground run, empty and gross weight. Without the key, a note says so. Nothing is estimated.
+Characteristics of an aircraft type from the bundled FAA Aircraft Characteristics Database (388 types): ICAO designator, engines, approach category and speed, wingspan, length, tail height, MTOW, MLW, wake category. An exact designator (`C172`, `B738`) gives that type; other text is a word search (`"boeing 737"`), designators that start with it first. With `API_NINJAS_KEY` set, the first match also gets `performanceVariants` from API Ninjas: every variant it lists for the type, each named in `matchedAircraft` (a designator such as `C172` covers the 172 Skyhawk, 172S, 172 RG Cutlass and more), with cruise and max speed, ceiling, range, takeoff and landing ground run, empty and gross weight. Without the key, a note says so. Each match also carries `typicalCruiseFuelFlowPph`, the type's typical cruise fuel flow from the original ai-aero-tools reference table (null when the table has none; a note says it is typical, not the POH/AFM figure).
 
 | Parameter      | Type             | Notes                   |
 | -------------- | ---------------- | ----------------------- |
@@ -564,23 +587,26 @@ await handlers.get_aircraft_performance({ aircraftType: "C172" });
 
 Ramp, takeoff, landing and zero-fuel weight and CG (CG = Σ moment / Σ weight, FAA-H-8083-1B ch. 2), each checked against the CG envelope at that weight; plus maximum ramp / takeoff / landing / zero-fuel weight, station and combined (baggage) limits, and usable fuel. Normal category (utility for the 152, its only category).
 
-- **Built-in profiles** (`aircraftModel`), from the manufacturer's handbook or type-certificate data sheet, each citing its source in `aircraft.source`:
+- **Verified built-in profiles** (`aircraftModel`; `aircraft.isVerified` true), from the manufacturer's handbook or type-certificate data sheet, each citing its source in `aircraft.source`. The ICAO designators `C172`, `C182`, `P28A` and `PA28` take the `C172S`, `C182T` and `PA-28-181` profiles:
   - `C152` / `C152-LR`: Cessna 152 POH (1985). 1,675 lbs ramp, 1,670 lbs takeoff and landing; forward limit 31.0 in at ≤1,350 lbs to 32.65 in at 1,670 lbs; aft 36.5 in; seats 39 in (33–41); baggage area 1 / child's seat (50–76 in) 120 lbs, area 2 (76–94 in) 40 lbs, 120 lbs together. Standard tanks 24.5 gal usable at 42.0 in; long-range (`C152-LR`) 37.5 gal at 39.5 in.
   - `C172S`: EASA TCDS IM.A.051. 2,550 lbs; forward limit 35.0 in at ≤1,950 lbs to 41.0 in at 2,550 lbs; aft 47.3 in; 53 gal usable at 48.0 in; front seats 34–46 in, rear 73 in; baggage area 1 (82–108 in) 120 lbs, area 2 (108–142 in) 50 lbs, 120 lbs together.
   - `C182T`: EASA TCDS IM.A.052 and the 182T NAV III Pilot's Information Manual. 3,100 lbs takeoff, 2,950 lbs landing; forward 33.0 / 35.5 / 40.9 in at 2,250 / 2,700 / 3,100 lbs; aft 46.0 in; 87 gal usable at 46.5 in; front seats 37 in (32–50), rear 74 in; baggage A (82–109 in) 120 lbs, B (109–124 in) and C (124–134 in) 80 lbs together, A + B + C 200 lbs.
   - `PA-28-181`: EASA TCDS IM.A.234. 2,550 lbs; 82.0–93.0 in at 2,050 lbs, 88.6–93.0 in at 2,550 lbs; 48 gal usable; baggage 200 lbs at 142.8 in.
+- **Typical built-in profiles** (`aircraft.isVerified` false), the original ai-aero-tools reference values for `DA40`, `DA42`, `PA44`, `SR22`, `C208`, `BE58`, `PC12`, `C525`, `C560`, `C650`, `C750`, `CL35`, `GL5T`, `GLEX`, `G550`, `G650`, `E55P`, `B738`, `A320`, `A321`, `B77W` and `E190`. Not checked against the AFM: `notes` and the document say so, and the limits and arms should be checked before relying on them.
+- **Empty weight:** `emptyWeightLbs` and `emptyArmIn` come from the aircraft's own W&B record. Left out (both), a built-in profile's typical empty weight stands in, labelled "Basic empty weight (typical)" and named in `notes`.
+- **Overrides:** `profileOverrides` changes the profile in use (built-in or your own) and keeps the rest: `stations` by id (`armIn`, `armRangeIn`, `maxWeightLbs`, `name`; a new id with `name` and `armIn` adds a station), `maxRampWeightLbs`, `maxTakeoffWeightLbs`, `maxLandingWeightLbs`, `maxZeroFuelWeightLbs`, `fuelArmIn`, `usableFuelGal`, `fuelDensityLbsPerGal`, `cgEnvelope` and `combinedLimits` (these two replace the profile's). `aircraft.overrides` lists every field changed, and `notes` says so.
 - **Any other aircraft:** pass `aircraft`, your own profile from the POH: stations (`id`, `name`, `armIn`, optional `armRangeIn`, `maxWeightLbs`), `combinedLimits`, `fuelArmIn`, `usableFuelGal`, `fuelDensityLbsPerGal` (default 6.0), `cgEnvelope` (`weightLbs`, `forwardLimitIn`, `aftLimitIn`; linear between points, the lightest point's limits below it), maximum weights, `source`.
 
 | Parameter                      | Type                                       | Notes                                                                                                                       |
 | ------------------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
 | `aircraftModel` / `aircraft`   | enum / object                              | Exactly one                                                                                                                 |
-| `emptyWeightLbs`, `emptyArmIn` | number                                     | From the aircraft's own W&B record (required)                                                                               |
+| `emptyWeightLbs`, `emptyArmIn` | number?                                    | From the aircraft's own W&B record; both or neither (default: the profile's typical empty weight)                           |
 | `stationLoads`                 | `{ station, weightLbs, armIn?, label? }[]` | `armIn` only where the station has `armRangeIn`, and inside it; one load per person keeps a persons-on-board count possible |
 | `fuelGal`                      | number                                     | Usable fuel at takeoff                                                                                                      |
 | `taxiFuelGal`                  | number, default 0                          | Adds to the ramp weight                                                                                                     |
 | `tripFuelGal`                  | number?                                    | Gives the landing condition                                                                                                 |
 
-Returns `isWithinLimits`, `checks[]` (`name`, `status`, `details`), `warnings[]`, `conditions[]` (`condition`, `weightLbs`, `cgIn`, `forwardLimitIn`, `aftLimitIn`, `isWithinEnvelope`), `loads[]` (`item`, `station`, `weightLbs`, `armIn`, `momentLbIn`), the weight totals, `stations`, `limits` (the maximum weights and usable fuel the checks used), `envelopeChartSvg` and `formattedHtml`.
+Returns `aircraft` (`name`, `model`, `source`, `isVerified` of the built-in profile, `overrides`), `notes[]` (typical profile or empty weight), `isWithinLimits`, `checks[]` (`name`, `status`, `details`), `warnings[]`, `conditions[]` (`condition`, `weightLbs`, `cgIn`, `forwardLimitIn`, `aftLimitIn`, `isWithinEnvelope`), `loads[]` (`item`, `station`, `weightLbs`, `armIn`, `momentLbIn`), the weight totals, `stations`, `limits` (the maximum weights and usable fuel the checks used), `envelopeChartSvg` and `formattedHtml`.
 
 ```ts
 await handlers.calculate_weight_balance({
@@ -674,7 +700,7 @@ await handlers.detect_overwater_segments({ routePoints, minWaterDistanceNm: 50 }
 
 ### `check_flight_compliance`
 
-Fuel (91.151 / 91.167 and Part 135 / 121 counterparts) and IFR alternate (91.169) checks. Its output feeds the briefing's `prefetchedData.compliance`.
+Fuel (91.151 / 91.167 and Part 135 / 121 counterparts) and IFR alternate (91.169) checks. Its output feeds the briefing's `compliance`.
 
 ```ts
 await handlers.check_flight_compliance({
@@ -758,7 +784,7 @@ await handlers.compare_speed_profiles({
 
 ### `generate_flight_plan`
 
-The ICAO flight plan of a flight given inline: the FPL message (Doc 4444, Appendix 3) and the printable form, with Field 19 when `includeSupplementary` (default true). The message is built only when every mandatory field is given; otherwise `icaoMessage` is null and `missingFields` lists what is missing.
+The ICAO flight plan of a flight given inline: the FPL message (Doc 4444, Appendix 3) and the printable form, with Field 19 when `includeSupplementary` (default true). The message is built only when every mandatory field is given; otherwise `icaoMessage` is null and `missingFields` lists what is missing. The form follows the paper form's layout: priority, addressee and originator boxes, Field 9 split into number, type and wake category, Field 15 with its speed / level changes line, Field 19 check boxes (emergency radio, survival equipment, jackets, dinghy cover), and the filed-by / accepted-by block.
 
 The `flight` object (shared by the three document tools), by ICAO field:
 

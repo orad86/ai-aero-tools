@@ -1,5 +1,6 @@
 // Winds for the nav log: the wind at an altitude from forecast levels, and the wind triangle.
 
+import { distanceNm, type GeoPoint } from "../../../utils/geodesy";
 import type { WindLevel } from "./schema";
 
 export interface WindAt {
@@ -42,6 +43,30 @@ function blend(lower: WindLevel, upper: WindLevel, fraction: number): Omit<WindA
       ? lower.temperatureC + (upper.temperatureC - lower.temperatureC) * fraction
       : null;
   return { directionDeg: speedKt < 0.5 ? 0 : direction, speedKt, temperatureC };
+}
+
+const positionOf = (level: WindLevel): GeoPoint | null =>
+  level.latitude === undefined || level.longitude === undefined
+    ? null
+    : { latitude: level.latitude, longitude: level.longitude };
+
+/**
+ * The levels that apply at `point`: when levels carry positions, those of the forecast position
+ * nearest it (plus any level without a position); otherwise all of them.
+ */
+export function levelsNear(levels: readonly WindLevel[], point: GeoPoint): readonly WindLevel[] {
+  let nearest: GeoPoint | null = null;
+  for (const level of levels) {
+    const position = positionOf(level);
+    if (position && (!nearest || distanceNm(point, position) < distanceNm(point, nearest)))
+      nearest = position;
+  }
+  if (!nearest) return levels;
+  const at = nearest;
+  return levels.filter((level) => {
+    const position = positionOf(level);
+    return !position || (position.latitude === at.latitude && position.longitude === at.longitude);
+  });
 }
 
 /**

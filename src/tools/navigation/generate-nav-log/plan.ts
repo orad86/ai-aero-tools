@@ -2,7 +2,7 @@
 // wind at the phase's altitude, giving heading, ground speed, time and fuel, row by row.
 
 import { isaTemperatureC } from "../../../utils/atmosphere";
-import { round } from "../../../utils/geodesy";
+import { intermediatePoint, round, type GeoPoint } from "../../../utils/geodesy";
 import { toMagneticDeg } from "../../../utils/magnetic/wmm";
 import { icaoRouteString, routeLeg, wholeCourseDeg } from "../shared/route-legs";
 import {
@@ -14,7 +14,7 @@ import {
   type Segment,
 } from "./profile";
 import type { NavLogPoint, WindLevel } from "./schema";
-import { windAt, windTriangle, type WindAt } from "./wind";
+import { levelsNear, windAt, windTriangle, type WindAt } from "./wind";
 
 export interface PhaseSpec {
   tasKt: number;
@@ -109,18 +109,22 @@ function windAltitudeFt(spec: PlanSpec, phase: Phase): number {
   return spec.cruiseAltitudeFt;
 }
 
-const windFor = (spec: PlanSpec, phase: Phase): WindAt | null =>
-  spec.winds ? windAt(spec.winds, windAltitudeFt(spec, phase)) : null;
+/** Wind for a phase at `point` (the forecast position nearest it, when the levels carry positions). */
+const windFor = (spec: PlanSpec, phase: Phase, point: GeoPoint): WindAt | null =>
+  spec.winds ? windAt(levelsNear(spec.winds, point), windAltitudeFt(spec, phase)) : null;
 
+/** Ground speed for the TOC / TOD search: the climb's wind near departure, the descent's near arrival. */
 function groundSpeedKt(spec: PlanSpec, phase: Phase, trackDeg: number): number {
   const { tasKt } = phaseSpec(spec, phase);
-  const wind = windFor(spec, phase);
+  const point = phase === "descent" ? spec.points[spec.points.length - 1] : spec.points[0];
+  const wind = point ? windFor(spec, phase, point) : null;
   return wind ? windTriangle(trackDeg, tasKt, wind).groundSpeedKt : tasKt;
 }
 
 function fly(segment: Segment, spec: PlanSpec): Flown {
   const performance = phaseSpec(spec, segment.phase);
-  const wind = windFor(spec, segment.phase);
+  const middle = intermediatePoint(segment.from, segment.to, 0.5);
+  const wind = windFor(spec, segment.phase, middle);
   const triangle = wind ? windTriangle(segment.trackDeg, performance.tasKt, wind) : null;
   const groundSpeed = triangle?.groundSpeedKt ?? performance.tasKt;
   const eteMin = (segment.distanceNm / groundSpeed) * 60;

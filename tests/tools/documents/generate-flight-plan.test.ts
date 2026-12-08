@@ -120,7 +120,7 @@ describe("generate_flight_plan", () => {
     expect(result.success).toBe(false);
   });
 
-  it("prints Field 19 only when asked, and escapes its free text", async () => {
+  it("lays the form out like the paper form: Field 9 split, Field 19 check boxes, filing blocks", async () => {
     const flight = {
       ...EXAMPLE_FLIGHT,
       supplementary: {
@@ -134,12 +134,27 @@ describe("generate_flight_plan", () => {
     const withSupplementary = await plan(flight);
     expect(withSupplementary.formattedHtml).not.toContain("<script>");
     expect(withSupplementary.formattedHtml).toContain("&lt;script&gt;");
-    expect(withSupplementary.formattedHtml).toContain('<span class="box on">ELT</span>');
-    expect(withSupplementary.formattedHtml).toContain('<span class="box">UHF</span>');
-    expect(withSupplementary.formattedHtml).toContain("1 / 4 persons / covered / ORANGE");
-    expect(withSupplementary.formattedHtml).toContain("0430");
+    const html = withSupplementary.formattedHtml;
+    expect(html).toContain('<span class="checkbox checked"></span>ELT');
+    expect(html).toContain('<span class="checkbox"></span>UHF');
+    expect(html).toContain(
+      'NUMBER 1 CAPACITY 4 <span class="checkbox checked"></span>COVER COLOUR ORANGE',
+    );
+    expect(html).toContain("E/ 0430");
+    expect(html).toContain("A/ WHITE &lt;b&gt;RED&lt;/b&gt;");
+    for (const label of [
+      "Priority",
+      "Addressee(s)",
+      "Originator",
+      "Type of aircraft",
+      "Wake turbulence cat.",
+      "Filed by",
+      "Accepted by",
+    ])
+      expect(html).toContain(`<div class="label">${label}</div>`);
+    expect(html).toContain("← SPEED / LEVEL CHANGES");
     const without = await plan(flight, { includeSupplementary: false });
-    expect(without.formattedHtml).not.toContain("Supplementary information");
+    expect(without.formattedHtml).not.toContain("SUPPLEMENTARY INFORMATION");
   });
 });
 

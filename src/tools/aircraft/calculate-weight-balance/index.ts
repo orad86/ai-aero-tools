@@ -11,11 +11,15 @@ export const calculateWeightBalanceTool = defineTool({
   description:
     "Weight and balance for one loading: ramp, takeoff, landing and zero-fuel weights and CG, checked against " +
     "the CG envelope, maximum weights, station and baggage limits and usable fuel. " +
-    "Inputs: aircraftModel (built-in C152, C152-LR (long-range tanks), C172S, C182T or PA-28-181, from the " +
-    "handbook or type-certificate data) or aircraft (your own " +
-    "profile: stations with arms, envelope, limits), emptyWeightLbs and emptyArmIn from the aircraft's W&B record, " +
+    "Inputs: aircraftModel (built-in: C152, C152-LR (long-range tanks), C172S, C182T or PA-28-181 from the " +
+    "handbook or type-certificate data; DA40, DA42, PA44, SR22, C208, BE58, PC12, C525, C560, C650, C750, CL35, " +
+    "GL5T, GLEX, G550, G650, E55P, B738, A320, A321, B77W, E190 with typical values, flagged as unverified) or " +
+    "aircraft (your own profile: stations with arms, envelope, limits), optional profileOverrides (stations " +
+    "changed by id or added: armIn, armRangeIn, maxWeightLbs; maximum weights, fuel arm and capacity, " +
+    "envelope, combined limits; the rest of the profile kept), emptyWeightLbs and emptyArmIn from the " +
+    "aircraft's W&B record (default: the profile's typical empty weight, flagged in notes), " +
     "stationLoads (station id, weightLbs, optional armIn), fuelGal, optional taxiFuelGal and tripFuelGal. " +
-    "Returns isWithinLimits, checks, conditions (weight, cgIn and limits at takeoff / landing / zero fuel), loads, " +
+    "Returns aircraft (isVerified, overrides), isWithinLimits, notes (typical values and overrides used), checks, conditions (weight, cgIn and limits at takeoff / landing / zero fuel), loads, " +
     "stations, envelopeChartSvg and formattedHtml. Normal category only. " +
     "Pairs well with: calculate_fuel_profile, get_aircraft_performance.",
   input: calculateWeightBalanceInput,

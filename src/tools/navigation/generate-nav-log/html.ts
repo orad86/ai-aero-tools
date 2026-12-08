@@ -139,16 +139,25 @@ export function navLogHtml(result: NavLogResult): string {
   const alternate = result.alternate
     ? section(`Alternate: ${result.destination} to ${result.alternate.airport}`, result.alternate)
     : "";
+  const { tasKt, fuelFlowPph, powerSetting } = result.cruise;
+  const cruise = [
+    altitude(result.cruiseAltitudeFt),
+    powerSetting,
+    `${String(tasKt)} kt TAS`,
+    fuelFlowPph === null ? null : `${String(fuelFlowPph)} pph`,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(", ");
   const content = `
   ${summaryCards(result)}
   <p>${escapeHtml(`Route: ${result.routeString}`)}</p>
+  <p>${escapeHtml(`Cruise: ${cruise}`)}</p>
   <table>
     <thead><tr>${header}</tr></thead>
     ${section(`${result.departure} to ${result.destination}`, result)}${alternate}
   </table>
   ${fuelTable(result.fuel)}
   ${generateAlert({ title: "Notes", items: result.notes, type: "info" })}`;
-  const cruise = altitude(result.cruiseAltitudeFt);
   return generateHtmlDocument({
     title: "Navigation Log",
     subtitle: `${result.departure} → ${result.destination}`,

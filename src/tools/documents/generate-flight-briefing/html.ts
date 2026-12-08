@@ -1,18 +1,21 @@
 // The briefing as one HTML document (formattedHtml): its own sections plus the documents of the
 // other tools, embedded, and the ICAO flight plan form.
 
-import { DESIGN_TOKENS, generateHtmlDocument } from "../../../utils/html-templates";
+import { DESIGN_TOKENS, generateAlert, generateHtmlDocument } from "../../../utils/html-templates";
 import { FLIGHT_PLAN_STYLES, flightPlanForm } from "../generate-flight-plan/html";
+import type { ComputedSections } from "./compute";
 import { embeddableHtml } from "./embed";
+import { fuelBlock } from "./html-fuel";
 import {
   crewNotesBlock,
-  flightSummary,
-  fuelBlock,
+  flightIdentification,
+  notComputed,
   notamBlock,
+  routeSummary,
   section,
   weatherBlock,
 } from "./html-sections";
-import type { BriefingResult } from "./logic";
+import type { Briefing } from "./logic";
 import type { BriefingSection, GenerateFlightBriefingInput } from "./schema";
 
 const colors = DESIGN_TOKENS.colors;
@@ -33,58 +36,97 @@ const STYLES = `
   .notam.critical { border-left-color: ${colors.danger}; background: #fef2f2; }
   .notam.operational { border-left-color: ${colors.warning}; background: #fffbeb; }
   .crew-notes { background: #fffef0; border: 1px solid ${colors.warning}; border-radius: 4px; padding: 10px; white-space: pre-wrap; }
+  .crew-notes.empty { min-height: 80px; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .two-col > * { min-width: 0; }
+  .not-computed { background: ${colors.background.secondary}; border: 1px dashed ${colors.border.dark}; border-radius: 4px; padding: 10px; color: ${colors.text.muted}; }
   tr.bold td { font-weight: 700; }
   @media print { .section { page-break-inside: avoid; } }
 ${FLIGHT_PLAN_STYLES}
 `;
 
 const TITLES: Record<BriefingSection, string> = {
-  flight_summary: "Flight summary",
-  weather: "Weather (METAR / TAF)",
-  notams: "NOTAMs",
+  flight_summary: "Flight identification",
+  route_summary: "Route summary",
   nav_log: "Navigation log",
-  fuel: "Fuel",
   weight_balance: "Weight and balance",
+  fuel: "Fuel summary",
+  weather: "Weather briefing (METAR / TAF)",
   weather_charts: "Weather charts",
-  crew_notes: "Crew notes",
+  notams: "NOTAM briefing",
+  crew_notes: "Crew briefing notes",
   flight_plan_form: "ICAO flight plan form",
 };
 
-/** An embedded document, or nothing when it was not passed. */
-const embed = (document: { formattedHtml: string } | undefined) =>
+/** An embedded document (given or computed), or nothing. */
+const embed = (document: { formattedHtml: string } | null) =>
   document ? embeddableHtml(document.formattedHtml) : "";
+
+function computedContent(
+  name: "nav_log" | "weight_balance" | "weather_charts" | "fuel",
+  input: GenerateFlightBriefingInput,
+  computed: ComputedSections,
+): string {
+  switch (name) {
+    case "nav_log":
+      return embed(computed.navLog);
+    case "weight_balance":
+      return embed(computed.weightBalance);
+    case "weather_charts":
+      return embed(computed.weatherCharts);
+    case "fuel":
+      return fuelBlock(
+        input.compliance,
+        computed.navLog?.fuel ?? null,
+        computed.navLog?.cruiseFuelFlowPph ?? null,
+      );
+  }
+}
 
 function sectionContent(
   name: BriefingSection,
   input: GenerateFlightBriefingInput,
-  result: BriefingResult,
+  { result, computed }: Briefing,
 ): string {
   switch (name) {
     case "flight_summary":
-      return flightSummary(input.flight, result.icaoMessage, result.missingFields);
+      return flightIdentification(input.flight);
+    case "route_summary":
+      return routeSummary({
+        ...result,
+        flight: input.flight,
+        totals: result.navLog?.totals ?? null,
+      });
     case "weather":
       return weatherBlock(result.airports);
     case "notams":
       return notamBlock(result.airports);
-    case "nav_log":
-      return embed(input.navLog);
-    case "fuel":
-      return fuelBlock(input.compliance, input.navLog);
-    case "weight_balance":
-      return embed(input.weightBalance);
-    case "weather_charts":
-      return embed(input.weatherCharts);
     case "crew_notes":
       return crewNotesBlock(input.crewNotes);
     case "flight_plan_form":
       return flightPlanForm(input.flight, true);
+    default:
+      return computedContent(name, input, computed);
   }
 }
 
-export function briefingHtml(input: GenerateFlightBriefingInput, result: BriefingResult): string {
+export function briefingHtml(input: GenerateFlightBriefingInput, briefing: Briefing): string {
   const { flight } = input;
+  const { result, computed } = briefing;
   const content = result.sections
-    .map((name, index) => section(index + 1, TITLES[name], sectionContent(name, input, result)))
+    .map((name, index) => {
+      const needs = computed.needs[name];
+      const asks = result.missingData
+        .filter((item) => item.section === name && !item.isRequired)
+        .map((item) => `Not given: ${item.ask}.`);
+      const check = generateAlert({
+        title: "Check",
+        items: [...(computed.sectionNotes[name] ?? []), ...asks],
+        type: "warning",
+      });
+      const body = needs ? notComputed(needs) : check + sectionContent(name, input, briefing);
+      return section(index + 1, TITLES[name], body);
+    })
     .join("");
   return generateHtmlDocument({
     title: "Flight Briefing",

@@ -1,14 +1,30 @@
-// generate_flight_briefing: given data is used as is, missing weather and NOTAMs are fetched,
-// sections without data are left out, and everything from the caller is escaped or sanitized.
+// generate_flight_briefing: every section by default; given data is used as is, missing weather and
+// NOTAMs are fetched, the nav log, fuel, W&B and charts are computed when the caller passed none, a
+// section that cannot be computed says what it needs, and everything from the caller is escaped.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getMetarTafMock, getNotamsMock } = vi.hoisted(() => ({
-  getMetarTafMock: vi.fn(),
-  getNotamsMock: vi.fn(),
+const { getMetarTafMock, getNotamsMock, getWindsAloftMock, fetchChartImageMock, awcAirportMock } =
+  vi.hoisted(() => ({
+    getMetarTafMock: vi.fn(),
+    getNotamsMock: vi.fn(),
+    getWindsAloftMock: vi.fn(),
+    fetchChartImageMock: vi.fn(),
+    awcAirportMock: vi.fn(),
+  }));
+vi.mock("../../../src/tools/airspace/get-airport/awc-airport", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  fetchAwcAirport: awcAirportMock,
 }));
 vi.mock("../../../src/tools/weather/get-metar-taf/logic", () => ({ getMetarTaf: getMetarTafMock }));
 vi.mock("../../../src/tools/airspace/get-notams/logic", () => ({ getNotams: getNotamsMock }));
+vi.mock("../../../src/tools/weather/get-winds-aloft/logic", () => ({
+  getWindsAloft: getWindsAloftMock,
+}));
+vi.mock("../../../src/utils/weather/chart-image", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  fetchChartImage: fetchChartImageMock,
+}));
 
 import { EXAMPLE_FLIGHT, generateFlightBriefingTool } from "../../../src/tools/documents";
 import { MAX_INFORMATIONAL_NOTAMS } from "../../../src/tools/documents/generate-flight-briefing/html-sections";
@@ -39,10 +55,36 @@ beforeEach(() => {
     isPossiblyIncomplete: false,
     notes: [],
   }));
+  getWindsAloftMock
+    .mockReset()
+    .mockImplementation(
+      async ({ points }: { points: { latitude: number; longitude: number }[] }) => ({
+        points: points.map((point) => ({
+          ...point,
+          windDirectionDeg: 270,
+          windSpeedKt: 20,
+          temperatureC: 10,
+        })),
+      }),
+    );
+  awcAirportMock.mockReset().mockResolvedValue({ elevationFt: 100 });
+  fetchChartImageMock.mockReset().mockResolvedValue({
+    isEmbedded: true,
+    src: "data:image/png;base64,iVBORw0KGgo=",
+    lastModifiedUtc: null,
+  });
 });
 
+const LOADING = {
+  aircraftModel: "C172S",
+  emptyWeightLbs: 1680,
+  emptyArmIn: 39.6,
+  stationLoads: [{ station: "frontSeats", weightLbs: 340 }],
+  fuelGal: 40,
+};
+
 describe("generate_flight_briefing", () => {
-  it("fetches weather and NOTAMs for each airport and lists the sections it left out", async () => {
+  it("is complete by default: every section, fetched weather and NOTAMs, its own nav log and charts", async () => {
     const data = await brief({});
     expect(getMetarTafMock).toHaveBeenCalledTimes(2);
     expect(data.airports.map((airport) => [airport.role, airport.icao, airport.name])).toEqual([
@@ -55,15 +97,255 @@ describe("generate_flight_briefing", () => {
       source: "fetched",
     });
     expect(data.airports[0]?.notams?.notams[0]?.category).toBe("critical");
-    expect(data.sections).toEqual(["flight_summary", "weather", "notams", "flight_plan_form"]);
-    expect(data.notes).toEqual([
-      "No nav_log section: pass generate_nav_log output as navLog.",
-      expect.stringContaining("No fuel section"),
-      expect.stringContaining("No weight_balance section"),
-      expect.stringContaining("No weather_charts section"),
+    expect(data.sections).toEqual([
+      "flight_summary",
+      "route_summary",
+      "nav_log",
+      "weight_balance",
+      "fuel",
+      "weather",
+      "weather_charts",
+      "notams",
+      "crew_notes",
+      "flight_plan_form",
     ]);
+    expect(data.navLog?.source).toBe("computed");
+    expect(data.navLog?.totals?.distanceNm).toBeGreaterThan(15);
+    // fuel from the C172's typical cruise fuel flow; W&B needs the loading
+    expect(data.incompleteSections.map((item) => item.section)).toEqual(["weight_balance"]);
+    expect(data.fuel?.tripLbs).toBeGreaterThan(0);
+    expect(data.missingData).toEqual(
+      expect.arrayContaining([
+        {
+          section: "weight_balance",
+          ask: expect.stringContaining("the loading of the C172"),
+          isRequired: true,
+        },
+        { section: "fuel", ask: expect.stringContaining("typical 54 pph"), isRequired: false },
+        {
+          section: "nav_log",
+          ask: expect.stringContaining("climb and descent performance"),
+          isRequired: false,
+        },
+      ]),
+    );
+    expect(data.notes).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("weight_balance not computed: needs the loading of the C172"),
+        expect.stringContaining("Cruise fuel flow 54 pph is the typical value for the C172"),
+      ]),
+    );
+    expect(data.formattedHtml).toContain("Not computed:</strong> needs the loading of the C172");
+    expect(data.formattedHtml).toContain("Not given: the C172&#39;s cruise power setting");
+    expect(data.formattedHtml).toContain("SIGWX FL100-450 Middle East");
+    expect(data.formattedHtml).toContain("data:image/png;base64,");
     expect(data.icaoMessage).toContain("(FPL-4XCGB-VG");
     expect(data.formattedHtml).toContain("RWY 16/34 CLSD");
+    expect(data.formattedHtml).toContain('<div class="crew-notes empty">');
+  });
+
+  it("computes fuel along its nav log and W&B from the loading, with the nav log's trip fuel", async () => {
+    const data = await brief({
+      fuelPlan: { finalReserveMin: 30 },
+      performance: { cruise: { fuelFlowPph: 51 } },
+      loading: LOADING,
+    });
+    expect(data.incompleteSections).toEqual([]);
+    expect(data.fuel?.tripLbs).toBeGreaterThan(0);
+    expect(data.fuel?.finalReserveLbs).toBe(25.5);
+    expect(data.fuel?.onboardLbs).toBe(240);
+    expect(data.weightBalance).toEqual({
+      isWithinLimits: true,
+      takeoffWeightLbs: 2260,
+      source: "computed",
+    });
+    expect(data.notes).toEqual(
+      expect.arrayContaining([
+        "Fuel on board taken from loading.fuelGal.",
+        "Landing weight uses the nav log's trip fuel.",
+      ]),
+    );
+    expect(data.formattedHtml).toContain("Final reserve");
+    expect(data.formattedHtml).toContain("5 % contingency");
+    // only the climb and descent defaults are left to ask for
+    expect(data.missingData.map((item) => item.section)).toEqual(["nav_log"]);
+  });
+
+  it("flies each leg in the winds forecast nearest it", async () => {
+    await brief({ performance: { cruise: { fuelFlowPph: 51 } } });
+    expect(getWindsAloftMock).toHaveBeenCalledWith(
+      expect.objectContaining({ flightLevel: 35, timeUtc: "2026-12-10T08:00:00Z" }),
+    );
+  });
+
+  it("plans in still air and keeps the charts as links when the fetches fail", async () => {
+    getWindsAloftMock.mockRejectedValue(new Error("open-meteo down"));
+    fetchChartImageMock.mockResolvedValue({ isEmbedded: false, reason: "HTTP 503" });
+    const data = await brief({});
+    expect(data.navLog?.source).toBe("computed");
+    expect(data.notes).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("Winds aloft not available (open-meteo down)"),
+        expect.stringContaining("not embedded: HTTP 503"),
+      ]),
+    );
+    expect(data.formattedHtml).toContain("Winds aloft not available (open-meteo down)");
+  });
+
+  it("says what a section needs when it cannot be computed", async () => {
+    const data = await brief({ flight: { ...FLIGHT, cruiseLevel: "VFR" } });
+    expect(data.incompleteSections).toEqual(
+      expect.arrayContaining([
+        { section: "nav_log", needs: expect.stringContaining("cruiseLevel") },
+        { section: "fuel", needs: expect.stringContaining("a navigation log") },
+      ]),
+    );
+    expect(data.missingData).toContainEqual({
+      section: "nav_log",
+      ask: expect.stringContaining("cruiseLevel"),
+      isRequired: true,
+    });
+    expect(data.sections).toContain("nav_log");
+  });
+
+  it("plans a jet from its type alone: typical fuel flow, typical W&B profile, asks for the rest", async () => {
+    const flight = {
+      ...FLIGHT,
+      aircraftId: "4XABC",
+      aircraftType: "C650",
+      flightRules: "I",
+      departureIcao: "LLBG",
+      destinationIcao: "LCLK",
+      alternateIcao: undefined,
+      routeString: "DCT",
+      cruiseTasKt: 450,
+      cruiseLevel: "F350",
+    };
+    const data = await brief({
+      flight,
+      loading: {
+        stationLoads: [
+          { station: "pilot", weightLbs: 190 },
+          { station: "copilot", weightLbs: 190 },
+        ],
+        fuelGal: 900,
+      },
+    });
+    expect(data.fuel?.tripLbs).toBeGreaterThan(0);
+    expect(data.weightBalance?.source).toBe("computed");
+    expect(data.formattedHtml).toContain("typical values");
+    const asks = data.missingData.map((item) => [item.section, item.isRequired, item.ask]);
+    expect(asks).toEqual(
+      expect.arrayContaining([
+        ["fuel", false, expect.stringContaining("C650's cruise power setting")],
+        ["fuel", false, expect.stringContaining("destination alternate")],
+        ["weight_balance", false, expect.stringContaining("basic empty weight and arm")],
+      ]),
+    );
+  });
+
+  it("flies the alternate at the level given, else at about 100 ft per nm of its leg, and asks", async () => {
+    const flight = {
+      ...FLIGHT,
+      aircraftType: "C650",
+      flightRules: "I",
+      departureIcao: "LLBG",
+      destinationIcao: "LROP",
+      alternateIcao: "LRCL",
+      routeString: "DCT",
+      cruiseTasKt: 450,
+      cruiseLevel: "F360",
+    };
+    const byDefault = await brief({ flight, excludeSections: ["weight_balance"] });
+    expect(byDefault.fuel?.alternateLbs).toBeGreaterThan(0);
+    expect(byDefault.notes).toContainEqual(
+      expect.stringMatching(/^Alternate cruise altitude 16000 ft is a default/),
+    );
+    expect(byDefault.missingData).toContainEqual({
+      section: "fuel",
+      ask: expect.stringContaining("fuelPlan.alternateCruiseLevel"),
+      isRequired: false,
+    });
+    const given = await brief({
+      flight,
+      fuelPlan: { alternateCruiseLevel: "F120" },
+      excludeSections: ["weight_balance"],
+    });
+    expect(given.notes.join(" ")).not.toMatch(/Alternate cruise altitude/);
+    expect(given.missingData.map((item) => item.ask).join(" ")).not.toMatch(/alternateCruiseLevel/);
+  });
+
+  it("plans with every performance override given, and asks for none of them", async () => {
+    const data = await brief({
+      performance: {
+        cruise: { powerSetting: "75 % / 2500 rpm", tasKt: 120, fuelFlowPph: 60 },
+        climb: { tasKt: 80, rateFpm: 800, fuelFlowPph: 70 },
+        descent: { tasKt: 115, angleDeg: 4, fuelFlowPph: 40 },
+        departureElevationFt: 120,
+        destinationElevationFt: 30,
+      },
+    });
+    expect(awcAirportMock).not.toHaveBeenCalled();
+    expect(data.formattedHtml).toContain("75 % / 2500 rpm, 120 kt TAS, 60 pph");
+    expect(data.notes).toContainEqual(
+      expect.stringContaining(
+        "Planned at 120 kt TAS (performance.cruise); the flight plan files 110 kt",
+      ),
+    );
+    expect(data.notes.join(" ")).not.toMatch(/Defaults used|typical value/);
+    const asks = data.missingData.map((item) => item.ask).join(" ");
+    expect(asks).not.toMatch(/climb and descent|power setting|elevation/);
+  });
+
+  it("names only the climb and descent defaults it used", async () => {
+    const data = await brief({ performance: { climb: { rateFpm: 2500 } } });
+    const defaults = data.notes.find((note) => note.startsWith("Defaults used"));
+    expect(defaults).toContain("climb TAS 83 kt");
+    expect(defaults).toContain("3° descent path");
+    expect(defaults).not.toContain("1500 fpm");
+    expect(data.missingData).toContainEqual({
+      section: "nav_log",
+      ask: expect.stringContaining("performance.climb and performance.descent"),
+      isRequired: false,
+    });
+  });
+
+  it("refuses a descent given both a rate and an angle", async () => {
+    const result = await generateFlightBriefingTool.execute({
+      flight: FLIGHT,
+      performance: { descent: { rateFpm: 500, angleDeg: 3 } },
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("rateFpm or angleDeg");
+  });
+
+  it("asks for the fuel flow and a profile when the type has none built in", async () => {
+    const flight = { ...FLIGHT, aircraftType: "B744", cruiseTasKt: 480, cruiseLevel: "F350" };
+    const data = await brief({ flight });
+    expect(data.navLog?.source).toBe("computed");
+    expect(data.fuel?.tripLbs ?? null).toBeNull();
+    expect(data.incompleteSections).toEqual(
+      expect.arrayContaining([
+        {
+          section: "weight_balance",
+          needs: expect.stringContaining("B744's weight-and-balance profile"),
+        },
+        { section: "fuel", needs: expect.stringContaining("cruise fuel flow") },
+      ]),
+    );
+    expect(data.missingData.filter((item) => item.isRequired).map((item) => item.section)).toEqual([
+      "fuel",
+      "weight_balance",
+    ]);
+  });
+
+  it("leaves out only the sections asked for", async () => {
+    const data = await brief({
+      excludeSections: ["weather_charts", "nav_log", "fuel", "weight_balance"],
+    });
+    expect(data.sections).not.toContain("weather_charts");
+    expect(fetchChartImageMock).not.toHaveBeenCalled();
+    expect(getWindsAloftMock).not.toHaveBeenCalled();
   });
 
   it("uses get_metar_taf and get_notams output as given and fetches nothing for it", async () => {
@@ -207,6 +489,8 @@ describe("generate_flight_briefing", () => {
     };
     const data = await brief({ navLog });
     expect(data.sections).toEqual(expect.arrayContaining(["nav_log", "fuel"]));
+    expect(data.navLog?.source).toBe("given");
+    expect(getWindsAloftMock).not.toHaveBeenCalled();
     expect(data.formattedHtml).toContain("LEG-ROW");
     expect(data.formattedHtml).not.toContain("Nav Log Header");
     expect(data.formattedHtml).toContain("Short by");
