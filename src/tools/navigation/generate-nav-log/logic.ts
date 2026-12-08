@@ -38,6 +38,8 @@ export interface NavLogResult extends NavLogRoute {
   departure: string;
   destination: string;
   aircraftType: string | null;
+  /** The cruise figures planned with, and the power setting they are for. */
+  cruise: { tasKt: number; fuelFlowPph: number | null; powerSetting: string | null };
   departureTimeUtc: string | null;
   fuel: FuelSummary | null;
   alternate: (NavLogRoute & { airport: string }) | null;
@@ -124,6 +126,22 @@ function fuelSummary(
   };
 }
 
+function windNotes(winds: GenerateNavLogInput["winds"]): string[] {
+  if (!winds)
+    return [
+      "No winds given: ground speed equals TAS.",
+      "No temperatures given: no OAT or ISA deviation.",
+    ];
+  return [
+    winds.some((level) => level.latitude !== undefined)
+      ? "Winds by position: each leg uses the forecast position nearest its midpoint."
+      : "",
+    winds.some((level) => level.temperatureC !== undefined)
+      ? "ISA deviation takes the altitude as pressure altitude."
+      : "No temperatures given: no OAT or ISA deviation.",
+  ];
+}
+
 function profileNotes(input: GenerateNavLogInput): string[] {
   return [
     input.climb ? "" : "No climb performance given: the log starts at cruise altitude.",
@@ -131,10 +149,7 @@ function profileNotes(input: GenerateNavLogInput): string[] {
     input.climb || input.descent
       ? "Climb and descent use the wind at the middle of the climb or descent and constant rates."
       : "",
-    input.winds ? "" : "No winds given: ground speed equals TAS.",
-    input.winds?.some((level) => level.temperatureC !== undefined)
-      ? "ISA deviation takes the altitude as pressure altitude."
-      : "No temperatures given: no OAT or ISA deviation.",
+    ...windNotes(input.winds),
     input.routePoints.some((point) => point.via === "CVFR")
       ? "Distances are great circles between the points, not CVFR corridor lengths."
       : "",
@@ -210,6 +225,11 @@ export function generateNavLog(input: GenerateNavLogInput, now = new Date()): Na
     departure: identifierAt(input.routePoints, 0),
     destination: identifierAt(input.routePoints, -1),
     aircraftType: input.aircraftType ?? null,
+    cruise: {
+      tasKt: input.cruise.tasKt,
+      fuelFlowPph: input.cruise.fuelFlowPph ?? null,
+      powerSetting: input.cruise.powerSetting ?? null,
+    },
     departureTimeUtc: input.departureTimeUtc ?? null,
     ...routeOutput(main, input.cruiseAltitudeFt),
     fuel,

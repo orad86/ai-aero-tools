@@ -1,8 +1,11 @@
-// generate_flight_briefing: gathers the airports' weather and NOTAMs (as given, else fetched) and
-// decides which sections the document has. html.ts renders it.
+// generate_flight_briefing: every section unless excluded. Gathers the airports' weather and NOTAMs
+// (as given, else fetched) and computes the nav log, fuel, W&B and charts the caller passed no output
+// for. html.ts renders it.
 
 import { icaoFlightPlanMessage } from "../shared/icao-message";
 import { airportRoles, briefingAirport, type BriefingAirport } from "./airports";
+import { computeSections, type BriefingNavLogSection, type ComputedSections } from "./compute";
+import type { MissingData } from "./missing";
 import {
   BRIEFING_SECTIONS,
   type BriefingSection,
@@ -31,44 +34,20 @@ export interface BriefingResult {
   compliance: { isCompliant: boolean; failedChecks: string[] } | null;
   /** Sections in the document, in order. */
   sections: BriefingSection[];
+  /** Sections in the document without data, with what each needs. */
+  incompleteSections: { section: BriefingSection; needs: string }[];
+  /** Data to ask the user for: isRequired when a section is incomplete without it, else a default stood in. */
+  missingData: MissingData[];
+  navLog: { totals: { distanceNm: number; eteMin: number } | null; source: string } | null;
+  /** Fuel along the nav log (given or computed); null without a fuel flow. */
+  fuel: BriefingNavLogSection["fuel"];
+  weightBalance: {
+    isWithinLimits: boolean | null;
+    takeoffWeightLbs: number | null;
+    source: string;
+  } | null;
   notes: string[];
   generatedAtUtc: string;
-}
-
-/** Why a section is missing when its data was not passed. */
-const NEEDS: Partial<Record<BriefingSection, string>> = {
-  nav_log: "pass generate_nav_log output as navLog",
-  fuel: "pass check_flight_compliance output as compliance, or generate_nav_log output with fuel as navLog",
-  weight_balance: "pass calculate_weight_balance output as weightBalance",
-  weather_charts: "pass generate_weather_charts output as weatherCharts",
-};
-
-function hasData(section: BriefingSection, input: Input): boolean {
-  switch (section) {
-    case "nav_log":
-      return input.navLog !== undefined;
-    case "fuel":
-      return input.compliance !== undefined || Boolean(input.navLog?.fuel);
-    case "weight_balance":
-      return input.weightBalance !== undefined;
-    case "weather_charts":
-      return input.weatherCharts !== undefined;
-    case "crew_notes":
-      return input.crewNotes !== undefined;
-    default:
-      return true;
-  }
-}
-
-/** Sections to render, with a note for each one left out for lack of data. */
-function chooseSections(input: Input, notes: string[]): BriefingSection[] {
-  return BRIEFING_SECTIONS.filter((section) => {
-    if (input.excludeSections.includes(section)) return false;
-    if (hasData(section, input)) return true;
-    const need = NEEDS[section];
-    if (need) notes.push(`No ${section} section: ${need}.`);
-    return false;
-  });
 }
 
 function complianceVerdict(input: Input): BriefingResult["compliance"] {
@@ -98,36 +77,73 @@ function flightSummary(flight: Input["flight"]): BriefingResult["flight"] {
   };
 }
 
-export async function buildBriefing(input: Input, now = new Date()): Promise<BriefingResult> {
-  const notes: string[] = [];
-  const sections = chooseSections(input, notes);
+function zzzzNote(flight: Input["flight"]): string[] {
+  const icaos = [
+    flight.departureIcao,
+    flight.destinationIcao,
+    flight.alternateIcao,
+    flight.secondAlternateIcao,
+  ];
+  return icaos.includes("ZZZZ")
+    ? ["Aerodromes given as ZZZZ have no weather or NOTAMs in the briefing."]
+    : [];
+}
+
+function incomplete(sections: readonly BriefingSection[], computed: ComputedSections) {
+  return sections.flatMap((section) => {
+    const needs = computed.needs[section];
+    return needs ? [{ section, needs }] : [];
+  });
+}
+
+function flightPlanAsk(missingFields: readonly string[], sections: readonly BriefingSection[]) {
+  if (missingFields.length === 0 || !sections.includes("flight_plan_form")) return [];
+  const ask = `the flight plan fields still missing for the ICAO message: ${missingFields.join(", ")}`;
+  return [{ section: "flight_plan_form" as const, ask, isRequired: false }];
+}
+
+export interface Briefing {
+  result: BriefingResult;
+  computed: ComputedSections;
+}
+
+export async function buildBriefing(input: Input, now = new Date()): Promise<Briefing> {
+  const sections = BRIEFING_SECTIONS.filter((section) => !input.excludeSections.includes(section));
   const { flight } = input;
-  const roles = airportRoles(flight);
-  if (
-    [
-      flight.departureIcao,
-      flight.destinationIcao,
-      flight.alternateIcao,
-      flight.secondAlternateIcao,
-    ].includes("ZZZZ")
-  )
-    notes.push("Aerodromes given as ZZZZ have no weather or NOTAMs in the briefing.");
   const options = {
     metarTaf: input.metarTaf,
     notams: input.notams,
     isWeatherWanted: sections.includes("weather"),
     isNotamsWanted: sections.includes("notams"),
   };
-  const airports = await Promise.all(roles.map((role) => briefingAirport(role, options)));
+  const [airports, computed] = await Promise.all([
+    Promise.all(airportRoles(flight).map((role) => briefingAirport(role, options))),
+    computeSections(input, sections, now),
+  ]);
   const { message, missingFields } = icaoFlightPlanMessage(flight);
-  return {
+  const incompleteSections = incomplete(sections, computed);
+  const result: BriefingResult = {
     flight: flightSummary(flight),
     icaoMessage: message,
     missingFields,
     airports,
     compliance: complianceVerdict(input),
     sections,
-    notes,
+    incompleteSections,
+    missingData: [...computed.missing, ...flightPlanAsk(missingFields, sections)],
+    navLog: computed.navLog && { totals: computed.navLog.totals, source: computed.navLog.source },
+    fuel: computed.navLog?.fuel ?? null,
+    weightBalance: computed.weightBalance && {
+      isWithinLimits: computed.weightBalance.isWithinLimits,
+      takeoffWeightLbs: computed.weightBalance.takeoffWeightLbs,
+      source: computed.weightBalance.source,
+    },
+    notes: [
+      ...zzzzNote(flight),
+      ...incompleteSections.map(({ section, needs }) => `${section} not computed: needs ${needs}.`),
+      ...computed.notes,
+    ],
     generatedAtUtc: now.toISOString(),
   };
+  return { result, computed };
 }

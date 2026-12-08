@@ -1,13 +1,79 @@
-// Built-in aircraft profiles. Weights, CG envelopes, fuel and baggage limits come from the
-// manufacturer's handbook or the EASA type-certificate data sheet cited in each `source`; station
-// arms the data sheet does not give come from the document named there. Normal category (utility for
-// the 152, its only category). The aircraft's own empty weight and CG always come from the caller (its
-// W&B record), never from here.
+// Built-in aircraft profiles. The verified ones (C152, C152-LR, C172S, C182T, PA-28-181): weights, CG
+// envelopes, fuel and baggage limits from the manufacturer's handbook or the EASA type-certificate data
+// sheet cited in each `source`; station arms the data sheet does not give come from the document named
+// there. Normal category (utility for the 152, its only category). Every other type carries the
+// original ai-aero-tools typical values (src/data/aircraft-profiles.ts), labelled as unverified. The
+// typical empty weight of every profile is a default only: the aircraft's own W&B record wins.
 
+import { TYPICAL_PROFILES_SOURCE, TYPICAL_WB_PROFILES } from "../../../data/aircraft-profiles";
 import type { AircraftProfile } from "./schema";
 
-export const BUILT_IN_MODELS = ["C152", "C152-LR", "C172S", "C182T", "PA-28-181"] as const;
+const VERIFIED_MODELS = ["C152", "C152-LR", "C172S", "C182T", "PA-28-181"] as const;
+
+/** ICAO type designators that take a verified profile. */
+const VERIFIED_ALIASES = {
+  C172: "C172S",
+  C182: "C182T",
+  P28A: "PA-28-181",
+  PA28: "PA-28-181",
+} as const;
+
+/** Types with typical (unverified) profiles only, by ICAO designator. */
+const TYPICAL_MODELS = [
+  "DA40",
+  "DA42",
+  "PA44",
+  "SR22",
+  "C208",
+  "BE58",
+  "PC12",
+  "C525",
+  "C560",
+  "C650",
+  "C750",
+  "CL35",
+  "GL5T",
+  "GLEX",
+  "G550",
+  "G650",
+  "E55P",
+  "B738",
+  "A320",
+  "A321",
+  "B77W",
+  "E190",
+] as const;
+
+export const BUILT_IN_MODELS = [
+  ...VERIFIED_MODELS,
+  "C172",
+  "C182",
+  "P28A",
+  "PA28",
+  ...TYPICAL_MODELS,
+] as const;
 export type BuiltInModel = (typeof BUILT_IN_MODELS)[number];
+
+/** True when the model's profile is verified against a cited document. */
+export function isVerifiedModel(model: BuiltInModel): boolean {
+  return (VERIFIED_MODELS as readonly string[]).includes(model) || model in VERIFIED_ALIASES;
+}
+
+/** The built-in model for an ICAO type designator or model name, or null. */
+export function builtInModelFor(type: string): BuiltInModel | null {
+  const upper = type.trim().toUpperCase();
+  return (BUILT_IN_MODELS as readonly string[]).includes(upper) ? (upper as BuiltInModel) : null;
+}
+
+/** A typical profile from the original data; throws when the data lacks it (a build error). */
+function typical(code: string): AircraftProfile {
+  const profile = TYPICAL_WB_PROFILES[code];
+  if (!profile) throw new Error(`No typical profile for ${code}.`);
+  return { ...profile, source: profile.source ?? TYPICAL_PROFILES_SOURCE };
+}
+
+/** The typical empty weight of the original profile, for a verified profile without one. */
+const typicalEmpty = (code: string) => typical(code).typicalEmpty;
 
 const C152_SOURCE =
   "Cessna Model 152 Pilot's Operating Handbook (1985, Original Issue): weight limits and CG range " +
@@ -159,10 +225,18 @@ const PA28_181: AircraftProfile = {
     "Rev. 4, sample loading problem (front 80.5, rear 118.1, fuel 95.0 in).",
 };
 
-export const BUILT_IN_PROFILES: Record<BuiltInModel, AircraftProfile> = {
-  C152,
-  "C152-LR": C152_LR,
-  C172S,
-  C182T,
-  "PA-28-181": PA28_181,
+const VERIFIED_PROFILES: Record<(typeof VERIFIED_MODELS)[number], AircraftProfile> = {
+  C152: { ...C152, typicalEmpty: typicalEmpty("C152") },
+  "C152-LR": { ...C152_LR, typicalEmpty: typicalEmpty("C152") },
+  C172S: { ...C172S, typicalEmpty: typicalEmpty("C172") },
+  C182T: { ...C182T, typicalEmpty: typicalEmpty("C182") },
+  "PA-28-181": { ...PA28_181, typicalEmpty: typicalEmpty("PA28") },
 };
+
+export const BUILT_IN_PROFILES = {
+  ...VERIFIED_PROFILES,
+  ...Object.fromEntries(
+    Object.entries(VERIFIED_ALIASES).map(([alias, model]) => [alias, VERIFIED_PROFILES[model]]),
+  ),
+  ...Object.fromEntries(TYPICAL_MODELS.map((model) => [model, typical(model)])),
+} as Record<BuiltInModel, AircraftProfile>;

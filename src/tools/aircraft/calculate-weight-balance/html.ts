@@ -68,6 +68,7 @@ export function weightBalanceHtml(result: WeightBalanceResult, chartSvg: string)
   ${generateStatusBadge(status, result.isWithinLimits ? "success" : "danger")}
   ${summary(result)}
   ${generateAlert({ title: "Limits exceeded", items: result.warnings, type: "danger" })}
+  ${generateAlert({ title: "Check", items: result.notes, type: "warning" })}
   ${loadTable(result)}
   ${checkTable(result)}
   <h2>CG envelope</h2>

@@ -1,7 +1,9 @@
 // generate_flight_briefing: one briefing document from the flight and the output of other tools.
 
 import { defineTool } from "../../define-tool";
+import { CHART_ALLOWED_DOMAINS } from "../../../utils/weather/chart-image";
 import { NOTAMIFY_HOST } from "../../../utils/notam-api";
+import { OPEN_METEO_HOST } from "../../../utils/weather/open-meteo";
 import { briefingHtml } from "./html";
 import { buildBriefing } from "./logic";
 import { GENERATE_FLIGHT_BRIEFING_EXAMPLE, generateFlightBriefingInput } from "./schema";
@@ -9,20 +11,37 @@ import { GENERATE_FLIGHT_BRIEFING_EXAMPLE, generateFlightBriefingInput } from ".
 export const generateFlightBriefingTool = defineTool({
   name: "generate_flight_briefing",
   description:
-    "Generate a flight briefing document for a flight given inline: flight summary with the ICAO " +
-    "message, METAR/TAF and NOTAMs for each airport (as passed in metarTaf / notams, else fetched; " +
-    "NOTAMs sorted critical, operational, informational by Q-code), fuel and compliance, crew notes " +
-    "and the ICAO flight plan form. The formattedHtml of the navLog, weightBalance and weatherCharts " +
-    "outputs is embedded; sections without data are left out and listed in notes. Returns airports, " +
-    "sections, notes and formattedHtml. Pairs well with: get_metar_taf, get_notams, generate_nav_log, " +
-    "check_flight_compliance, calculate_weight_balance, generate_weather_charts.",
+    "Generate a complete flight briefing document for a flight given inline. From the aircraft type, " +
+    "date/time and route alone it computes: the navigation log (route string expanded from the bundled " +
+    "airway data, GFS winds and temperatures per leg at each altitude, times), fuel (contingency, alternate and " +
+    "final reserve from fuelPlan or defaults), with the type's typical cruise fuel flow and the original " +
+    "climb and descent defaults unless performance gives the cruise power setting (powerSetting, tasKt, " +
+    "fuelFlowPph), climb, descent or airport elevations, weight and balance " +
+    "(the type's built-in profile, verified or typical, changed by loading.profileOverrides, with the " +
+    "takeoff and landing condition, from loading), METAR/TAF and NOTAMs per airport, SIGWX and wind/temperature charts (Europe and the " +
+    "Middle East), crew notes and the ICAO flight plan form. Every section is in it unless " +
+    "excludeSections leaves it out. Outputs of other tools passed in (metarTaf, notams, navLog, " +
+    "compliance, weightBalance, weatherCharts) are used instead of fetching or computing. missingData " +
+    "lists what the user could supply, each with an ask phrase: isRequired items left a section " +
+    "incomplete (also in incompleteSections), the others replaced a typical or default value; ask the " +
+    "user for them and generate the briefing again with the answers. Returns airports, sections, " +
+    "incompleteSections, missingData, navLog, fuel, weightBalance, notes and formattedHtml. Pairs well " +
+    "with: get_metar_taf, get_notams, check_flight_compliance, calculate_weight_balance, generate_nav_log.",
   input: generateFlightBriefingInput,
   example: GENERATE_FLIGHT_BRIEFING_EXAMPLE,
   optionalEnv: ["NOTAMIFY_API_KEY", "AERO_CACHE_DYNAMODB_TABLE"],
-  network: ["aviationweather.gov", NOTAMIFY_HOST, "notams.online"],
+  network: [
+    ...new Set([
+      "aviationweather.gov",
+      NOTAMIFY_HOST,
+      "notams.online",
+      OPEN_METEO_HOST,
+      ...CHART_ALLOWED_DOMAINS,
+    ]),
+  ],
   run: async (input) => {
-    const result = await buildBriefing(input);
-    return { ...result, formattedHtml: briefingHtml(input, result) };
+    const briefing = await buildBriefing(input);
+    return { ...briefing.result, formattedHtml: briefingHtml(input, briefing) };
   },
 });
 

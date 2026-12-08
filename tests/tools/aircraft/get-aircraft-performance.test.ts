@@ -121,7 +121,10 @@ describe("get_aircraft_performance", () => {
     });
     // the designator covers both variants, so the summary gives the range
     expect(data.summaries[0]).toContain("cruise 124-140 kt");
-    expect(data.notes).toEqual([]);
+    // the typical fuel flow from the original reference table, flagged in notes
+    expect(data.matches[0]?.typicalCruiseFuelFlowPph).toBe(54);
+    expect(data.notes).toHaveLength(1);
+    expect(data.notes[0]).toMatch(/^Typical cruise fuel flow/);
   });
 
   it("answers from API Ninjas alone when the FAA data has no match", async () => {

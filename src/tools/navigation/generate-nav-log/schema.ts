@@ -53,17 +53,57 @@ const phasePerformance = (phase: string) =>
     fuelFlowPph: fuelFlowPph(phase).optional(),
   });
 
-export const windLevel = z.object({
-  altitudeFt: z.number().min(0).max(60_000).describe("Altitude of this forecast level, feet"),
-  directionDeg: z.number().min(0).max(360).describe("Direction the wind blows from, degrees true"),
-  speedKt: z.number().min(0).max(300).describe("Wind speed, knots"),
-  temperatureC: z
-    .number()
-    .min(-90)
-    .max(60)
-    .optional()
-    .describe("Outside air temperature, °C (gives OAT and ISA deviation)"),
-});
+/** Feet per nautical mile. */
+const FEET_PER_NM = 6076.12;
+
+/** Descent: a rate, or a path angle turned into a rate at the descent TAS (3° ≈ 5.3 fpm per knot). */
+const descentPerformance = z
+  .object({
+    tasKt,
+    rateFpm: rateFpm("descent").optional(),
+    angleDeg: z
+      .number()
+      .min(1)
+      .max(10)
+      .optional()
+      .describe("Descent path angle, degrees, instead of rateFpm (e.g. 3)"),
+    fuelFlowPph: fuelFlowPph("descent").optional(),
+  })
+  .refine((phase) => (phase.rateFpm === undefined) !== (phase.angleDeg === undefined), {
+    error: "give exactly one of rateFpm or angleDeg",
+    path: ["rateFpm"],
+  })
+  .transform(({ angleDeg, rateFpm: rate, ...phase }) => ({
+    ...phase,
+    rateFpm:
+      rate ??
+      Math.round(phase.tasKt * Math.tan(((angleDeg ?? 3) * Math.PI) / 180) * (FEET_PER_NM / 60)),
+  }));
+
+export const windLevel = z
+  .object({
+    altitudeFt: z.number().min(0).max(60_000).describe("Altitude of this forecast level, feet"),
+    directionDeg: z
+      .number()
+      .min(0)
+      .max(360)
+      .describe("Direction the wind blows from, degrees true"),
+    speedKt: z.number().min(0).max(300).describe("Wind speed, knots"),
+    temperatureC: z
+      .number()
+      .min(-90)
+      .max(60)
+      .optional()
+      .describe("Outside air temperature, °C (gives OAT and ISA deviation)"),
+    latitude: latitudeSchema
+      .optional()
+      .describe("Forecast position, decimal degrees (with longitude); omit for the whole route"),
+    longitude: longitudeSchema.optional().describe("Forecast position, decimal degrees"),
+  })
+  .refine((level) => (level.latitude === undefined) === (level.longitude === undefined), {
+    error: "give latitude and longitude together",
+    path: ["longitude"],
+  });
 
 export type WindLevel = z.output<typeof windLevel>;
 
@@ -104,15 +144,29 @@ export const generateNavLogInput = z
   .object({
     routePoints,
     cruiseAltitudeFt,
-    cruise: z.object({ tasKt, fuelFlowPph: fuelFlowPph("Cruise").optional() }),
+    cruise: z.object({
+      tasKt,
+      fuelFlowPph: fuelFlowPph("Cruise").optional(),
+      powerSetting: z
+        .string()
+        .trim()
+        .min(1)
+        .max(60)
+        .optional()
+        .describe(
+          "Power setting these figures are for, e.g. 65 % / 2400 rpm or LRC (shown in the header)",
+        ),
+    }),
     climb: phasePerformance("climb")
       .optional()
       .describe(
         "Climb from departureElevationFt, from the POH or AFM. Omit: the log starts at cruise",
       ),
-    descent: phasePerformance("descent")
+    descent: descentPerformance
       .optional()
-      .describe("Descent to destinationElevationFt. Omit: the log ends at cruise altitude"),
+      .describe(
+        "Descent to destinationElevationFt, at rateFpm or angleDeg. Omit: the log ends at cruise altitude",
+      ),
     departureElevationFt: elevationFt(
       "Departure elevation, feet MSL (needed with climb)",
     ).optional(),
@@ -122,9 +176,11 @@ export const generateNavLogInput = z
     winds: z
       .array(windLevel)
       .min(1)
-      .max(40)
+      .max(400)
       .optional()
-      .describe("Winds aloft by altitude for the route (e.g. from get_winds_aloft). Omit: no wind"),
+      .describe(
+        "Winds aloft by altitude (e.g. from get_winds_aloft), for the whole route or per position: each leg uses the levels of the position nearest its midpoint. Omit: no wind",
+      ),
     departureTimeUtc: z.iso
       .datetime({ offset: true })
       .optional()

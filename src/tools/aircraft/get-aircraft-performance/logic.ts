@@ -2,6 +2,7 @@ import { dataProvenance, type DataProvenance } from "../../../data/data-meta";
 import { performanceOf, queryApiNinjas, type PerformanceData } from "./api-ninjas";
 import { findFaaAircraft, type FaaAircraft } from "./faa";
 import type { GetAircraftPerformanceInput } from "./schema";
+import { TYPICAL_FUEL_FLOW_NOTE, typicalCruiseFuelFlowPph } from "../typical-performance";
 
 export interface AircraftSpec {
   icaoType: string | null;
@@ -24,6 +25,8 @@ export interface AircraftSpec {
    * (a designator such as C172 covers several, e.g. 172 Skyhawk, 172S, 172 RG), each named.
    */
   performanceVariants: PerformanceData[];
+  /** Typical cruise fuel flow for the type, pounds per hour (unverified; see notes), or null. */
+  typicalCruiseFuelFlowPph: number | null;
   source: string;
 }
 
@@ -52,6 +55,7 @@ function fromFaa(aircraft: FaaAircraft): AircraftSpec {
     wakeTurbulenceCategory: aircraft.wakeTurbulence.trim(),
     weightClass: aircraft.weightClass,
     performanceVariants: [],
+    typicalCruiseFuelFlowPph: typicalCruiseFuelFlowPph(aircraft.icaoCode),
     source: "FAA Aircraft Characteristics Database",
   };
 }
@@ -73,6 +77,7 @@ function fromNinjasOnly(performance: PerformanceData, manufacturer: string, mode
     wakeTurbulenceCategory: null,
     weightClass: null,
     performanceVariants: [performance],
+    typicalCruiseFuelFlowPph: null,
     source: "API Ninjas",
   };
   return spec;
@@ -153,7 +158,12 @@ export async function getAircraftPerformance(
     query: input.aircraftType,
     matches: enriched.matches,
     summaries: enriched.matches.map(summaryOf),
-    notes: [enriched.note].filter((note) => note !== ""),
+    notes: [
+      enriched.note,
+      enriched.matches.some((match) => match.typicalCruiseFuelFlowPph !== null)
+        ? TYPICAL_FUEL_FLOW_NOTE
+        : "",
+    ].filter((note) => note !== ""),
     metadata: dataProvenance("faaAircraft"),
   };
 }

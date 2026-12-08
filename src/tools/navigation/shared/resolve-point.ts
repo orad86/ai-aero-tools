@@ -84,6 +84,22 @@ async function graphPoint(
   };
 }
 
+/**
+ * The airway graph's copy of an identifier when it is nearer `near` than the database's match: the
+ * waypoint database lacks some fixes that share a name with a point elsewhere (DIVLA off Israel is
+ * only in the graph; the database has the one in Lithuania).
+ */
+async function closerGraphPoint(
+  identifier: string,
+  match: GeoPoint,
+  options: ResolveOptions,
+): Promise<ResolvedPoint | null> {
+  const { near } = options;
+  if (!near || !options.includeAirwayGraph) return null;
+  const graph = await graphPoint(identifier, options);
+  return graph && distanceNm(near, graph) < distanceNm(near, match) ? graph : null;
+}
+
 /** The position of an identifier, or null when the bundled data has none (within maxDistanceNm). */
 export async function resolvePoint(
   rawIdentifier: string,
@@ -108,6 +124,8 @@ export async function resolvePoint(
   const matches = index.byIdentifier.get(identifier) ?? [];
   const match = nearest(matches, options);
   if (match) {
+    const onAirway = await closerGraphPoint(identifier, match, options);
+    if (onAirway) return { ...onAirway, otherMatches: matches.length };
     return {
       identifier,
       name: match.name,

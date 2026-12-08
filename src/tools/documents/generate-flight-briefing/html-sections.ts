@@ -1,12 +1,12 @@
-// The briefing's own sections: flight summary, weather, NOTAMs, fuel and crew notes. Every value
-// from the caller or an upstream source goes through escapeHtml.
+// The briefing's own sections: flight identification, route summary, weather, NOTAMs and crew notes,
+// in the old briefing's layout (departure and destination side by side). Every value from the caller
+// or an upstream source goes through escapeHtml.
 
 import { escapeHtml } from "../../../utils/escape-xml";
-import { generateAlert, generateStatusBadge } from "../../../utils/html-templates";
+import { generateAlert } from "../../../utils/html-templates";
 import type { FlightInput } from "../shared/flight-schema";
 import { cruiseSpeedCode, minutesToHhmm } from "../shared/icao-message";
 import type { BriefingAirport, BriefingNotam } from "./airports";
-import type { BriefingCompliance, BriefingNavLog } from "./schema";
 
 /** Informational NOTAMs shown per airport; critical and operational ones are always shown in full. */
 export const MAX_INFORMATIONAL_NOTAMS = 20;
@@ -39,27 +39,67 @@ const item = (label: string, value: string | number | null | undefined) =>
 const airportTitle = (airport: BriefingAirport) =>
   `${ROLE_LABELS[airport.role]}: ${airport.icao}${airport.name ? ` (${airport.name})` : ""}`;
 
-export function flightSummary(
-  flight: FlightInput,
-  icaoMessage: string | null,
-  missingFields: string[],
-): string {
-  const eet = flight.totalEetMin === undefined ? null : minutesToHhmm(flight.totalEetMin);
-  const message = icaoMessage
-    ? `<div class="mono-box">${escapeHtml(icaoMessage)}</div>`
-    : `<p class="muted">No ICAO message: missing ${escapeHtml(missingFields.join(", "))}.</p>`;
+export function flightIdentification(flight: FlightInput): string {
   return `
   <div class="data-row">
-    ${item("Aircraft", flight.aircraftId)}${item("Type", flight.aircraftType)}${item("Registration", flight.registration)}
-    ${item("Flight rules", RULES[flight.flightRules])}${item("Date (UTC)", flight.flightDate)}${item("Off-block (UTC)", flight.offBlockTime)}
+    ${item("Callsign", flight.aircraftId)}${item("Aircraft type", flight.aircraftType)}${item("Registration", flight.registration)}
+    ${item("Flight rules", RULES[flight.flightRules])}${item("Date (UTC)", flight.flightDate)}${item("Pilot-in-command", flight.supplementary?.pilotInCommand)}
+  </div>`;
+}
+
+const nameOf = (airports: readonly BriefingAirport[], icao: string | undefined) =>
+  airports.find((airport) => airport.icao === icao)?.name ?? null;
+
+function endpoint(title: string, items: string): string {
+  return `<div class="subsection"><div class="subsection-title">${escapeHtml(title)}</div><div class="data-row">${items}</div></div>`;
+}
+
+export interface RouteSummary {
+  flight: FlightInput;
+  airports: readonly BriefingAirport[];
+  icaoMessage: string | null;
+  missingFields: string[];
+  totals: { distanceNm: number; eteMin: number } | null;
+}
+
+function alternates({ flight, airports }: RouteSummary): string {
+  const list = [flight.alternateIcao, flight.secondAlternateIcao].filter((icao): icao is string =>
+    Boolean(icao),
+  );
+  if (list.length === 0) return "";
+  const items = list
+    .map((icao, index) => {
+      const name = nameOf(airports, icao);
+      return item(
+        index === 0 ? "1st alternate" : "2nd alternate",
+        name ? `${icao} (${name})` : icao,
+      );
+    })
+    .join("");
+  return endpoint("Alternates", items);
+}
+
+export function routeSummary(summary: RouteSummary): string {
+  const { flight, airports, totals } = summary;
+  const eet = flight.totalEetMin === undefined ? null : minutesToHhmm(flight.totalEetMin);
+  const message = summary.icaoMessage
+    ? `<div class="mono-box">${escapeHtml(summary.icaoMessage)}</div>`
+    : `<p class="muted">No ICAO message: missing ${escapeHtml(summary.missingFields.join(", "))}.</p>`;
+  const planned = totals
+    ? `${item("Distance", `${String(Math.round(totals.distanceNm))} nm`)}${item("Planned ETE", minutesToHhmm(Math.round(totals.eteMin)))}`
+    : "";
+  return `
+  <div class="two-col">
+    ${endpoint("Departure", `${item("Airport", flight.departureIcao)}${item("Name", nameOf(airports, flight.departureIcao))}${item("Off-block (UTC)", flight.offBlockTime)}`)}
+    ${endpoint("Destination", `${item("Airport", flight.destinationIcao)}${item("Name", nameOf(airports, flight.destinationIcao))}${item("Total EET", eet)}`)}
   </div>
-  <div class="data-row">
-    ${item("From", flight.departureIcao)}${item("To", flight.destinationIcao)}${item("Total EET", eet)}
-    ${item("Alternates", [flight.alternateIcao, flight.secondAlternateIcao].filter(Boolean).join(" ") || null)}
-    ${item("Cruise", [cruiseSpeedCode(flight), flight.cruiseLevel].filter(Boolean).join(" ") || null)}${item("Pilot-in-command", flight.supplementary?.pilotInCommand)}
+  ${alternates(summary)}
+  <div class="subsection">
+    <div class="subsection-title">Cruise and route</div>
+    <div class="data-row">${item("Cruising speed", cruiseSpeedCode(flight))}${item("Cruising level", flight.cruiseLevel)}${planned}</div>
+    <div class="mono-box">${escapeHtml(flight.routeString ?? "Route not given")}</div>
   </div>
-  <div class="mono-box">${escapeHtml(flight.routeString ?? "Route not given")}</div>
-  ${message}`;
+  <div class="subsection"><div class="subsection-title">ICAO flight plan message</div>${message}</div>`;
 }
 
 /** The airport's notes (failed fetches, incomplete lists) that apply to a section. */
@@ -74,9 +114,17 @@ function report(label: string, text: string | null): string {
     : `<p class="muted">No ${escapeHtml(label)}.</p>`;
 }
 
+/** Departure and destination side by side, then the alternates. */
+const inColumns = (blocks: readonly string[]) => `<div class="two-col">${blocks.join("")}</div>`;
+
+const pairs = (blocks: readonly string[]) =>
+  Array.from({ length: Math.ceil(blocks.length / 2) }, (_, index) =>
+    inColumns(blocks.slice(index * 2, index * 2 + 2)),
+  ).join("");
+
 export function weatherBlock(airports: readonly BriefingAirport[]): string {
-  return airports
-    .map((airport) => {
+  return pairs(
+    airports.map((airport) => {
       const weather = airport.weather;
       const source =
         weather?.source === "fetched"
@@ -90,8 +138,8 @@ export function weatherBlock(airports: readonly BriefingAirport[]): string {
     ${airportNotes(airport, /^METAR\/TAF/)}
     ${report("METAR", weather?.metar ?? null)}${report("TAF", weather?.taf ?? null)}
   </div>`;
-    })
-    .join("");
+    }),
+  );
 }
 
 const notamBox = (notam: BriefingNotam) =>
@@ -122,85 +170,26 @@ function notamList(airport: BriefingAirport): string {
 }
 
 export function notamBlock(airports: readonly BriefingAirport[]): string {
-  return airports
-    .map(
+  return pairs(
+    airports.map(
       (airport) => `
   <div class="subsection">
     <div class="subsection-title">${escapeHtml(airportTitle(airport))}</div>
     ${airportNotes(airport, /NOTAM/)}
     ${notamList(airport)}
   </div>`,
-    )
-    .join("");
+    ),
+  );
 }
 
-const lbsText = (value: number | null | undefined) =>
-  value === null || value === undefined ? "—" : `${String(Math.round(value))} lbs`;
-
-const fuelRow = (label: string, value: number | null | undefined, isBold = false) =>
-  value === null || value === undefined
-    ? ""
-    : `<tr${isBold ? ' class="bold"' : ""}><td>${escapeHtml(label)}</td><td class="num">${escapeHtml(lbsText(value))}</td></tr>`;
-
-function complianceBanner(compliance: BriefingCompliance): string {
-  const failed = compliance.checks
-    .filter((check) => check.status === "fail")
-    .map(
-      (check) =>
-        `${check.regulation ?? "Check"}: ${check.details ?? check.description ?? "not met"}`,
-    );
-  return compliance.isCompliant
-    ? generateStatusBadge("COMPLIANT (check_flight_compliance)", "success")
-    : generateAlert({
-        title: "NOT COMPLIANT",
-        items: failed.length > 0 ? failed : ["See check_flight_compliance checks."],
-        type: "danger",
-      });
-}
-
-function complianceFuel(compliance: BriefingCompliance): string {
-  const fuel = compliance.fuel;
-  const reserve =
-    fuel?.reserveMin === undefined
-      ? "Final reserve"
-      : `Final reserve (${String(fuel.reserveMin)} min)`;
-  const rows = fuel
-    ? [
-        fuelRow("Trip", fuel.tripLbs),
-        fuelRow("Contingency", fuel.contingencyLbs),
-        fuelRow("Alternate", fuel.alternateLbs),
-        fuelRow("Holding", fuel.holdingLbs),
-        fuelRow(reserve, fuel.reserveLbs),
-        fuelRow("Minimum required", fuel.totalLbs, true),
-        compliance.fuelDeficitLbs ? fuelRow("Deficit", compliance.fuelDeficitLbs, true) : "",
-      ].join("")
-    : "";
-  return `${complianceBanner(compliance)}
-  ${rows ? `<table>${rows}</table>` : ""}
-  ${generateAlert({ title: "Warnings", items: compliance.warnings, type: "warning" })}`;
-}
-
-function navLogFuel(fuel: NonNullable<BriefingNavLog["fuel"]>): string {
-  const extra = fuel.extraLbs;
-  return `<table>
-    ${fuelRow("Trip", fuel.tripLbs)}${fuelRow("Contingency", fuel.contingencyLbs)}${fuelRow("Alternate", fuel.alternateLbs)}
-    ${fuelRow("Final reserve", fuel.finalReserveLbs)}${fuelRow("Required", fuel.requiredLbs, true)}${fuelRow("On board", fuel.onboardLbs, true)}
-    ${extra === null || extra === undefined ? "" : fuelRow(extra < 0 ? "Short by" : "Extra", Math.abs(extra), true)}
-  </table>`;
-}
-
-/** Fuel from check_flight_compliance when given (with its verdict), else from generate_nav_log. */
-export function fuelBlock(
-  compliance: BriefingCompliance | undefined,
-  navLog: BriefingNavLog | undefined,
-): string {
-  if (compliance)
-    return `${complianceFuel(compliance)}<p class="muted">Source: check_flight_compliance.</p>`;
-  if (navLog?.fuel)
-    return `${navLogFuel(navLog.fuel)}<p class="muted">Source: generate_nav_log (no regulatory check).</p>`;
-  return "";
-}
-
+/** The crew notes, or an empty box to write in. */
 export function crewNotesBlock(notes: string | undefined): string {
-  return notes ? `<div class="crew-notes">${escapeHtml(notes)}</div>` : "";
+  return notes
+    ? `<div class="crew-notes">${escapeHtml(notes)}</div>`
+    : `<div class="crew-notes empty">&nbsp;</div>`;
+}
+
+/** A section the briefing could not compute: what it needs. */
+export function notComputed(needs: string): string {
+  return `<div class="not-computed"><strong>Not computed:</strong> needs ${escapeHtml(needs)}.</div>`;
 }

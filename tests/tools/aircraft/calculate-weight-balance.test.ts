@@ -6,6 +6,7 @@ import {
   calculateWeightBalanceTool,
 } from "../../../src/tools/aircraft/calculate-weight-balance";
 import { cgLimitsAt } from "../../../src/tools/aircraft/calculate-weight-balance/envelope";
+import { builtInModelFor } from "../../../src/tools/aircraft/calculate-weight-balance/profiles";
 
 const example = calculateWeightBalanceTool.meta.example as Record<string, unknown>;
 const c172 = { aircraftModel: "C172S", emptyWeightLbs: 1680, emptyArmIn: 39.6 };
@@ -211,7 +212,7 @@ describe("calculate_weight_balance", () => {
     const empty = await fails({ ...c172, emptyWeightLbs: 0, fuelGal: -1 });
     expect(empty).toContain("emptyWeightLbs");
     expect(empty).toContain("fuelGal");
-    const model = await fails({ ...c172, aircraftModel: "B738", fuelGal: 10 });
+    const model = await fails({ ...c172, aircraftModel: "B744", fuelGal: 10 });
     expect(model).toContain("aircraftModel");
     const envelope = await fails({
       ...c172,
@@ -299,10 +300,85 @@ describe("built-in profiles (type-certificate data sheets)", () => {
       aircraftModel: model,
       emptyWeightLbs: lightest - 300,
       emptyArmIn: (middle.forwardLimitIn + middle.aftLimitIn) / 2,
-      stationLoads: [{ station: "frontSeats", weightLbs: 170 }],
+      stationLoads: [{ station: profile.stations[0]?.id ?? "", weightLbs: 170 }],
       fuelGal: 10,
     });
     expect(data.checks.length).toBeGreaterThan(3);
     expect(data.aircraft.model).toBe(model);
+  });
+});
+
+describe("typical profiles (original ai-aero-tools reference values)", () => {
+  it("runs the C650 on its typical empty weight, flagged as unverified", async () => {
+    const data = await ok({
+      aircraftModel: "C650",
+      stationLoads: [{ station: BUILT_IN_PROFILES.C650.stations[0]?.id ?? "", weightLbs: 380 }],
+      fuelGal: 600,
+      tripFuelGal: 400,
+    });
+    expect(data.aircraft.isVerified).toBe(false);
+    expect(data.notes.join(" ")).toMatch(/typical values/);
+    expect(data.notes.join(" ")).toMatch(/empty weight/i);
+    expect(data.loads[0]?.item).toMatch(/typical/);
+    expect(data.conditions.length).toBeGreaterThan(1);
+  });
+
+  it("marks a verified model as verified and needs no note", async () => {
+    const data = await ok({ ...c172, fuelGal: 40 });
+    expect(data.aircraft.isVerified).toBe(true);
+    expect(data.notes).toEqual([]);
+  });
+
+  it("maps ICAO type designators to built-in models, verified first", () => {
+    expect(BUILT_IN_PROFILES.C172).toEqual(BUILT_IN_PROFILES.C172S);
+    expect(builtInModelFor("C172")).toBe("C172");
+    expect(builtInModelFor("c650")).toBe("C650");
+    expect(builtInModelFor("P28A")).toBe("P28A");
+    expect(BUILT_IN_PROFILES.P28A).toEqual(BUILT_IN_PROFILES["PA-28-181"]);
+    expect(builtInModelFor("B744")).toBeNull();
+  });
+
+  it("refuses an omitted empty weight when the profile has no typical one", async () => {
+    const { typicalEmpty: _unused, ...custom } = BUILT_IN_PROFILES.C650;
+    const error = await fails({ aircraft: custom, stationLoads: [], fuelGal: 100 });
+    expect(error).toContain("emptyWeightLbs");
+  });
+});
+
+describe("profileOverrides", () => {
+  it("changes a station and a limit of a built-in profile, keeps the rest, and says so", async () => {
+    const data = await ok({
+      ...c172,
+      fuelGal: 40,
+      stationLoads: [{ station: "frontSeats", weightLbs: 340 }],
+      profileOverrides: {
+        stations: [{ id: "frontSeats", armIn: 38 }],
+        maxTakeoffWeightLbs: 2450,
+      },
+    });
+    expect(data.aircraft.overrides).toEqual(["stations.frontSeats.armIn", "maxTakeoffWeightLbs"]);
+    expect(data.notes).toContainEqual(
+      expect.stringContaining("Profile changed by profileOverrides"),
+    );
+    const front = data.loads.find((row) => row.station === "frontSeats");
+    expect(front?.armIn).toBe(38);
+    expect(data.limits.maxTakeoffWeightLbs).toBe(2450);
+    expect(data.limits.usableFuelGal).toBe(BUILT_IN_PROFILES.C172S.usableFuelGal);
+  });
+
+  it("adds a station with a name and arm, and refuses one without", async () => {
+    const added = await ok({
+      ...c172,
+      fuelGal: 40,
+      stationLoads: [{ station: "cargoPod", weightLbs: 20 }],
+      profileOverrides: { stations: [{ id: "cargoPod", name: "Cargo pod", armIn: 60 }] },
+    });
+    expect(added.loads.some((row) => row.station === "cargoPod")).toBe(true);
+    const error = await fails({
+      ...c172,
+      fuelGal: 40,
+      profileOverrides: { stations: [{ id: "cargoPod", maxWeightLbs: 50 }] },
+    });
+    expect(error).toContain("a new station needs name and armIn");
   });
 });

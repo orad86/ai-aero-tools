@@ -12,11 +12,11 @@ export const generateNavLogTool = defineTool({
     "true and magnetic course (WMM2025), wind, wind component, true and magnetic heading, TAS, ground speed, " +
     "OAT and ISA deviation, distance, time, ETO and fuel; top of climb and top of descent placed along the " +
     "route with the wind. Inputs: routePoints (identifier, latitude, longitude, optional via airway or DCT, " +
-    "in order), cruiseAltitudeFt, cruise (tasKt, optional fuelFlowPph), optional climb and descent (tasKt, " +
-    "rateFpm, fuelFlowPph) with departureElevationFt / destinationElevationFt, winds by altitude, " +
+    "in order), cruiseAltitudeFt, cruise (tasKt, optional fuelFlowPph and powerSetting label), optional " +
+    "climb (tasKt, rateFpm, fuelFlowPph) and descent (tasKt, rateFpm or angleDeg, fuelFlowPph) with departureElevationFt / destinationElevationFt, winds by altitude, " +
     "departureTimeUtc, fuelOnboardLbs, reserves (contingencyPercent, finalReserveMin) and alternate " +
     "(routePoints after the destination, cruiseAltitudeFt). Nothing is assumed: a phase, wind or reserve " +
-    "left out is not planned and the notes say so. Returns legs, profile (topOfClimb, topOfDescent), totals, " +
+    "left out is not planned and the notes say so. Returns cruise, legs, profile (topOfClimb, topOfDescent), totals, " +
     "fuel (trip, reserves, required, extra), alternate and formattedHtml. Pure calculation, no network. " +
     "Pairs well with: find_enroute_route, get_winds_aloft, get_aircraft_performance, get_airport.",
   input: generateNavLogInput,

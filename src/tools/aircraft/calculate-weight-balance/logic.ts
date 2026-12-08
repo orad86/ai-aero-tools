@@ -1,7 +1,8 @@
 import { round } from "../../../utils/geodesy";
 import { cgLimitsAt } from "./envelope";
 import { loadRows, row, stationChecks, type Check, type LoadRow } from "./loads";
-import { BUILT_IN_PROFILES } from "./profiles";
+import { applyOverrides, overriddenFields } from "./overrides";
+import { BUILT_IN_PROFILES, isVerifiedModel } from "./profiles";
 import type { AircraftProfile, CalculateWeightBalanceInput } from "./schema";
 
 export interface LoadingCondition {
@@ -14,7 +15,17 @@ export interface LoadingCondition {
 }
 
 export interface WeightBalanceResult {
-  aircraft: { name: string; model?: string; source?: string };
+  /** isVerified: the profile's figures come from a cited handbook or data sheet (null: your own profile). */
+  /** isVerified describes the built-in profile; overrides lists the fields profileOverrides changed. */
+  aircraft: {
+    name: string;
+    model?: string;
+    source?: string;
+    isVerified: boolean | null;
+    overrides: string[];
+  };
+  /** What the result rests on that is not the aircraft's own data (typical profile or empty weight). */
+  notes: string[];
   loads: LoadRow[];
   payloadWeightLbs: number;
   fuelWeightLbs: number;
@@ -40,9 +51,10 @@ export interface WeightBalanceResult {
 }
 
 export function profileFor(input: CalculateWeightBalanceInput): AircraftProfile {
-  if (input.aircraft) return input.aircraft;
-  if (input.aircraftModel) return BUILT_IN_PROFILES[input.aircraftModel];
-  throw new Error("Give aircraftModel or aircraft.");
+  const base =
+    input.aircraft ?? (input.aircraftModel ? BUILT_IN_PROFILES[input.aircraftModel] : undefined);
+  if (!base) throw new Error("Give aircraftModel or aircraft.");
+  return applyOverrides(base, input.profileOverrides);
 }
 
 const sum = (rows: readonly LoadRow[], key: "weightLbs" | "momentLbIn") =>
@@ -116,11 +128,36 @@ interface Loading {
   rampWeightLbs: number;
 }
 
+/** Empty weight and CG: the aircraft's own when given, else the profile's typical values. */
+function emptyRow(input: CalculateWeightBalanceInput, profile: AircraftProfile): LoadRow {
+  if (input.emptyWeightLbs !== undefined && input.emptyArmIn !== undefined)
+    return row("Basic empty weight", input.emptyWeightLbs, input.emptyArmIn);
+  const typical = profile.typicalEmpty;
+  if (!typical)
+    throw new Error("Give emptyWeightLbs and emptyArmIn from the aircraft's W&B record.");
+  return row("Basic empty weight (typical)", typical.weightLbs, typical.armIn);
+}
+
+function notesOf(input: CalculateWeightBalanceInput, profile: AircraftProfile): string[] {
+  const notes: string[] = [];
+  if (input.aircraftModel && !isVerifiedModel(input.aircraftModel))
+    notes.push(
+      `The ${profile.name} profile carries typical values, not verified against its AFM/POH: check the limits and arms before relying on it.`,
+    );
+  const changed = overriddenFields(input.profileOverrides);
+  if (changed.length > 0) notes.push(`Profile changed by profileOverrides: ${changed.join(", ")}.`);
+  if (input.emptyWeightLbs === undefined && profile.typicalEmpty)
+    notes.push(
+      `Empty weight ${String(profile.typicalEmpty.weightLbs)} lbs at ${String(profile.typicalEmpty.armIn)} in is a typical value: use the aircraft's own W&B record (emptyWeightLbs, emptyArmIn).`,
+    );
+  return notes;
+}
+
 function loadingOf(input: CalculateWeightBalanceInput): Loading {
   const profile = profileFor(input);
   const density = profile.fuelDensityLbsPerGal;
   const payload = loadRows(profile, input.stationLoads);
-  const zeroFuel = [row("Basic empty weight", input.emptyWeightLbs, input.emptyArmIn), ...payload];
+  const zeroFuel = [emptyRow(input, profile), ...payload];
   const fuel = row(
     `Fuel (${String(input.fuelGal)} gal)`,
     input.fuelGal * density,
@@ -187,7 +224,14 @@ export function calculateWeightBalance(input: CalculateWeightBalanceInput): Weig
   const { profile, takeoff, landing } = loading;
   const checks = checksOf(input, loading);
   return {
-    aircraft: { name: profile.name, model: input.aircraftModel, source: profile.source },
+    aircraft: {
+      name: profile.name,
+      model: input.aircraftModel,
+      source: profile.source,
+      isVerified: input.aircraftModel ? isVerifiedModel(input.aircraftModel) : null,
+      overrides: overriddenFields(input.profileOverrides),
+    },
+    notes: notesOf(input, profile),
     loads: loading.takeoffRows.map(roundedRow),
     payloadWeightLbs: round(sum(loading.payload, "weightLbs"), 1),
     fuelWeightLbs: round(loading.fuel.weightLbs, 1),

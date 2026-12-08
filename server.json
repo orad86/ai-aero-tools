@@ -8,13 +8,13 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/orad86/ai-aero-tools#readme",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "ai-aero-tools",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
@@ -57,7 +57,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/orad86/ai-aero-tools:3.0.0",
+      "identifier": "ghcr.io/orad86/ai-aero-tools:3.0.1",
       "transport": {
         "type": "stdio"
       },
