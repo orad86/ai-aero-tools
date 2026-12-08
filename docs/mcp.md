@@ -1,0 +1,116 @@
+# MCP server
+
+`ai-aero-tools` runs as a [Model Context Protocol](https://modelcontextprotocol.io) server that exposes the public tools to any MCP client. It speaks **stdio** by default (the client starts it) or **Streamable HTTP** with `--http` (you run it and clients connect by URL).
+
+Ready-made client configs are in [examples/mcp/](../examples/mcp/). To run it as a service (Docker, a cloud platform, TLS, tokens), see [deployment.md](deployment.md).
+
+## Local, over stdio
+
+The client starts the server on demand with `npx`. Nothing runs between calls.
+
+**Claude Desktop:** Settings → Developer → Edit Config, then add the server to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "aero": {
+      "command": "npx",
+      "args": ["-y", "ai-aero-tools"]
+    }
+  }
+}
+```
+
+**Cursor:** the same block in `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (all projects).
+
+**Claude Code:**
+
+```bash
+claude mcp add aero -- npx -y ai-aero-tools
+```
+
+**Any other client:** command `npx`, arguments `-y ai-aero-tools`, transport stdio.
+
+**With Docker instead of Node:** command `docker`, arguments `run -i --rm ghcr.io/orad86/ai-aero-tools --stdio`. Pass keys with `-e NAME` in the arguments and the value in the client's `env` block.
+
+Restart the client after editing its config. It should list 49 tools, or fewer with the filters below.
+
+## Remote, over HTTP
+
+Start the server with a token:
+
+```bash
+export AERO_MCP_AUTH_TOKEN=$(openssl rand -hex 32)
+npx -y ai-aero-tools --http                 # http://127.0.0.1:3000/mcp
+```
+
+Then point the client at the URL with the token in an `Authorization` header:
+
+```bash
+claude mcp add --transport http aero http://localhost:3000/mcp \
+  --header "Authorization: Bearer $AERO_MCP_AUTH_TOKEN"
+```
+
+For a client that takes JSON, see [examples/mcp/remote-http.json](../examples/mcp/remote-http.json). How each client expands environment variables in its config differs: if yours does not, paste the token.
+
+The HTTP transport is stateless: every request gets a fresh server, so any number of clients can share one instance and it scales horizontally. `GET /health` answers without a token, for load balancers and container probes.
+
+## Choosing the tools
+
+Set these in the client's `env` block (stdio) or the server's environment (HTTP):
+
+| Variable                       | Effect                                                                                                           | Example                                  |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `AERO_TOOLS_DOMAINS`           | Only these domains                                                                                               | `weather,navigation,airspace`            |
+| `AERO_TOOLS_EXCLUDE`           | Leave out these tools                                                                                            | `get_aviation_news,analyze_sigwx_charts` |
+| `AERO_TOOLS_HIDE_UNCONFIGURED` | `1` leaves out tools whose required key is not set (today only `analyze_sigwx_charts`, without `OPENAI_API_KEY`) | `1`                                      |
+
+Domains: `weather`, `navigation`, `airspace`, `aircraft`, `flight_planning`, `intelligence`, `utilities`, `visualization`. An unknown domain name stops the server with an error listing the valid ones.
+
+Fewer tools means a shorter tool list in the model's context and fewer wrong picks. A weather briefing assistant might need only `weather,airspace`; a route planner `navigation,flight_planning,visualization`.
+
+## Keys
+
+None is needed for 48 of the 49 tools. Pass any you have in the same `env` block:
+
+```json
+"env": {
+  "OPENAI_API_KEY": "sk-...",
+  "NOTAMIFY_API_KEY": "...",
+  "API_NINJAS_KEY": "..."
+}
+```
+
+`OPENAI_API_KEY` enables `analyze_sigwx_charts`. `NOTAMIFY_API_KEY` makes `get_notams` and the briefing use Notamify instead of notams.online. `API_NINJAS_KEY` adds figures to `get_aircraft_performance`. All variables: [.env.example](../.env.example).
+
+## What the client receives
+
+- **Tool list:** each tool's name, description and JSON Schema (draft-07), as in [tools-reference.md](tools-reference.md).
+- **A successful call:** one text block holding the tool's `data` as JSON.
+- **A failed call:** one text block with the error and `isError: true`. Invalid arguments list every problem and include a valid example, so the model can correct the call itself.
+
+Document tools (`generate_*`, `calculate_weight_balance`) put a complete HTML page in `formattedHtml`, and the `render_*` tools return `svg` and `html`. These can be long. A client that cannot render HTML still gets the figures in the other fields.
+
+## Logs
+
+The server writes JSON log lines to **stderr**, so stdout carries only the protocol. `AERO_LOG_LEVEL` (`debug`, `info`, `warn`, `error`; default `info`) sets how much. Claude Desktop keeps each server's stderr in its MCP log files.
+
+## Testing it
+
+```bash
+npx @modelcontextprotocol/inspector npx -y ai-aero-tools
+```
+
+The inspector lists the tools and lets you call one by hand. Try `calculate_e6b` with its example arguments (in [tools-reference.md](tools-reference.md)), which needs no network.
+
+## Troubleshooting
+
+| Symptom                                       | Cause                                                                                                                                                                       |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No tools listed                               | The client did not start the server: check that `npx` is on the client's `PATH` (GUI apps often see a shorter `PATH` than your shell). Use the full path to `npx` if needed |
+| `analyze_sigwx_charts` fails with a key error | `OPENAI_API_KEY` is not in the server's environment, which is the `env` block, not your shell                                                                               |
+| HTTP server exits at start                    | `--http` needs `AERO_MCP_AUTH_TOKEN` (16+ characters), or `--no-auth` for local testing                                                                                     |
+| HTTP 401                                      | Missing or wrong `Authorization: Bearer` header                                                                                                                             |
+| HTTP 403 "Host not allowed"                   | The server is reached under a name not in `AERO_MCP_ALLOWED_HOSTS`                                                                                                          |
+| HTTP 429                                      | Over the rate limit (`AERO_MCP_RATE_LIMIT`, default 60 a minute per client)                                                                                                 |
+| A route or waypoint looks wrong               | The navigation data is a frozen snapshot: see `metadata` and the staleness note in the result                                                                               |

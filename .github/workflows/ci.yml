@@ -1,0 +1,136 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Least privilege: a job that needs more asks for it.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test & Build (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      # Runtime dependencies only. The private repository still carries deployment
+      # dependencies (Chromium, puppeteer) with open advisories, so there it warns;
+      # the public repository fails on any high or critical advisory.
+      - name: Security audit (runtime dependencies)
+        run: |
+          if [ "${{ github.event.repository.private }}" = "true" ]; then
+            npm audit --omit=dev --audit-level=high || echo "::warning::npm audit found high or critical advisories in runtime dependencies"
+          else
+            npm audit --omit=dev --audit-level=high
+          fi
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Strict type check (reviewed scope)
+        run: npm run typecheck:strict
+
+      - name: Tool docs are current
+        run: npm run docs:tools -- --check
+
+      - name: Examples (type-check all, run the keyless ones)
+        run: npm run examples
+
+      - name: Run tests with coverage
+        run: npm run test:coverage
+        env:
+          # Coverage of the large bundled datasets passes Node 24's default 2 GB heap.
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      - name: Build
+        run: npm run build
+
+      - name: Verify dist output
+        run: |
+          test -f dist/index.js || (echo "dist/index.js missing" && exit 1)
+          test -f dist/index.d.ts || (echo "dist/index.d.ts missing" && exit 1)
+          node dist/mcp-server.js --version
+
+      - name: Package contents
+        if: matrix.node == 22
+        run: npm pack --dry-run 2>&1 | tail -25
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - uses: actions/checkout@v5
+
+      # Scans the files as they stand (gitleaks dir), not the history.
+      - name: Install gitleaks
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+
+      - name: Scan the working tree
+        run: '"$RUNNER_TEMP/gitleaks" dir . --no-banner --redact --verbose --exit-code 1'
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build image
+        run: docker build -t ai-aero-tools:ci .
+
+      - name: Carries the MCP Registry label
+        run: |
+          test "$(docker inspect --format '{{ index .Config.Labels "io.modelcontextprotocol.server.name" }}' ai-aero-tools:ci)" = "io.github.orad86/ai-aero-tools"
+
+      - name: Refuses to start without a token
+        run: |
+          if docker run --rm ai-aero-tools:ci; then echo "started without a token" && exit 1; fi
+
+      - name: Serves health and tools/list over HTTP
+        run: |
+          TOKEN=$(openssl rand -hex 24)
+          docker run -d --name aero --read-only --tmpfs /tmp --cap-drop ALL -e AERO_MCP_AUTH_TOKEN=$TOKEN -p 127.0.0.1:3000:3000 ai-aero-tools:ci
+          for i in $(seq 1 30); do curl -sf localhost:3000/health && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:3000/mcp -H 'Content-Type: application/json' -d '{}')" = 401
+          curl -sf -X POST localhost:3000/mcp \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
+            | node -e 'const r = JSON.parse(require("fs").readFileSync(0)); if (r.result.tools.length !== 49) process.exit(1); console.log(r.result.tools.length, "tools")'
+          docker logs aero
+
+      - name: Serves tools/list over stdio (as an MCP client runs it)
+        run: |
+          printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+            | timeout 60 docker run -i --rm ai-aero-tools:ci --stdio \
+            | node -e 'const lines = require("fs").readFileSync(0, "utf8").trim().split("\n").map((l) => JSON.parse(l)); const list = lines.find((m) => m.id === 2); if (!list || list.result.tools.length !== 49) process.exit(1); console.log(list.result.tools.length, "tools over stdio")'

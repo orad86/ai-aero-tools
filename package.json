@@ -1,0 +1,178 @@
+{
+  "name": "ai-aero-tools",
+  "mcpName": "io.github.orad86/ai-aero-tools",
+  "version": "3.0.0",
+  "description": "Aviation tools for AI agents: weather, NOTAMs, airway and VFR routing, airports, performance, flight planning, documents and maps. MCP server and library.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./weather": {
+      "types": "./dist/domains/weather.d.ts",
+      "default": "./dist/domains/weather.js"
+    },
+    "./navigation": {
+      "types": "./dist/domains/navigation.d.ts",
+      "default": "./dist/domains/navigation.js"
+    },
+    "./airspace": {
+      "types": "./dist/domains/airspace.d.ts",
+      "default": "./dist/domains/airspace.js"
+    },
+    "./aircraft": {
+      "types": "./dist/domains/aircraft.d.ts",
+      "default": "./dist/domains/aircraft.js"
+    },
+    "./flight-planning": {
+      "types": "./dist/domains/flight-planning.d.ts",
+      "default": "./dist/domains/flight-planning.js"
+    },
+    "./intelligence": {
+      "types": "./dist/domains/intelligence.d.ts",
+      "default": "./dist/domains/intelligence.js"
+    },
+    "./utilities": {
+      "types": "./dist/domains/utilities.d.ts",
+      "default": "./dist/domains/utilities.js"
+    },
+    "./visualization": {
+      "types": "./dist/domains/visualization.d.ts",
+      "default": "./dist/domains/visualization.js"
+    },
+    "./dist/*": {
+      "types": "./dist/*.d.ts",
+      "default": "./dist/*.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "weather": [
+        "dist/domains/weather.d.ts"
+      ],
+      "navigation": [
+        "dist/domains/navigation.d.ts"
+      ],
+      "airspace": [
+        "dist/domains/airspace.d.ts"
+      ],
+      "aircraft": [
+        "dist/domains/aircraft.d.ts"
+      ],
+      "flight-planning": [
+        "dist/domains/flight-planning.d.ts"
+      ],
+      "intelligence": [
+        "dist/domains/intelligence.d.ts"
+      ],
+      "utilities": [
+        "dist/domains/utilities.d.ts"
+      ],
+      "visualization": [
+        "dist/domains/visualization.d.ts"
+      ]
+    }
+  },
+  "bin": {
+    "ai-aero-tools": "./dist/mcp-server.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && cp src/data/*.json dist/data/",
+    "dev": "tsc -w -p tsconfig.json",
+    "clean": "rm -rf dist",
+    "prepublishOnly": "npm run clean && npm run build",
+    "build:cvfr-graph": "tsx scripts/build-cvfr-graph.ts",
+    "lint": "node --max-old-space-size=8192 node_modules/eslint/bin/eslint.js src/",
+    "typecheck:strict": "tsx scripts/check-strict-types.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "mcp": "node dist/mcp-server.js",
+    "docs:tools": "tsx scripts/generate-tool-docs.ts",
+    "examples": "tsc -p examples/tsconfig.json && tsx --tsconfig examples/tsconfig.json examples/pure-calculators.ts && tsx --tsconfig examples/tsconfig.json examples/ifr-route-pipeline.ts && tsx --tsconfig examples/tsconfig.json examples/cvfr-route.ts"
+  },
+  "keywords": [
+    "aviation",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai",
+    "agents",
+    "llm",
+    "tools",
+    "function-calling",
+    "weather",
+    "metar",
+    "taf",
+    "notam",
+    "flight-planning",
+    "navigation",
+    "airport",
+    "pilot"
+  ],
+  "author": "Orad Eldar",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "pngjs": "^7.0.0",
+    "sanitize-html": "^2.18.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@aws-sdk/client-dynamodb": "^3.1026.0",
+    "@aws-sdk/lib-dynamodb": "^3.980.0",
+    "@types/node": "^25",
+    "@types/pngjs": "^6.0.5",
+    "@types/sanitize-html": "^2.16.2",
+    "@typescript-eslint/eslint-plugin": "^8.58.2",
+    "@typescript-eslint/parser": "^8.58.1",
+    "@vitest/coverage-v8": "^4.1.4",
+    "eslint": "^10.2.0",
+    "openai": "^7.71.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "^6",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^4.1.3"
+  },
+  "peerDependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1026.0",
+    "@aws-sdk/lib-dynamodb": "^3.980.0"
+  },
+  "peerDependenciesMeta": {
+    "@aws-sdk/client-dynamodb": {
+      "optional": true
+    },
+    "@aws-sdk/lib-dynamodb": {
+      "optional": true
+    }
+  },
+  "files": [
+    "dist/**/*",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "DATA-SOURCES.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/orad86/ai-aero-tools.git"
+  },
+  "homepage": "https://github.com/orad86/ai-aero-tools#readme",
+  "bugs": {
+    "url": "https://github.com/orad86/ai-aero-tools/issues"
+  }
+}

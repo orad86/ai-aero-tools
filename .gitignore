@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.env
+.env.*
+.npmrc
+orad86-ai-aero-tools-*.tgz
+.DS_Store
+coverage/
+tmp/
+
+# Source data inputs for the CVFR graph build script (KMLs, AIP catalog,
+# IAA chart PDFs). The auto-generated outputs (src/data/vfr-waypoints-il.ts,
+# src/data/cvfr-graph-il.ts) ARE committed; the inputs are bulky and
+# distributed separately. Drop them in src/data/.tmp/ before running
+# `npm run build:cvfr-graph` / `npm run build:vfr-waypoints`.
+src/data/.tmp/
+!.env.example
+*.tgz
+.claude/

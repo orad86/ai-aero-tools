@@ -1,0 +1,108 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.orad86/ai-aero-tools",
+  "title": "AI Aero Tools",
+  "description": "Aviation tools for AI agents: weather, NOTAMs, routing, airports, flight planning and maps.",
+  "repository": {
+    "url": "https://github.com/orad86/ai-aero-tools",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/orad86/ai-aero-tools#readme",
+  "version": "3.0.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "ai-aero-tools",
+      "version": "3.0.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "OPENAI_API_KEY",
+          "description": "Enables analyze_sigwx_charts (gpt-4o reads the chart images). Every other tool works without it.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "NOTAMIFY_API_KEY",
+          "description": "NOTAMs from Notamify instead of notams.online.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "API_NINJAS_KEY",
+          "description": "Extra figures in get_aircraft_performance.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "AERO_TOOLS_DOMAINS",
+          "description": "Serve only these domains, comma-separated: weather, navigation, airspace, aircraft, flight_planning, intelligence, utilities, visualization.",
+          "isRequired": false
+        },
+        {
+          "name": "AERO_TOOLS_EXCLUDE",
+          "description": "Leave out these tools, comma-separated.",
+          "isRequired": false
+        },
+        {
+          "name": "AERO_TOOLS_HIDE_UNCONFIGURED",
+          "description": "1 leaves out tools whose required key is not set.",
+          "isRequired": false
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/orad86/ai-aero-tools:3.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "--stdio",
+          "description": "Serve over stdio. Without it the image serves Streamable HTTP and needs AERO_MCP_AUTH_TOKEN."
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "OPENAI_API_KEY",
+          "description": "Enables analyze_sigwx_charts (gpt-4o reads the chart images). Every other tool works without it.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "NOTAMIFY_API_KEY",
+          "description": "NOTAMs from Notamify instead of notams.online.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "API_NINJAS_KEY",
+          "description": "Extra figures in get_aircraft_performance.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "AERO_TOOLS_DOMAINS",
+          "description": "Serve only these domains, comma-separated: weather, navigation, airspace, aircraft, flight_planning, intelligence, utilities, visualization.",
+          "isRequired": false
+        },
+        {
+          "name": "AERO_TOOLS_EXCLUDE",
+          "description": "Leave out these tools, comma-separated.",
+          "isRequired": false
+        },
+        {
+          "name": "AERO_TOOLS_HIDE_UNCONFIGURED",
+          "description": "1 leaves out tools whose required key is not set.",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

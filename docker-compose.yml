@@ -1,0 +1,23 @@
+# Example: run the MCP server locally with Docker Compose.
+#   AERO_MCP_AUTH_TOKEN=$(openssl rand -hex 32) docker compose up -d
+# Clients connect to http://localhost:3000/mcp with "Authorization: Bearer <token>".
+services:
+  ai-aero-tools:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000" # publish on loopback only; put a TLS proxy in front to expose it
+    environment:
+      AERO_MCP_AUTH_TOKEN: ${AERO_MCP_AUTH_TOKEN:?set AERO_MCP_AUTH_TOKEN}
+      AERO_MCP_ALLOWED_HOSTS: localhost,127.0.0.1
+      # Optional vendor keys (each caller's requests are billed to these):
+      # OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # NOTAMIFY_API_KEY: ${NOTAMIFY_API_KEY:-}
+      # AERO_TOOLS_DOMAINS: weather,navigation
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

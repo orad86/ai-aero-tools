@@ -1,0 +1,14 @@
+{
+  "_comment": "Manually-curated additions / overrides for the CVFR graph. Use `additions` to assert published edges between CVFR waypoints that the auto-extraction missed; use `removals` to prune false edges that segment-projection or junction-merging incorrectly inferred. distNm is optional — if omitted, the great-circle distance between the two waypoints is used. Re-run `npm run build:cvfr-graph` after editing.",
+  "additions": [
+    {
+      "from": "GILAM",
+      "to": "EVLYM",
+      "note": "GILAM is the exit point of LLHA eastbound to EVLYM"
+    }
+  ],
+  "removals": [
+    { "from": "GILAM", "to": "AFFEK", "note": "Spurious — bumped projection tolerance picked GILAM up as 'on' a corridor it isn't on" },
+    { "from": "GILAM", "to": "KRYON", "note": "Same as above" }
+  ]
+}

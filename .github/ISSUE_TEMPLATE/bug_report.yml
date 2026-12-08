@@ -1,0 +1,50 @@
+name: Bug report
+description: A tool returns wrong results, fails, or the server misbehaves.
+labels: [bug]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Tool or component
+      description: The tool name (for example find_enroute_route), or the MCP server, Docker image or library API.
+    validations:
+      required: true
+  - type: textarea
+    id: arguments
+    attributes:
+      label: Arguments
+      description: The JSON arguments you passed. Remove any keys or personal data.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened
+      description: The result or error you got.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: For a wrong figure, cite the source you checked it against (chart, AIP, POH page).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Package version, and Node version (node --version).
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How you run it
+      options:
+        - MCP server (stdio, npx)
+        - MCP server (HTTP or Docker)
+        - Library (OpenAI format)
+        - Library (Anthropic adapter)
+        - Other

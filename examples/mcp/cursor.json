@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "aero": {
+      "command": "npx",
+      "args": ["-y", "ai-aero-tools"],
+      "env": {
+        "AERO_TOOLS_DOMAINS": "weather,navigation,airspace,flight_planning"
+      }
+    }
+  }
+}
