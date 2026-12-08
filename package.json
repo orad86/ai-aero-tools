@@ -129,20 +129,20 @@
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
     "@aws-sdk/client-dynamodb": "^3.1026.0",
-    "@aws-sdk/lib-dynamodb": "^3.980.0",
+    "@aws-sdk/lib-dynamodb": "^3.1186.0",
     "@types/node": "^25",
     "@types/pngjs": "^6.0.5",
     "@types/sanitize-html": "^2.16.2",
     "@typescript-eslint/eslint-plugin": "^8.58.2",
     "@typescript-eslint/parser": "^8.58.1",
-    "@vitest/coverage-v8": "^4.1.4",
+    "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^10.2.0",
     "openai": "^7.71.0",
     "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "^6",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^4.1.3"
+    "vitest": "^4.1.12"
   },
   "peerDependencies": {
     "@aws-sdk/client-dynamodb": "^3.1026.0",

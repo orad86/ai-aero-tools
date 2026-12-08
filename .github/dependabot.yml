@@ -7,3 +7,24 @@ updates:
     open-pull-requests-limit: 10
     labels:
       - "dependencies"
+    # Packages that must move together get one PR; everything else minor or patch
+    # comes in one weekly PR. Majors outside a group still get their own PR.
+    groups:
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
+      lint:
+        patterns: ["eslint", "@eslint/*", "typescript-eslint", "@typescript-eslint/*"]
+      aws-sdk:
+        patterns: ["@aws-sdk/*"]
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+    groups:
+      actions:
+        patterns: ["*"]
