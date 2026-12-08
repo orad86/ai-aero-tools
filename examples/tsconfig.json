@@ -1,0 +1,14 @@
+{
+  "$comment": "Resolves the package name to the sources, so the examples run from a clone exactly as they would after npm install ai-aero-tools.",
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "noEmit": true,
+    "baseUrl": "..",
+    "paths": {
+      "ai-aero-tools": ["src/index.ts"],
+      "ai-aero-tools/*": ["src/domains/*.ts"]
+    }
+  },
+  "include": ["*.ts"]
+}

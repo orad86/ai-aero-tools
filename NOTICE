@@ -1,0 +1,13 @@
+ai-aero-tools
+Copyright (c) 2026 Orad Eldar
+
+The source code is licensed under the MIT License (see LICENSE).
+
+The bundled datasets (src/data/ and their copies in dist/data/) and the
+World Magnetic Model coefficients are not covered by the MIT License. Each
+follows the terms of its source, listed in DATA-SOURCES.md, together with
+the live services the tools call and the terms that apply to them.
+
+NOT FOR OPERATIONAL NAVIGATION. The navigation data is a frozen snapshot that
+goes out of date with every AIRAC cycle. Every output is a planning aid:
+verify it against current official charts, publications and briefings.

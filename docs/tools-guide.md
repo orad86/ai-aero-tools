@@ -1,0 +1,1003 @@
+# Tool guide
+
+What each public tool returns, how it works, its sources and its limits, with examples. The parameters of every tool (types, bounds, defaults) are in the generated [tool reference](tools-reference.md); the flight-planning calculators have their own guide, [flight-planning-tools.md](flight-planning-tools.md), and so do [calculate_e6b](e6b-tool.md) and the [visualization tools](visualization-tools.md).
+
+Every tool returns `{ success: true, data }` or `{ success: false, error }`, and never throws. Call it through the `handlers` map (`await handlers.get_metar_taf({ icao: "LLBG" })`) or through MCP.
+
+## Weather & Environment
+
+Every value comes from a named source; nothing is estimated where a source has no data.
+
+### `get_metar_taf`
+
+Latest METAR and current TAF from NOAA's Aviation Weather Center (aviationweather.gov), raw and decoded.
+
+| Parameter        | Type             | Notes                            |
+| ---------------- | ---------------- | -------------------------------- |
+| `icao`           | 4 letters/digits | Uppercased                       |
+| `metarHistoryHr` | 1–24, default 1  | Earlier METARs in `metarHistory` |
+
+Returns `{ icao, station, metar, metarHistory, taf, notes, source }`.
+
+- `metar`: `raw`, `observedAtUtc`, `directionDeg`, `isVariable`, `speedKt`, `gustKt`, `visibilitySm`, `isOrMore` (for "10+"), `temperatureC`, `dewpointC`, `altimeterHpa`, `verticalVisibilityFt`, `weather`, `clouds` (`cover`, `baseFt`, `cloudType`), `ceilingFt` (lowest BKN/OVC layer or vertical visibility, 14 CFR 1.1) and `flightCategory` (AC 00-45H).
+- `taf`: `raw`, issue and validity times, and `periods` (`fromUtc`, `toUtc`, `changeIndicator`, `probabilityPct`, the same wind and visibility fields, `verticalVisibilityFt`, `weather`, `clouds`, `ceilingFt`, `windShearHeightFt`).
+- Fails only when the station has neither report; a missing one is named in `notes`.
+
+```ts
+await handlers.get_metar_taf({ icao: "LLBG" });
+```
+
+### `get_weather_forecast`
+
+Hourly model forecast from Open-Meteo (best-match models) for up to 10 airports or points. Model output, not a TAF.
+
+| Parameter            | Type                                                   | Notes                                                           |
+| -------------------- | ------------------------------------------------------ | --------------------------------------------------------------- |
+| `locations`          | 1–10 of `{ icao }` or `{ latitude, longitude, name? }` | An ICAO is resolved from the bundled airport database           |
+| `startUtc`, `endUtc` | ISO-8601?                                              | Default the next 6 hours; at most 48 hours, up to 16 days ahead |
+
+Returns per location `hours[]`: `timeUtc`, `temperatureC`, `dewpointC`, `windDirectionDeg`, `windSpeedKt`, `windGustKt`, `visibilitySm`, `cloudCoverLowPct` / `MidPct` / `HighPct`, `precipitationMm`, `pressureMslHpa`, `freezingLevelFt`, `weatherCode` and `weather` (WMO code 4677 text); and a `summary`: the strongest wind and gust, lowest visibility, most precipitation and lowest freezing level (each with its time), and `weatherHazards` (thunderstorm, freezing precipitation, fog, snow). Cloud layers and ceilings are not given: the model has cover per level band, not cloud bases.
+
+```ts
+await handlers.get_weather_forecast({ locations: [{ icao: "LLBG" }, { icao: "LCLK" }] });
+```
+
+### `check_precipitation`
+
+Precipitation in the latest RainViewer radar composite within a radius of a point. Every radar pixel within the radius (zoom 7, about 1.2 km) is classified against RainViewer's colour table (rain or snow, dBZ range) and its coverage mask.
+
+| Parameter   | Type              | Notes              |
+| ----------- | ----------------- | ------------------ |
+| `latitude`  | ±85               | Web Mercator limit |
+| `longitude` | ±180              |                    |
+| `radiusNm`  | 1–100, default 25 |                    |
+
+Returns `frameTimeUtc`, `radarCoveragePct` (0 means no radar there, not "dry"), `hasPrecipitation`, `precipitationPct`, `intensityPct` (`light` <30, `moderate` 30–40, `heavy` >40–50, `extreme` >50 dBZ: the ATC terms of FAA InFO 07008 / AIM), `snowPct`, `unclassifiedPct`, `maxReflectivityDbz`, `maxIntensity`, `nearestPrecipitation` and `nearestHeavyPrecipitation` (`distanceNm`, `bearingDeg`, `intensity`), `notes` and `attribution`. RainViewer's free API is for personal and educational use and shows the last 2 hours only.
+
+```ts
+await handlers.check_precipitation({ latitude: 32.0, longitude: 34.9, radiusNm: 25 });
+```
+
+### `calculate_cloud_base`
+
+Base of convective (cumuliform) cloud from the surface temperature–dew point spread: 400 ft per °C (2.5 °C per 1,000 ft, FAA-H-8083-25 Pilot's Handbook of Aeronautical Knowledge, Weather Theory). No network.
+
+| Parameter          | Type    | Notes                  |
+| ------------------ | ------- | ---------------------- |
+| `temperatureC`     | −60–60  |                        |
+| `dewpointC`        | −80–60  | At most `temperatureC` |
+| `fieldElevationFt` | number? | Adds `cloudBaseFtMsl`  |
+
+Returns `spreadC`, `cloudBaseFtAgl`, `cloudBaseFtMsl`, `method` and `notes` (a spread of 1 °C or less says the air is near saturation; stratiform and frontal cloud do not follow the rule).
+
+```ts
+await handlers.calculate_cloud_base({ temperatureC: 25, dewpointC: 15, fieldElevationFt: 135 });
+// spread 10 °C → 4,000 ft AGL, 4,140 ft MSL
+```
+
+### `get_winds_aloft`
+
+Forecast wind and temperature at a flight level from NOAA GFS through Open-Meteo. The flight level's ICAO standard-atmosphere pressure is bracketed by two GFS pressure levels and the wind components and temperature are interpolated in ln(p).
+
+| Parameter     | Type                                           | Notes                                                    |
+| ------------- | ---------------------------------------------- | -------------------------------------------------------- |
+| `points`      | 1–20 of `{ latitude, longitude, identifier? }` |                                                          |
+| `flightLevel` | 10–530                                         | e.g. 340                                                 |
+| `timeUtc`     | ISO-8601?                                      | Default the current hour; 24 hours back to 16 days ahead |
+
+Returns per point `windDirectionDeg` (true), `windSpeedKt`, `temperatureC`, `isaDeviationC`; a `summary` (vector-mean wind, strongest wind); `chart`, the URL of the nearest WAFC London wind/temperature chart (ippc.no) for reference; `method` and `source`.
+
+```ts
+await handlers.get_winds_aloft({
+  points: [{ latitude: 32.0, longitude: 34.9, identifier: "LLBG" }],
+  flightLevel: 340,
+});
+```
+
+### `analyze_sigwx_charts`
+
+Reads a WAFS significant-weather (SIGWX) chart with an OpenAI vision model (gpt-4o, temperature 0) and reports what is drawn near a route. **Needs `OPENAI_API_KEY`.** The reading is an interpretation, not official data: check it against the chart at `chart.url`.
+
+| Parameter        | Type                                           | Notes                                                                                                             |
+| ---------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `routePoints`    | 1–50 of `{ latitude, longitude, identifier? }` |                                                                                                                   |
+| `chartArea`      | `eur` (default) / `middle_east`                | `eur`: the AWC EUR FL100–450 chart, falling back to WAFC London EUR via en.vedur.is; `middle_east`: AWC MEA chart |
+| `validTimeUtc`   | ISO-8601?                                      | Picks the nearest 00/06/12/18 en.vedur.is chart when falling back; compare with `reading.validTime`               |
+| `sigmetRadiusNm` | 0–200, default 50                              |                                                                                                                   |
+
+A chart file whose `Last-Modified` is more than 30 hours old is skipped as stale (the next candidate is tried; the tool fails if none is current). Returns `chart` (`url`, `area`, `levels`, `issuer`, `slotUtc`, `lastModifiedUtc`), `reading` (`chartTitle`, `issuedTime`, `validTime`, `featuresNearRoute` with `type` cb / turbulence / icing / jet_stream / tropopause / volcano / tropical_cyclone / radiation / other, `description`, `flightLevels` as printed and `location`; `summary`), `method`, `sigmets` (official SIGMETs in force within `sigmetRadiusNm` of the route track, sampled every 10 nm) and `notes`.
+
+```ts
+await handlers.analyze_sigwx_charts({
+  routePoints: [
+    { latitude: 32.0, longitude: 34.9, identifier: "LLBG" },
+    { latitude: 37.9, longitude: 23.9, identifier: "LGAV" },
+  ],
+});
+```
+
+### `detect_weather_hazards`
+
+Weather hazards at and around an airport, from official reports only (NOAA Aviation Weather Center). No risk score and no recommendations: each hazard carries its source and raw text.
+
+| Parameter        | Type                | Notes                         |
+| ---------------- | ------------------- | ----------------------------- |
+| `icao`           | 4 letters/digits    |                               |
+| `radiusNm`       | 10–300, default 100 | For SIGMETs and pilot reports |
+| `pirepHistoryHr` | 1–12, default 3     |                               |
+
+Hazard sources:
+
+- **METAR:** thunderstorm, freezing precipitation or fog, hail, ice pellets, squall, funnel cloud, volcanic ash, dust or sand storm (with + / − / VC); cumulonimbus; IFR or LIFR conditions; a runway wind-shear group; gusts.
+- **TAF:** the same phenomena, IFR / LIFR conditions and low-level wind shear per period, for periods that have not ended.
+- **`worse_than_forecast`:** the METAR's flight category is worse than every TAF period in force at its time.
+- **SIGMETs** (international and US) whose area is within `radiusNm` of the station.
+- **Pilot reports** of moderate or greater turbulence or icing (MOD, SEV, EXTM, HVY) within `radiusNm`, both reported layers of each, with the layer's base and top when given and the distance from the station.
+
+Returns `{ icao, station, metar, taf, hazards[] (type, source, description, intensity, timeUtc, validToUtc, distanceNm, baseFt, topFt, raw), countsBySource, pirepsConsidered, summary, unavailable, source }`. A source that fails is listed in `unavailable`; the others still report.
+
+```ts
+await handlers.detect_weather_hazards({ icao: "LLBG" });
+```
+
+### `generate_weather_charts`
+
+Lays out chart images (SIGWX, wind charts) as an HTML fragment with titles, validity, captions and sources, images embedded as data URLs. Only https URLs on `ippc.no`, `vedur.is` and `aviationweather.gov` (and their subdomains) are fetched, through `safeFetch` with a 15 MB cap and an image-type check (PNG, GIF, JPEG, WebP). Any other URL is not fetched and goes to `skippedCharts`; a chart that fails to load becomes a link.
+
+| Parameter | Type                                                       | Notes |
+| --------- | ---------------------------------------------------------- | ----- |
+| `charts`  | 1–8 of `{ title, url, validTime?, source?, description? }` |       |
+
+Returns `{ formattedHtml, charts[] (title, url, validTime, isEmbedded, lastModifiedUtc, note), skippedCharts[] (title, url, reason) }`. `formattedHtml` can go into a briefing's `chartsHtml`.
+
+```ts
+await handlers.generate_weather_charts({
+  charts: [
+    {
+      title: "SIGWX EUR FL100-450",
+      url: "https://aviationweather.gov/data/products/fax/F24_sigwx_mid_eur.gif",
+    },
+  ],
+});
+```
+
+### `generate_flight_briefing`
+
+A printable pre-flight briefing for a flight given inline (the `flight` object of [`generate_flight_plan`](#generate_flight_plan)). Weather and NOTAMs come from the caller when given (the `get_metar_taf` / `get_notams` output as it comes) and are fetched otherwise, per airport (departure, destination, alternates; ZZZZ skipped). A failed fetch goes into that airport's `notes`, which are printed in its weather or NOTAM block; the briefing still renders. An empty NOTAM list that may be incomplete reads "No NOTAMs found …; the list may be incomplete", never "No NOTAMs in force". Every other section is filled only from data the caller passes; a section with no data is left out and `notes` says what to pass.
+
+| Parameter         | Type                               | Notes                                                                                                                                                                               |
+| ----------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flight`          | flight object                      | Required; see `generate_flight_plan`                                                                                                                                                |
+| `metarTaf`        | `get_metar_taf` outputs?           | Up to 4; airports not listed are fetched                                                                                                                                            |
+| `notams`          | `get_notams` outputs?              | Up to 4; airports not listed are fetched                                                                                                                                            |
+| `navLog`          | `generate_nav_log` output?         | `formattedHtml` embedded; `totals` and `fuel` used when present                                                                                                                     |
+| `compliance`      | `check_flight_compliance` output?  | Verdict, failed checks and regulatory fuel                                                                                                                                          |
+| `weightBalance`   | `calculate_weight_balance` output? | `formattedHtml` embedded                                                                                                                                                            |
+| `weatherCharts`   | `generate_weather_charts` output?  | `formattedHtml` embedded                                                                                                                                                            |
+| `crewNotes`       | text?                              | Up to 5,000 characters                                                                                                                                                              |
+| `excludeSections` | section names?                     | `flight_summary`, `weather`, `notams`, `nav_log`, `fuel`, `weight_balance`, `weather_charts`, `crew_notes`, `flight_plan_form`; an excluded weather or NOTAM section is not fetched |
+
+Returns `{ flight, icaoMessage, missingFields, airports, compliance, sections, notes, generatedAtUtc, formattedHtml }`. Each airport: `role`, `icao`, `name` (bundled database), `weather { metar, taf, source }`, `notams { source, isPossiblyIncomplete, notams[] }` with each NOTAM's `category` and `notes`.
+
+- **NOTAM categories** come from the ICAO NOTAM Code (Doc 8126): runway, movement area, threshold, aerodrome, rescue and fire fighting, fuel (MR, MA, MT, FA, FF, FU), ILS/MLS (I) and en-route navaids (N) with an out-of-service condition (LC, AS, AU, AW, AC) are `critical`; taxiways, aprons and stands are `operational`; `K` checklists are `informational`; an `XX` subject or condition falls back to rules on the text (closed runway or aerodrome, unserviceable ILS/VOR/NDB/DME). Critical and operational NOTAMs are shown in full, informational ones up to 20, with a count of the rest.
+- **Fuel**: from `compliance.fuel` (FAR 91.151 / 91.167 via `check_flight_compliance`) when given, else from `navLog.fuel`, labelled as having no regulatory check.
+- **Embedded documents** are sanitized (`sanitizeEmbeddedHtml`): scripts, event handlers, frames, remote images and CSS that loads URLs are removed; their own page header and footer are stripped.
+- The ICAO flight plan form and message are built from `flight` (`icaoMessage` is null with `missingFields` when a mandatory field is missing).
+
+```ts
+const navLog = (await handlers.generate_nav_log({/* ... */})).data;
+const compliance = (await handlers.check_flight_compliance({/* ... */})).data;
+const { data } = await handlers.generate_flight_briefing({
+  flight: {
+    aircraftId: "4XCGB",
+    flightRules: "V",
+    flightType: "G",
+    aircraftType: "C172",
+    wakeTurbulence: "L",
+    departureIcao: "LLHZ",
+    destinationIcao: "LLHA",
+    offBlockTime: "0800",
+    flightDate: "2026-12-10",
+  },
+  navLog,
+  compliance,
+  crewNotes: "Two circuits at Haifa before the full-stop landing.",
+});
+// data.sections, data.notes, data.formattedHtml
+```
+
+---
+
+## Navigation & Routing
+
+**Bundled data, no network** (except the terrain tiles of `calculate_minimum_safe_altitude`; `generate_nav_log` uses no data at all). The airway graph and the waypoint database are frozen snapshots: their source, airac.net, is discontinued. The graph has fixes and airways worldwide but is most complete for Europe, the Middle East and North Africa; elsewhere (the US, for example) airways can be missing or disconnected, and a route leg then falls back to direct. It has upper limits only, no lower limits or minimum enroute altitudes. Entries at exactly 0°N 0°E (placeholders for a missing position) are dropped on load.
+
+**Point kinds.** The waypoint database's own type labels are unreliable, so each entry's `kind` follows the ICAO naming rules: five-letter name-codes are fixes (Annex 11, Appendix 2), two- or three-letter identifiers are navaids (`ndb` or `vhf_navaid`; the data does not tell VOR, DME and TACAN apart), and a four-character identifier in the airport database is an `airport`. Israeli CVFR points have kind `cvfr`. Many identifiers exist in several places: a radius search or a `latitude`/`longitude` ranks them, and a route takes the copy nearest the neighbouring point (and says so in `notes`).
+
+**Magnetic values** come from the World Magnetic Model WMM2025 (NOAA NCEI / BGS, public domain), valid 2025.0–2030.0; outside that window they are `null`. Magnetic = true − variation (east positive). A leg's variation is taken at its midpoint.
+
+**Metadata.** Every result has `notes` and `metadata: { sources: DataProvenance[], magneticModel }`; staleness warnings are repeated in `notes`.
+
+```ts
+type DataProvenance = {
+  dataSource: string; // e.g. "bundled_airway_graph"
+  dataBuiltAt: string; // ISO 8601
+  airacCycle: string | null; // AIRAC cycle the data was built in, e.g. "2604"
+  staleData: { cyclesBehind: number; warning: string } | null; // set when > 2 cycles old
+};
+```
+
+### `find_enroute_route`
+
+Shortest airway route through two or more points: A\* over the bundled airway graph, leg by leg. An endpoint that is not on the graph (an airport, usually), or whose same-named graph fix is more than 5 nm away (the graph is keyed by bare identifier), joins the nearest usable airway fix within 200 nm by a direct leg. No SIDs or STARs.
+
+| Parameter          | Type                                                | Notes                                                                                                                            |
+| ------------------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `waypoints`        | 2–20 identifiers                                    | Airport ICAO codes, fixes or navaids, in order; not the same point twice in a row                                                |
+| `cruiseAltitudeFt` | 1,000–60,000?                                       | Leaves out segments whose published upper limit is lower. If that leaves no path, the leg ignores the limits and `notes` says so |
+| `airwayTypes`      | array of `jet`, `victor`, `tango`, `rnav`, `other`? | Segments of unknown type are kept                                                                                                |
+
+Returns `{ routeString, legs, waypoints, totalDistanceNm, isDirectFallback, notes, metadata }`.
+
+- `routeString`: ICAO flight-plan form (Doc 4444, Appendix 2, Item 15): point, airway or `DCT`, point, listing a point only where the airway changes; it starts and ends with the given ends (drop airport codes when filing).
+- `legs[]`: `from`, `to`, `via` (airway or `DCT`), `distanceNm` (great circle), `trueCourseDeg` (initial, 001–360), `magneticVariationDeg`, `magneticCourseDeg`.
+- `waypoints[]`: every point in order, airway fixes included, as `{ identifier, latitude, longitude }`.
+- `isDirectFallback`: a leg had no airway path and is flown direct. An unknown identifier is an error.
+
+```ts
+await handlers.find_enroute_route({ waypoints: ["LCLK", "LGAV"], cruiseAltitudeFt: 35000 });
+// routeString: "LCLK DCT OTESA M601 EXELA UM601 RDS UL995 KEA UL607 ATV DCT LGAV"
+```
+
+### `find_airway_exit_fixes`
+
+Airway fixes near a departure airport where a route can join the airways, from the bundled graph, within 50 nm (widening to 100 and 150 nm when none is found). Not published SIDs: they are not in the data.
+
+| Parameter         | Type              | Notes                                                                      |
+| ----------------- | ----------------- | -------------------------------------------------------------------------- |
+| `departureIcao`   | 4 letters/digits  |                                                                            |
+| `destinationIcao` | 4 letters/digits? | Fixes must bring the flight at least 5 nm closer to it; ranks by alignment |
+| `maxResults`      | 1–20, default 5   |                                                                            |
+
+Returns `{ airport, fixes, notes, metadata }`. Each fix: `fix`, `latitude`, `longitude`, `distanceNm`, `bearingDeg` (true, from the airport), `magneticBearingDeg`, `alignmentDeflectionDeg` (angle to the destination's bearing; `null` without one), `airways`. Ranked by distance × (1 + deflection / 90°); fixes more than 120° off are dropped.
+
+```ts
+const exit = (
+  await handlers.find_airway_exit_fixes({ departureIcao: "LCLK", destinationIcao: "LGAV" })
+).data.fixes[0];
+// exit.fix: "OTESA", airways ["M601", "R19"]
+```
+
+### `find_airway_entry_fixes`
+
+Mirror of `find_airway_exit_fixes` for the destination: inputs `destinationIcao`, optional `departureIcao`, `maxResults`. Bearings are from the destination airport. Not published STARs.
+
+```ts
+await handlers.find_enroute_route({ waypoints: ["LCLK", exit.fix, entry.fix, "LGAV"] });
+```
+
+### `find_cvfr_route`
+
+Israeli domestic VFR route through the published CVFR corridors (IAA AIP reporting points and VFR routes, edition 02-Oct-2025; graph in `src/data/cvfr-graph-il.ts`). Every point must be inside the Israeli FIR (LLLL). An airport joins one of its 6 nearest corridor points within 25 nm; every pair of candidates is tried and the shortest total wins.
+
+| Parameter   | Type             | Notes                                               |
+| ----------- | ---------------- | --------------------------------------------------- |
+| `waypoints` | 2–20 identifiers | Airport ICAO codes or CVFR points (TAVOR, EVLYM, …) |
+
+Returns the same shape as `find_enroute_route`; `via` is `CVFR` or `DCT`, and a CVFR leg's `distanceNm` is measured along the corridor (never less than the straight line between its points). `routeString` lists the points.
+
+```ts
+await handlers.find_cvfr_route({ waypoints: ["LLHZ", "TAVOR", "LLIB"] });
+```
+
+### `calculate_minimum_safe_altitude`
+
+Highest terrain within a radius plus a fixed clearance, rounded up to the next 100 ft (as ICAO PANS-OPS, Doc 8168, rounds minimum sector altitudes). Terrain from Mapzen Terrarium tiles on AWS Open Data (Tilezen joerd: SRTM, GMTED2010, ETOPO1, NED, EU-DEM): every pixel whose centre is inside the circle, at the finest zoom (12 or less) that needs no more than 16 tiles. Terrain only, no obstacles; not a published MSA or grid MORA.
+
+| Parameter               | Type                       | Notes                                                                      |
+| ----------------------- | -------------------------- | -------------------------------------------------------------------------- |
+| `latitude`, `longitude` | decimal degrees            | Centre                                                                     |
+| `radiusNm`              | 1–50, default 25           |                                                                            |
+| `clearanceFt`           | 1000 or 2000, default 1000 | 1,000 ft: PANS-OPS, 14 CFR 91.177; 2,000 ft: mountainous areas (14 CFR 95) |
+
+Open water counts as sea level (Terrarium encodes the sea floor). Returns `highestTerrainFt`, `highestPoint` (`latitude`, `longitude`, `distanceNm`, `bearingDeg`), `minimumSafeAltitudeFt`, `gridResolutionM` (sample spacing; a summit between samples reads lower), `tileZoom`, `tileCount`, `method`, `notes`, `attribution`.
+
+```ts
+await handlers.calculate_minimum_safe_altitude({ latitude: 32.81, longitude: 35.04, radiusNm: 25 });
+// highestTerrainFt 3911 (Mount Meron area), minimumSafeAltitudeFt 5000, gridResolutionM 128
+```
+
+### `get_waypoint`
+
+Exact identifier lookup, or a radius search, over the waypoint database, the airport database and (with `includeCvfr`) the Israeli CVFR points.
+
+| Parameter               | Type                                           | Notes                                                                                       |
+| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `identifier`            | 2–7 letters/digits?                            | Exact match only                                                                            |
+| `latitude`, `longitude` | decimal degrees?                               | Without `identifier`: radius search centre. With it: rank same-named points by distance     |
+| `radiusNm`              | 1–100, default 25                              | Radius search                                                                               |
+| `maxResults`            | 1–50, default 10                               | Radius search                                                                               |
+| `kind`                  | `airport`, `fix`, `ndb`, `vhf_navaid`, `cvfr`? |                                                                                             |
+| `region`                | database region?                               | `EUROPE`, `MIDDLE_EAST`, `AFRICA`, `ASIA`, `CENTRAL_ASIA`, `NORTH_AMERICA`, `SOUTH_AMERICA` |
+| `includeCvfr`           | boolean, default false                         |                                                                                             |
+
+Returns `{ searchType, count, waypoints, notes, metadata }`; each point has `identifier`, `name`, `kind`, `latitude`, `longitude`, `region`, `country`, `magneticVariationDeg`, and `distanceNm` / `bearingDeg` when a position was given. An unknown identifier is an error; an empty radius search is not.
+
+```ts
+await handlers.get_waypoint({ identifier: "BALMA" });
+await handlers.get_waypoint({ latitude: 32.0, longitude: 34.87, radiusNm: 10, includeCvfr: true });
+```
+
+### `get_navaid`
+
+A radio navigation aid (kind `ndb` or `vhf_navaid`) by identifier. Inputs: `identifier`, optional `kind`, `region`, and `latitude` + `longitude` to rank same-named navaids. Returns `navaids[]` with position, region and `magneticVariationDeg`. No frequencies, ranges or VOR/DME/TACAN type: the data does not have them.
+
+```ts
+await handlers.get_navaid({ identifier: "BGN" });
+```
+
+### `get_airway`
+
+An airway's fixes in order. Inputs: `identifier` (e.g. `UL53`), optional `throughFix` (fails unless the airway passes it). Returns `airwayType`, `fixCount` and `sections[]` (longest first; an airway with gaps has several), each fix with `sequence`, `identifier`, `latitude`, `longitude`, `distanceFromPreviousNm`, `maximumAltitudeFt` (upper limit of the segment from the previous fix).
+
+```ts
+await handlers.get_airway({ identifier: "UL53" });
+```
+
+### `find_airways_by_waypoint`
+
+The airways through a fix or navaid. Input: `identifier`. Returns the fix position and `airways[]` (`identifier`, `airwayType`, `maximumAltitudeFt` (highest upper limit at the fix), `fixCount`).
+
+```ts
+await handlers.find_airways_by_waypoint({ identifier: "BALMA" });
+```
+
+### `generate_nav_log`
+
+**Purpose**: navigation log (OFP style) for a route given as points. Pure calculation: no network, no bundled data.
+
+**Nothing is assumed.** Performance comes from the aircraft's POH or AFM. Without `climb`, the log starts at cruise altitude; without `descent`, it ends there; without `winds`, ground speed equals TAS; without temperatures, OAT and ISA deviation are `null`; a reserve not asked for is not added. The notes say which of these apply.
+
+**Input**
+
+```ts
+type NavLogInput = {
+  routePoints: { identifier: string; latitude: number; longitude: number; via?: string }[]; // 2-300, in order; via = airway, CVFR or DCT reaching the point (default DCT)
+  cruiseAltitudeFt: number; // 500-60,000
+  cruise: { tasKt: number; fuelFlowPph?: number };
+  climb?: { tasKt: number; rateFpm: number; fuelFlowPph?: number }; // needs departureElevationFt
+  descent?: { tasKt: number; rateFpm: number; fuelFlowPph?: number }; // needs destinationElevationFt
+  departureElevationFt?: number;
+  destinationElevationFt?: number;
+  winds?: { altitudeFt: number; directionDeg: number; speedKt: number; temperatureC?: number }[]; // by altitude, e.g. from get_winds_aloft
+  departureTimeUtc?: string; // ISO 8601, gives ETOs
+  fuelOnboardLbs?: number;
+  reserves?: { contingencyPercent?: number; finalReserveMin?: number }; // e.g. 5 % (EASA CAT.OP.MPA.150); 30 / 45 min (14 CFR 91.151 / 91.167), at cruise fuel flow
+  alternate?: { routePoints: NavLogPoint[]; cruiseAltitudeFt: number; elevationFt?: number }; // points after the destination, ending at the alternate
+  aircraftType?: string; // header only
+};
+```
+
+Fuel flows are all-or-none: give `fuelFlowPph` for cruise and every phase given, or for none (then there are no fuel figures). `fuelOnboardLbs` and `reserves` need the cruise fuel flow.
+
+**Method**
+
+- **Legs:** great-circle distance and initial true course between consecutive points (Aviation Formulary); magnetic course from the WMM2025 variation at the leg midpoint (`null` outside 2025.0–2030.0).
+- **Winds:** the wind at an altitude is interpolated between the nearest given levels as vectors, so 350° and 010° average to 360°, not 180°. Beyond the given levels the nearest one is used (and a note says so). Climb and descent use the wind at the middle of the climb or descent.
+- **Wind triangle** (FAA-H-8083-25C ch. 16): WCA = asin(XW / TAS), GS = TAS·cos WCA − HW. A wind no heading can hold, or one that stops all progress, is an error. It uses the track at the middle of each piece flown (on a long great-circle leg the track turns; `trueCourseDeg` is the initial course).
+- **Top of climb / descent:** climb time = (cruise − departure elevation) / rate; TOC is where that time runs out flying the route at the climb ground speed. TOD likewise, backwards from the destination. Legs are cut at TOC and TOD. A route too short for both is an error.
+- **Altitude** in each row is the altitude at its `to` point, from the climb or descent rate and the time flown; the HTML shows feet (no transition altitude is assumed).
+- **Times** are added unrounded; rows show 0.1 min.
+
+**Output**
+
+```ts
+{
+  departure: string; destination: string; aircraftType: string | null; departureTimeUtc: string | null;
+  routeString: string;            // ICAO Item 15 style
+  cruiseAltitudeFt: number;
+  legs: {
+    from: string; to: string; via: string; phase: "climb" | "cruise" | "descent"; altitudeFt: number;
+    distanceNm: number; cumulativeDistanceNm: number; remainingDistanceNm: number;
+    trueCourseDeg: number; magneticVariationDeg: number | null; magneticCourseDeg: number | null;
+    windDirectionDeg: number | null; windSpeedKt: number | null; windComponentKt: number | null; // + tailwind
+    trueHeadingDeg: number; magneticHeadingDeg: number | null; tasKt: number; groundSpeedKt: number;
+    oatC: number | null; isaDeviationC: number | null;
+    eteMin: number; cumulativeEteMin: number; etoUtc: string | null;
+    fuelBurnLbs: number | null; fuelRemainingLbs: number | null;
+  }[];
+  profile: {
+    topOfClimb: { distanceFromDepartureNm; latitude; longitude; timeFromDepartureMin } | null;
+    topOfDescent: { distanceFromDepartureNm; latitude; longitude; timeFromDepartureMin } | null;
+  };
+  totals: { distanceNm: number; eteMin: number; fuelBurnLbs: number | null; averageGroundSpeedKt: number };
+  fuel: { tripLbs; contingencyLbs | null; alternateLbs | null; finalReserveLbs | null; requiredLbs; onboardLbs | null; extraLbs | null } | null; // taxi fuel not included
+  alternate: { airport: string; routeString; cruiseAltitudeFt; legs; profile; totals } | null; // starts where the main route ends (time, fuel)
+  notes: string[];
+  metadata: { sources: []; magneticModel: string };
+  formattedHtml: string;
+}
+```
+
+**Example — chained from `find_enroute_route`**
+
+```ts
+const route = await handlers["find_enroute_route"]({ waypoints: ["LCLK", "LGAV"] });
+const legs = route.data.legs;
+const navLog = await handlers["generate_nav_log"]({
+  routePoints: route.data.waypoints.map((point, index) => ({
+    ...point,
+    via: legs[index - 1]?.via,
+  })),
+  cruiseAltitudeFt: 35000,
+  cruise: { tasKt: 450, fuelFlowPph: 5000 },
+  climb: { tasKt: 330, rateFpm: 2000, fuelFlowPph: 7000 },
+  descent: { tasKt: 380, rateFpm: 2000, fuelFlowPph: 2500 },
+  departureElevationFt: 8,
+  destinationElevationFt: 308,
+  winds: [
+    { altitudeFt: 10000, directionDeg: 300, speedKt: 20 },
+    { altitudeFt: 30000, directionDeg: 350, speedKt: 60, temperatureC: -40 },
+    { altitudeFt: 40000, directionDeg: 10, speedKt: 80, temperatureC: -56 },
+  ],
+  fuelOnboardLbs: 20000,
+  reserves: { contingencyPercent: 5, finalReserveMin: 30 },
+  alternate: {
+    routePoints: [{ identifier: "LGTS", latitude: 40.5197, longitude: 22.9709 }],
+    cruiseAltitudeFt: 24000,
+    elevationFt: 22,
+  },
+});
+// navLog.data.fuel.requiredLbs = trip + contingency + alternate + final reserve
+```
+
+## Airspace & Airports
+
+Each tool works from its own arguments: no airport coordinates or runway lists from another tool.
+
+Live traffic comes from community ADS-B data through one helper (`src/utils/adsb/`): adsb.lol (ODbL), then adsb.fi open data (non-commercial), then the OpenSky Network. The first source that answers is used, even with no aircraft; the next is asked only when one fails. Only aircraft seen by a community receiver appear.
+
+### `get_airport`
+
+One airport by ICAO code from aviationweather.gov (`/api/data/airport`). When the API has no record or does not answer, the bundled OurAirports entry gives position and type only, and `source` and `notes` say so.
+
+| Parameter | Type             | Notes       |
+| --------- | ---------------- | ----------- |
+| `icao`    | 4 letters/digits | e.g. `LLBG` |
+
+Returns `{ icao, iata, name, country, type, hasScheduledService, latitude, longitude, elevationFt, magneticVariationDeg, runways, frequencies, source, notes, metadata }`. `elevationFt` is converted from the API's metres. Runways: `id` (`08/26`), `designators` (`["08","26"]`), `lengthFt`, `widthFt`, `surface` (the API's code, undocumented by its schema). Frequencies: `service` (`ATIS`, `TWR`, …) and `mhz`. `magneticVariationDeg` is WMM2025 at the reference point.
+
+```ts
+const llbg = (await handlers.get_airport({ icao: "LLBG" })).data;
+// llbg.elevationFt 115, llbg.runways[0] { id: "08/26", lengthFt: 13327, widthFt: 148, ... }
+```
+
+### `find_nearby_airports`
+
+Airports within a radius of an airport or a point, from the bundled OurAirports data (no network), nearest first.
+
+| Parameter                 | Type                                                    | Notes                                                              |
+| ------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------ |
+| `icao`                    | 4 letters/digits?                                       | Search around this airport (left out of the results)               |
+| `latitude`, `longitude`   | degrees?                                                | Or search around this point; give one of icao or the position      |
+| `radiusNm`                | 1–500, default 50                                       |                                                                    |
+| `maxResults`              | 1–50, default 10                                        |                                                                    |
+| `minType`                 | `large_airport` \| `medium_airport` \| `small_airport`? | Smallest size kept; heliports and seaplane bases are then left out |
+| `requireScheduledService` | boolean, default false                                  | OurAirports scheduled-service flag                                 |
+
+Returns `{ origin, radiusNm, airports, totalFound, notes, metadata }`. Each airport: `icao`, `name`, `type`, `hasScheduledService`, `latitude`, `longitude`, `distanceNm`, `trueBearingDeg`, `magneticBearingDeg`.
+
+### `get_notams`
+
+NOTAMs in force for an airport or FIR/UIR. Notamify (`NOTAMIFY_API_KEY`) or notams.online, each the fallback of the other. The notams.online client sends `User-Agent: ai-aero-tools/<version>`, caches 10 minutes per location and sends at most one request per second.
+
+| Parameter         | Type                                                    | Notes                                              |
+| ----------------- | ------------------------------------------------------- | -------------------------------------------------- |
+| `icao`            | 4 letters/digits                                        | Airport (`LLBG`) or FIR (`LLLL`)                   |
+| `preferredSource` | `auto` \| `notamify` \| `notams_online`, default `auto` | Tried first; `auto` = Notamify when its key is set |
+
+Returns `{ icao, source, count, notams, isPossiblyIncomplete, notes }`. Each NOTAM: `id`, `location`, `qcode`, `startUtc`, `endUtc` (null when permanent), `isPermanent`, `isEndEstimated`, `text` (full ICAO text), `summary` (Notamify's plain-language excerpt; null from notams.online) and `geo` (centre, radius, polygon and altitude bounds from the Q-line and E) text). `isPossiblyIncomplete` is true when the preferred source failed and the fallback found none.
+
+```ts
+const { notams } = (await handlers.get_notams({ icao: "LLBG" })).data;
+await handlers.render_notam_map({ notams });
+```
+
+### `get_airport_traffic`
+
+Live aircraft around an airport (position from the bundled database).
+
+| Parameter    | Type              | Notes                                                  |
+| ------------ | ----------------- | ------------------------------------------------------ |
+| `icao`       | 4 letters/digits  |                                                        |
+| `radiusNm`   | 1–250, default 20 |                                                        |
+| `maxResults` | 1–100, default 50 | Aircraft listed, nearest first; the counts include all |
+
+Returns `{ airport, radiusNm, source, observedAtUtc, counts, arrivalsBySector, departuresBySector, aircraft, isTruncated, notes }`. Each aircraft: `callsign`, `registration`, `icao24`, `aircraftType`, `latitude`, `longitude`, `baroAltitudeFt` (pressure altitude), `geoAltitudeFt`, `isOnGround`, `groundSpeedKt`, `trackDeg`, `verticalRateFpm`, `squawk`, `positionAgeSec`, `distanceNm`, `bearingFromCenterDeg`, `movement`.
+
+`movement` is inferred from the report: `arriving` = descending at 300 fpm or more below 10,000 ft pressure altitude (above the airport elevation in `get_runway_in_use`, which knows it) and heading toward the airport (or within 3 NM of it); `departing` = climbing likewise and heading away; `other` = airborne otherwise; `unknown` = no vertical rate, track or altitude; `on_ground`.
+
+### `get_runway_in_use`
+
+Runway directions in use from live traffic, next to the direction the surface wind favours. Runways come from aviationweather.gov; a runway designator's magnetic heading (× 10) is made true with WMM2025.
+
+| Parameter | Type             | Notes                                                                                  |
+| --------- | ---------------- | -------------------------------------------------------------------------------------- |
+| `icao`    | 4 letters/digits |                                                                                        |
+| `metar`   | string?          | Raw METAR for the wind (KT or MPS). Default: the latest METAR from aviationweather.gov |
+
+Returns `{ airport, observedAtUtc, trafficSource, landing, takeoff, wind, windComponents, favoredByWind, basis, notes }`. `landing` / `takeoff`: per runway direction, `designators` (parallel runways together, e.g. `["09L","09R"]`), `trueHeadingDeg`, `aircraftCount`, `aircraft`. An arrival counts when it is descending within 10 NM, its track within 15° of the runway heading, and it is on the approach side within 3 NM of the extended centreline through the reference point (a lateral limit, because a large airport's thresholds can lie 1-3 NM from that point); a departure likewise when climbing, track within 20°, on the departure side. The 10,000 ft terminal band is counted from the airport elevation. `windComponents`: `headwindKt` (negative = tailwind) and `crosswindKt` per direction, strongest headwind first. `favoredByWind` is null below 3 kt or with variable wind. `basis` is `traffic`, `wind` or `none`. When no traffic source answers, the tool still returns the wind part, with a note.
+
+### `get_airspace_density`
+
+Live aircraft count in a circle.
+
+| Parameter                        | Type              | Notes                                                                                        |
+| -------------------------------- | ----------------- | -------------------------------------------------------------------------------------------- |
+| `latitude`, `longitude`          | degrees           | Centre                                                                                       |
+| `radiusNm`                       | 1–250, default 50 |                                                                                              |
+| `minAltitudeFt`, `maxAltitudeFt` | -2,000–60,000?    | Pressure altitude limits; aircraft on the ground or without an altitude are then not counted |
+
+Returns `{ center, radiusNm, areaSqNm, source, observedAtUtc, aircraftCount, airborneCount, onGroundCount, densityPer1000SqNm, altitudeBands, unknownAltitudeCount, notes }`. `altitudeBands`: `{ fromFt, toFt, count }` per 10,000 ft (the 0 band holds everything below 10,000 ft; the top band has `toFt: null`).
+
+---
+
+## Aircraft Tools
+
+### `get_aircraft_performance`
+
+Characteristics of an aircraft type from the bundled FAA Aircraft Characteristics Database (388 types): ICAO designator, engines, approach category and speed, wingspan, length, tail height, MTOW, MLW, wake category. An exact designator (`C172`, `B738`) gives that type; other text is a word search (`"boeing 737"`), designators that start with it first. With `API_NINJAS_KEY` set, the first match also gets `performanceVariants` from API Ninjas: every variant it lists for the type, each named in `matchedAircraft` (a designator such as `C172` covers the 172 Skyhawk, 172S, 172 RG Cutlass and more), with cruise and max speed, ceiling, range, takeoff and landing ground run, empty and gross weight. Without the key, a note says so. Nothing is estimated.
+
+| Parameter      | Type             | Notes                   |
+| -------------- | ---------------- | ----------------------- |
+| `aircraftType` | string, 2–60     | ICAO designator or name |
+| `manufacturer` | string?          | Narrows a name search   |
+| `maxResults`   | 1–20, default 10 |                         |
+
+Returns `{ query, matches[], summaries[], notes[], metadata }` (`metadata` = dataset provenance).
+
+```ts
+await handlers.get_aircraft_performance({ aircraftType: "C172" });
+```
+
+### `calculate_weight_balance`
+
+Ramp, takeoff, landing and zero-fuel weight and CG (CG = Σ moment / Σ weight, FAA-H-8083-1B ch. 2), each checked against the CG envelope at that weight; plus maximum ramp / takeoff / landing / zero-fuel weight, station and combined (baggage) limits, and usable fuel. Normal category (utility for the 152, its only category).
+
+- **Built-in profiles** (`aircraftModel`), from the manufacturer's handbook or type-certificate data sheet, each citing its source in `aircraft.source`:
+  - `C152` / `C152-LR`: Cessna 152 POH (1985). 1,675 lbs ramp, 1,670 lbs takeoff and landing; forward limit 31.0 in at ≤1,350 lbs to 32.65 in at 1,670 lbs; aft 36.5 in; seats 39 in (33–41); baggage area 1 / child's seat (50–76 in) 120 lbs, area 2 (76–94 in) 40 lbs, 120 lbs together. Standard tanks 24.5 gal usable at 42.0 in; long-range (`C152-LR`) 37.5 gal at 39.5 in.
+  - `C172S`: EASA TCDS IM.A.051. 2,550 lbs; forward limit 35.0 in at ≤1,950 lbs to 41.0 in at 2,550 lbs; aft 47.3 in; 53 gal usable at 48.0 in; front seats 34–46 in, rear 73 in; baggage area 1 (82–108 in) 120 lbs, area 2 (108–142 in) 50 lbs, 120 lbs together.
+  - `C182T`: EASA TCDS IM.A.052 and the 182T NAV III Pilot's Information Manual. 3,100 lbs takeoff, 2,950 lbs landing; forward 33.0 / 35.5 / 40.9 in at 2,250 / 2,700 / 3,100 lbs; aft 46.0 in; 87 gal usable at 46.5 in; front seats 37 in (32–50), rear 74 in; baggage A (82–109 in) 120 lbs, B (109–124 in) and C (124–134 in) 80 lbs together, A + B + C 200 lbs.
+  - `PA-28-181`: EASA TCDS IM.A.234. 2,550 lbs; 82.0–93.0 in at 2,050 lbs, 88.6–93.0 in at 2,550 lbs; 48 gal usable; baggage 200 lbs at 142.8 in.
+- **Any other aircraft:** pass `aircraft`, your own profile from the POH: stations (`id`, `name`, `armIn`, optional `armRangeIn`, `maxWeightLbs`), `combinedLimits`, `fuelArmIn`, `usableFuelGal`, `fuelDensityLbsPerGal` (default 6.0), `cgEnvelope` (`weightLbs`, `forwardLimitIn`, `aftLimitIn`; linear between points, the lightest point's limits below it), maximum weights, `source`.
+
+| Parameter                      | Type                                       | Notes                                                                                                                       |
+| ------------------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `aircraftModel` / `aircraft`   | enum / object                              | Exactly one                                                                                                                 |
+| `emptyWeightLbs`, `emptyArmIn` | number                                     | From the aircraft's own W&B record (required)                                                                               |
+| `stationLoads`                 | `{ station, weightLbs, armIn?, label? }[]` | `armIn` only where the station has `armRangeIn`, and inside it; one load per person keeps a persons-on-board count possible |
+| `fuelGal`                      | number                                     | Usable fuel at takeoff                                                                                                      |
+| `taxiFuelGal`                  | number, default 0                          | Adds to the ramp weight                                                                                                     |
+| `tripFuelGal`                  | number?                                    | Gives the landing condition                                                                                                 |
+
+Returns `isWithinLimits`, `checks[]` (`name`, `status`, `details`), `warnings[]`, `conditions[]` (`condition`, `weightLbs`, `cgIn`, `forwardLimitIn`, `aftLimitIn`, `isWithinEnvelope`), `loads[]` (`item`, `station`, `weightLbs`, `armIn`, `momentLbIn`), the weight totals, `stations`, `limits` (the maximum weights and usable fuel the checks used), `envelopeChartSvg` and `formattedHtml`.
+
+```ts
+await handlers.calculate_weight_balance({
+  aircraftModel: "C172S",
+  emptyWeightLbs: 1680,
+  emptyArmIn: 39.6,
+  stationLoads: [
+    { station: "frontSeats", weightLbs: 340 },
+    { station: "rearSeats", weightLbs: 150 },
+    { station: "baggageA", weightLbs: 30 },
+  ],
+  fuelGal: 40,
+  taxiFuelGal: 1.4,
+  tripFuelGal: 20,
+});
+// takeoff 2,440 lbs at 42.80 in (limits 39.90–47.30), landing 2,320 lbs at 42.53 in: within limits
+```
+
+### `get_aircraft_position`
+
+Live position of one aircraft by exactly one of `callsign`, `registration` (with its dash, e.g. `4X-EKA`) or `icao24` (Mode S hex). Asks adsb.lol, then adsb.fi (both readsb format, any identifier), then OpenSky (ICAO 24-bit address only), and returns the first report with a position (one without a position only if no source has one); with several matches (a shared callsign) the freshest located report.
+
+Returns `callsign`, `registration`, `icao24`, `aircraftType`, `latitude`, `longitude`, `baroAltitudeFt`, `geoAltitudeFt`, `isOnGround`, `groundSpeedKt`, `trackDeg`, `verticalRateFpm`, `squawk`, `positionAgeSec`, `source`, `matchCount`, `timestampUtc`. Fails with "not being received right now" when the sources answered without the aircraft, and names each source's error when none answered.
+
+```ts
+await handlers.get_aircraft_position({ callsign: "ELY5427" });
+```
+
+---
+
+## Flight Planning & Risk
+
+Pure calculators: they work only on their arguments and make no network calls. Full parameter tables, methods, sources, limits and live examples: **[flight-planning-tools.md](flight-planning-tools.md)**.
+
+### `calculate_e6b`
+
+E6B flight computer: twelve calculations behind `calculation` (density/pressure/true altitude, TAS/CAS/Mach, crosswind, wind correction, time-speed-distance-fuel, 1-in-60, climb/descent, temperature). Mode reference: [e6b-tool.md](e6b-tool.md).
+
+```ts
+await handlers.calculate_e6b({
+  calculation: "crosswind_component",
+  runwayHeadingDeg: 270,
+  windDirectionDeg: 310,
+  windSpeedKt: 15,
+});
+```
+
+### `calculate_pet`
+
+Point of equal time along `routePoints` from outbound and inbound ground speeds.
+
+```ts
+await handlers.calculate_pet({
+  routePoints,
+  groundSpeedOutboundKt: 140,
+  groundSpeedInboundKt: 160,
+});
+```
+
+### `calculate_pnr`
+
+Point of no return from fuel on board, fuel flows, ground speeds and the reserve; flags a PNR beyond the destination.
+
+```ts
+await handlers.calculate_pnr({
+  routePoints,
+  groundSpeedOutboundKt: 120,
+  groundSpeedInboundKt: 100,
+  fuelOnboardLbs: 300,
+  fuelFlowOutboundPph: 50,
+  fuelFlowInboundPph: 50,
+  reserveFuelLbs: 45,
+});
+```
+
+### `calculate_glide_range`
+
+Engine-out glide range and which candidate airports are in reach (height above each field, wind triangle).
+
+```ts
+await handlers.calculate_glide_range({ latitude: 32.5, longitude: 34.95, altitudeFt: 14000, glideRatio: 9, bestGlideSpeedKt: 70, airports: [...] });
+```
+
+### `detect_overwater_segments`
+
+Open-water crossings on a route from bundled coastlines, with distance from land.
+
+```ts
+await handlers.detect_overwater_segments({ routePoints, minWaterDistanceNm: 50 });
+```
+
+### `check_flight_compliance`
+
+Fuel (91.151 / 91.167 and Part 135 / 121 counterparts) and IFR alternate (91.169) checks. Its output feeds the briefing's `prefetchedData.compliance`.
+
+```ts
+await handlers.check_flight_compliance({
+  flightRules: "IFR",
+  destinationForecast: { ceilingFt: 1200, visibilitySm: 4 },
+  alternateIcao: "LLHA",
+  fuelOnboardLbs: 600,
+  tripFuelLbs: 300,
+  alternateFuelLbs: 80,
+  cruiseFuelFlowPph: 120,
+});
+```
+
+### `detect_icing_risk`
+
+Rule-of-thumb airframe icing from cloud layers, temperatures, precipitation and PIREPs, against the aircraft's ice protection.
+
+```ts
+await handlers.detect_icing_risk({
+  freezingLevelFt: 6000,
+  cloudLayers: [{ baseFt: 5000, topFt: 11000, coverage: "bkn" }],
+  iceProtection: "none",
+});
+```
+
+### `compare_diversions`
+
+Scores and ranks diversion airports; suitable ones first, weighted by urgency.
+
+```ts
+await handlers.compare_diversions({ latitude, longitude, groundSpeedKt, fuelRemainingLbs, fuelFlowPph, reserveFuelLbs, minRunwayLengthFt, candidates: [...] });
+```
+
+### `calculate_optimal_altitude`
+
+Compares cruise levels by wind-corrected ground speed and NM per pound.
+
+```ts
+await handlers.calculate_optimal_altitude({
+  trueCourseDeg: 300,
+  tasKt: 140,
+  levels: [{ flightLevel: 50, windDirectionDeg: 270, windSpeedKt: 10, fuelFlowPph: 62 }],
+});
+```
+
+### `calculate_fuel_profile`
+
+Climb / cruise / descent fuel and time, top of climb and descent; finds the top altitude on a short route.
+
+```ts
+await handlers.calculate_fuel_profile({ routeDistanceNm: 185, cruiseAltitudeFt: 9000, departureElevationFt: 135, destinationElevationFt: 8, performance: {...} });
+```
+
+### `find_weather_deviation`
+
+Lateral deviations around hazard circles (20 NM from severe thunderstorms) and an altitude alternative.
+
+```ts
+await handlers.find_weather_deviation({
+  routePoints,
+  cruiseFlightLevel: 100,
+  hazards: [{ latitude, longitude, radiusNm: 15, hazardType: "convection", severity: "moderate" }],
+});
+```
+
+### `compare_speed_profiles`
+
+Trip time and fuel for each power setting, with the time-for-fuel trade-off and a recommendation.
+
+```ts
+await handlers.compare_speed_profiles({
+  routeDistanceNm: 185,
+  trueCourseDeg: 320,
+  speedOptions: [{ name: "75%", tasKt: 140, fuelFlowPph: 60 }],
+  fuelOnboardLbs: 240,
+  reserveFuelLbs: 45,
+});
+```
+
+---
+
+### `generate_flight_plan`
+
+The ICAO flight plan of a flight given inline: the FPL message (Doc 4444, Appendix 3) and the printable form, with Field 19 when `includeSupplementary` (default true). The message is built only when every mandatory field is given; otherwise `icaoMessage` is null and `missingFields` lists what is missing.
+
+The `flight` object (shared by the three document tools), by ICAO field:
+
+| Field | Parameters                                                                                                                                                                                                             |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 7–9   | `aircraftId` (2–7 letters/digits, no hyphen), `flightRules` (`I` `V` `Y` `Z`), `flightType` (`S` `N` `G` `M` `X`), `numberOfAircraft?`, `aircraftType` (ICAO designator or `ZZZZ`), `wakeTurbulence` (`L` `M` `H` `J`) |
+| 10    | `equipment?` (e.g. `SDFGY`), `surveillance?` (e.g. `S`)                                                                                                                                                                |
+| 13    | `departureIcao` (or `ZZZZ` with `DEP/`), `offBlockTime?` (HHMM UTC), `flightDate?` (YYYY-MM-DD; adds `DOF/`)                                                                                                           |
+| 15    | `cruiseTasKt?` or `cruiseMach?` (not both), `cruiseLevel?` (`F085`, `A045`, `S1130`, `M0610`, `VFR`), `routeString?`                                                                                                   |
+| 16    | `destinationIcao`, `totalEetMin?`, `alternateIcao?`, `secondAlternateIcao?`                                                                                                                                            |
+| 18    | `otherInformation?` (ICAO indicators, e.g. `PBN/B2 RMK/TRAINING`; no hyphens or brackets), `registration?` (adds `REG/` when it differs from `aircraftId`)                                                             |
+| 19    | `supplementary?`: `enduranceMin`, `personsOnBoard` (or `TBN`), `emergencyRadios`, `survivalEquipment`, `lifeJackets`, `dinghies`, `aircraftColorAndMarkings`, `remarks`, `pilotInCommand`                              |
+
+Field 18 is put in ICAO order, with `DOF/` and `REG/` added when they are not already there; `ZZZZ` in Fields 9, 13 or 16 needs `TYP/`, `DEP/`, `DEST/` or `ALTN/`.
+
+Returns `{ aircraftId, departureIcao, destinationIcao, icaoMessage, missingFields, otherInformation, notes, formattedHtml }`.
+
+```ts
+const { data } = await handlers.generate_flight_plan({
+  flight: {
+    aircraftId: "4XCGB",
+    flightRules: "V",
+    flightType: "G",
+    aircraftType: "C172",
+    wakeTurbulence: "L",
+    equipment: "SDFGY",
+    surveillance: "S",
+    departureIcao: "LLHZ",
+    offBlockTime: "0800",
+    flightDate: "2026-12-10",
+    cruiseTasKt: 110,
+    cruiseLevel: "A035",
+    routeString: "DCT",
+    destinationIcao: "LLHA",
+    totalEetMin: 35,
+    alternateIcao: "LLHZ",
+  },
+});
+// data.icaoMessage:
+// (FPL-4XCGB-VG
+// -C172/L-SDFGY/S
+// -LLHZ0800
+// -N0110A035 DCT
+// -LLHA0035 LLHZ
+// -DOF/261210)
+```
+
+### `generate_general_declaration`
+
+An ICAO Annex 9 (Appendix 1) General Declaration for a flight given inline.
+
+| Parameter                        | Type                                                                            | Notes                                                                            |
+| -------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `flight`                         | flight object                                                                   | see `generate_flight_plan`                                                       |
+| `direction`                      | `outward` \| `inward`                                                           |                                                                                  |
+| `flightDate`                     | YYYY-MM-DD?                                                                     | Required unless `flight.flightDate`; must agree with it                          |
+| `flightNumber`                   | text?                                                                           | Default `flight.aircraftId`                                                      |
+| `arrivalTimeUtc`                 | ISO time?                                                                       | Else estimated as off-block + `totalEetMin`, with a note                         |
+| `placesInRoute`                  | ICAO codes?                                                                     |                                                                                  |
+| `operator`                       | `{ name, address }`                                                             |                                                                                  |
+| `crew`                           | `{ surname, givenNames, nationality, position, licenseNumber? }[]`              | Exactly one `PIC`; positions `PIC` `SIC` `FO` `FE` `FA` `other`                  |
+| `passengers`                     | `{ totalOnBoard, embarkingHere, throughOnSameFlight, disembarkingHere }`        | Outward: embarking + through = total; inward: through + disembarking = total     |
+| `passengerManifest`              | `{ name, nationality, passportNumber? }[]`?                                     | Length must equal `totalOnBoard`                                                 |
+| `cargo`                          | `{ nature }`                                                                    | `NIL` when none                                                                  |
+| `health`                         | `{ hasIllnessOnBoard, illnessDetails?, otherHealthConditions?, disinsection? }` | `illnessDetails` required when ill; disinsection performed needs date and method |
+| `authorizedAgentName`, `remarks` | text?                                                                           | Remarks up to 500 characters                                                     |
+
+A given `arrivalTimeUtc` that is not after the off-block time gets a note. Returns the declaration as data (`direction`, `flightNumber`, `flightDate`, `aircraft`, `route`, `operator`, `crew`, `crewCount`, `passengers`, `passengerManifest`, `cargo`, `health`, `authorizedAgentName`, `remarks`), `notes` to check before signing (estimated arrival time, registration taken from `aircraftId`, a `pilotInCommand` who is not in the crew, a passenger flight with no passengers) and `formattedHtml`.
+
+---
+
+## Knowledge & Intelligence
+
+The current text of 14 CFR, and aviation news from publishers' feeds.
+
+### `search_cfr_regulations`
+
+The current text of 14 CFR (Title 14 only) from the eCFR search API (`date=current`). eCFR can return two versions of a section even then; the newest one already in effect is kept, and amendments not yet in effect are left out with a note.
+
+| Parameter    | Type             | Notes                        |
+| ------------ | ---------------- | ---------------------------- |
+| `query`      | text, 2–200      | e.g. `VFR fuel requirements` |
+| `part`       | 1–1399?          | Only this part, e.g. 91      |
+| `maxResults` | 1–20, default 10 |                              |
+
+Returns `{ query, part, results, notes }`. Each result: `citation` (`14 CFR 91.151`, or `14 CFR Part 43, Appendix F`), `part`, `section`, `appendix`, `heading`, `partHeading`, `excerpt` (plain text, ≤ 500 characters), `effectiveDate`. No reader links: www.ecfr.gov sends automated clients to a bot check; read the full text with `get_cfr_section`.
+
+```ts
+const { results } = (
+  await handlers.search_cfr_regulations({ query: "VFR fuel requirements", part: 91 })
+).data;
+// results[0].citation "14 CFR 91.151", heading "Fuel requirements for flight in VFR conditions."
+```
+
+### `get_cfr_section`
+
+The full current text of one 14 CFR section or appendix, from the eCFR versioner API (`/api/versioner/v1/full/{date}/title-14.xml`, at the date Title 14 is up to date as of, from `titles.json`, kept for an hour).
+
+| Parameter  | Type                       | Notes                                                              |
+| ---------- | -------------------------- | ------------------------------------------------------------------ |
+| `section`  | text?                      | e.g. `91.151` (no § sign)                                          |
+| `part`     | 1–1399?                    | The part an appendix belongs to; needed with `appendix`            |
+| `appendix` | text?, 1–150               | As `search_cfr_regulations` names it, e.g. `Appendix D to Part 91` |
+| `maxChars` | 1000–100000, default 20000 | Longer text is cut and `isTruncated` set                           |
+
+Give `section`, or `part` with `appendix`. Returns `citation`, `part`, `section`, `appendix`, `heading` (as printed), `text` (one paragraph or table row per line, cells separated by `|`), `isTruncated`, `source` (amendment citations, or null), `upToDateAsOf` and `notes`. A section eCFR does not have fails with its number and a pointer to `search_cfr_regulations`.
+
+```ts
+const { text } = (await handlers.get_cfr_section({ section: "91.155" })).data;
+// "Class B | 3 statute miles | Clear of Clouds." …
+```
+
+### `get_aviation_news`
+
+Recent articles from publishers' RSS feeds, newest first, as the feeds give them (nothing is scored or classified). Each feed is fetched with `User-Agent: ai-aero-tools/<version>`, a 20 s timeout and a 3 MB cap, and kept for 10 minutes.
+
+| Parameter     | Type              | Notes                                                                                                          |
+| ------------- | ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| `keywords`    | 1–10 words?       | Articles whose title or summary contains any of them, whole words                                              |
+| `sources`     | ids?              | `avweb`, `aopa`, `faa`, `flying`, `simple_flying`, `aerotime`, `the_aviationist`, `flightradar24`; default all |
+| `maxAgeHours` | 1–720, default 48 |                                                                                                                |
+| `maxResults`  | 1–50, default 10  |                                                                                                                |
+
+Returns `{ articles, totalMatches, sources, notes }`. Each article: `title`, `summary` (plain text, ≤ 300 characters), `url`, `source`, `publishedUtc`, `hasPublishedTime` (false when the feed gives a date only, e.g. the FAA). `sources[]`: `id`, `name`, `status` (`ok` / `failed`), `itemCount`, `error`. Fails only when no chosen feed answers.
+
+## Utilities & Timekeeping
+
+### `get_sunrise_sunset`
+
+Sunrise, sunset, civil twilight and solar noon computed locally with the NOAA solar position algorithm (Meeus): no network. Within a minute of sunrise-sunset.org in the tests; NOAA gives about ten minutes beyond 72° of latitude.
+
+| Parameter               | Type        | Notes                                      |
+| ----------------------- | ----------- | ------------------------------------------ |
+| `latitude`, `longitude` | degrees     |                                            |
+| `date`                  | YYYY-MM-DD? | The day at that place; default today (UTC) |
+
+Returns `{ latitude, longitude, date, sunriseUtc, sunsetUtc, civilTwilightStartUtc, civilTwilightEndUtc, solarNoonUtc, dayLengthMin, method, notes }`. Times are ISO 8601 UTC; near the date line some fall on the previous or next UTC day (Auckland's 7 December sunrise is 6 December 16:54Z). Under the midnight sun or in polar night the times are null, with a note. Night per 14 CFR 1.1 runs from the end of evening civil twilight to the start of morning civil twilight.
+
+## Visualization
+
+Pure renderers: each returns `svg`, `html` (a page with the image and the planning-only disclaimer) and `notes`. The maps draw OpenStreetMap tiles (`includeBasemap`, default true): linked by default, embedded with `AERO_MAP_EMBED_TILES=true`. Shared parameters: `title` (1–100 characters), `widthPx` (300–1600), `heightPx` (200–1200). Details and examples: [visualization-tools.md](visualization-tools.md).
+
+### `render_route_map`
+
+**Purpose**: The route on a Web Mercator map, legs as great circles, alternates dashed from the destination.
+
+**Input**
+
+```ts
+type RenderRouteMapInput = {
+  routePoints: { latitude: number; longitude: number; identifier?: string }[]; // 2–200
+  alternates?: { latitude: number; longitude: number; identifier?: string }[]; // 1–5
+  title?: string; // default "Route Map"
+  widthPx?: number; // default 800
+  heightPx?: number; // default 600
+  includeBasemap?: boolean; // default true
+};
+```
+
+**Output** – `{ svg, html, totalDistanceNm, legs: { from, to, distanceNm, trueCourseDeg }[], basemap: { tileCount, isEmbedded, failedTileCount } | null, notes }`.
+
+**Example**
+
+```ts
+const map = await handlers.render_route_map({
+  routePoints: [
+    { latitude: 32.0114, longitude: 34.8867, identifier: "LLBG" },
+    { latitude: 32.4, longitude: 34.9, identifier: "BALMA" },
+    { latitude: 32.8094, longitude: 35.0431, identifier: "LLHA" },
+  ],
+}); // totalDistanceNm 48.9
+```
+
+### `render_vertical_profile`
+
+**Purpose**: Altitude against distance, with terrain, weather bands, airspace blocks, WMO wind barbs and the least terrain clearance.
+
+**Input**
+
+```ts
+type Band = { startDistanceNm: number; endDistanceNm: number; floorFt: number; ceilingFt: number };
+type RenderVerticalProfileInput = {
+  profilePoints: { distanceNm: number; altitudeFt: number; identifier?: string }[]; // 2–500, distance not decreasing
+  terrain?: { distanceNm: number; elevationFt: number }[];
+  winds?: { distanceNm: number; altitudeFt: number; directionDeg: number; speedKt: number }[];
+  weatherZones?: (Band & { kind: "clouds" | "icing" | "turbulence" | "convection" })[];
+  airspaceZones?: (Band & { name: string })[];
+  title?: string; // default "Vertical Profile"
+  widthPx?: number; // default 900
+  heightPx?: number; // default 500
+};
+```
+
+**Output** – `{ svg, html, totalDistanceNm, maxAltitudeFt, terrainClearance: { minimumFt, atDistanceNm } | null, notes }`. Clearance is checked strictly between the first and last profile points, both lines interpolated linearly.
+
+**Example**
+
+```ts
+const profile = await handlers.render_vertical_profile({
+  profilePoints: [
+    { distanceNm: 0, altitudeFt: 135, identifier: "LLBG" },
+    { distanceNm: 20, altitudeFt: 6000, identifier: "TOC" },
+    { distanceNm: 90, altitudeFt: 6000, identifier: "TOD" },
+    { distanceNm: 110, altitudeFt: 30, identifier: "LLHA" },
+  ],
+  terrain: [
+    { distanceNm: 0, elevationFt: 135 },
+    { distanceNm: 70, elevationFt: 3900 },
+    { distanceNm: 110, elevationFt: 30 },
+  ],
+  winds: [{ distanceNm: 55, altitudeFt: 6000, directionDeg: 270, speedKt: 35 }],
+}); // terrainClearance { minimumFt: 2100, atDistanceNm: 70 }
+```
+
+### `render_notam_map`
+
+**Purpose**: NOTAM areas from `get_notams` (Q-line circles, E) polygons, extra circles and points) with numbered badges matching a table under the map.
+
+**Input**
+
+```ts
+type RenderNotamMapInput = {
+  notams: GetNotamsNotam[]; // get_notams output, unchanged; 1–300
+  colorBy?: "category" | "location"; // default "category" (critical / operational / informational by ICAO NOTAM code)
+  includeFirWide?: boolean; // default false: radius-999 NOTAMs are listed; true marks their centres
+  title?: string; // default "NOTAM Map"
+  widthPx?: number; // default 1000
+  heightPx?: number; // default 700
+  includeBasemap?: boolean; // default true
+};
+```
+
+**Output** – `{ svg, html, mappedCount, firWideCount, withoutGeometryCount, byCategory: { critical, operational, informational }, basemap, notes }`. `byCategory` counts the mapped NOTAMs.
+
+**Example**
+
+```ts
+const { notams } = (await handlers.get_notams({ icao: "LLBG" })).data;
+const map = await handlers.render_notam_map({ notams, colorBy: "location" });
+```
+
+---

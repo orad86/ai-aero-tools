@@ -1,0 +1,21 @@
+name: Feature or new tool
+description: Suggest a new tool, a new data source, or a change to an existing tool.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The task an agent or pilot cannot do today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The tool name (verb_noun, see docs/conventions.md), its inputs and its output.
+  - type: textarea
+    id: data
+    attributes:
+      label: Data source
+      description: Where the data would come from, and its licence or terms. Tools never invent figures.

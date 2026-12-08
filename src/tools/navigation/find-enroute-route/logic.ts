@@ -1,0 +1,80 @@
+// find_enroute_route: shortest airway route through the given points, leg by leg, over the bundled
+// airway graph (search/airway-route.ts). A leg the graph cannot connect is flown direct.
+
+import { findAirwayRoute, type AirwayFilters, type RouteLeg } from "../search/airway-route";
+import { navigationMetadata, staleDataNotes, type NavigationMetadata } from "../shared/provenance";
+import { resolveRoute } from "../shared/resolve-point";
+import {
+  icaoRouteString,
+  magneticNotes,
+  routeLeg,
+  totalDistanceNm,
+  type RouteLegOutput,
+  type RoutePoint,
+} from "../shared/route-legs";
+import { AIRWAY_LIMITS_NOTE } from "../shared/schema";
+import type { FindEnrouteRouteInput } from "./schema";
+
+export interface EnrouteRouteResult {
+  /** ICAO Item 15 style: point, airway or DCT, point; starts and ends with the given ends. */
+  routeString: string;
+  legs: RouteLegOutput[];
+  /** Every point along the route in order, airway fixes included. */
+  waypoints: RoutePoint[];
+  totalDistanceNm: number;
+  /** True when at least one leg had no airway path and is flown direct. */
+  isDirectFallback: boolean;
+  notes: string[];
+  metadata: NavigationMetadata;
+}
+
+/** Airway (or direct fallback) legs between two consecutive points. */
+async function legsBetween(
+  ends: { from: RoutePoint; to: RoutePoint },
+  filters: AirwayFilters,
+  notes: string[],
+): Promise<{ legs: RouteLeg[]; isDirect: boolean }> {
+  const result = await findAirwayRoute(ends.from, ends.to, filters);
+  notes.push(...result.notes);
+  if (result.legs) return { legs: result.legs, isDirect: false };
+  notes.push(`${ends.from.identifier} to ${ends.to.identifier} is flown direct (DCT).`);
+  return { legs: [{ ...ends, airway: null }], isDirect: true };
+}
+
+function waypointsOf(legs: readonly RouteLeg[]): RoutePoint[] {
+  const first = legs[0];
+  if (!first) return [];
+  const points = [first.from, ...legs.map((leg) => leg.to)];
+  return points.map(({ identifier, latitude, longitude }) => ({ identifier, latitude, longitude }));
+}
+
+export async function findEnrouteRoute(
+  input: FindEnrouteRouteInput,
+  date = new Date(),
+): Promise<EnrouteRouteResult> {
+  const { points, notes } = await resolveRoute(input.waypoints, { includeAirwayGraph: true });
+  const filters: AirwayFilters = {
+    cruiseAltitudeFt: input.cruiseAltitudeFt,
+    airwayTypes: input.airwayTypes,
+  };
+  const legs: RouteLeg[] = [];
+  let isDirectFallback = false;
+  for (const [index, to] of points.entries()) {
+    const from = points[index - 1];
+    if (!from) continue;
+    const between = await legsBetween({ from, to }, filters, notes);
+    legs.push(...between.legs);
+    isDirectFallback ||= between.isDirect;
+  }
+  const output = legs.map((leg) => routeLeg(leg, { name: leg.airway ?? "DCT" }, date));
+  const metadata = navigationMetadata(["airwayGraph", "waypoints", "airports"]);
+  return {
+    routeString: icaoRouteString(output),
+    legs: output,
+    waypoints: waypointsOf(legs),
+    totalDistanceNm: totalDistanceNm(output),
+    isDirectFallback,
+    notes: [...notes, AIRWAY_LIMITS_NOTE, ...magneticNotes(date), ...staleDataNotes(metadata)],
+    metadata,
+  };
+}

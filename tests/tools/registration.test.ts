@@ -1,0 +1,151 @@
+import { describe, it, expect } from "vitest";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { tools, handlers, toolDomains, createTools, createToolRegistry } from "../../src/tools";
+
+const PUBLIC_TOOL_COUNT = 49;
+
+describe("public tool registration", () => {
+  it(`registers exactly ${PUBLIC_TOOL_COUNT} tools, each with a handler`, () => {
+    expect(tools).toHaveLength(PUBLIC_TOOL_COUNT);
+    expect(Object.keys(handlers)).toHaveLength(PUBLIC_TOOL_COUNT);
+    for (const tool of tools) {
+      expect(tool.function.name).toMatch(/^[a-z][a-zA-Z0-9_]*$/);
+      expect(typeof handlers[tool.function.name]).toBe("function");
+    }
+  });
+
+  it("has unique tool names", () => {
+    const names = tools.map((t) => t.function.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("contains no ops tools", () => {
+    const names = tools.map((t) => t.function.name);
+    for (const opsName of [
+      "now",
+      "create_flight",
+      "send_email",
+      "create_document",
+      "search_web",
+      "jeppesen_rag_search",
+      "update_flight",
+    ]) {
+      expect(names).not.toContain(opsName);
+      expect(handlers).not.toHaveProperty(opsName);
+    }
+  });
+
+  it("has no instance-bound parameters (flightId, userId, sessionId, documentId)", () => {
+    for (const tool of tools) {
+      const properties = Object.keys(
+        (tool.function.parameters as { properties?: object })?.properties ?? {},
+      );
+      expect(
+        properties.filter((p) => /^(flightId|userId|sessionId|documentId)$/.test(p)),
+        tool.function.name,
+      ).toEqual([]);
+    }
+  });
+
+  it("groups tools into 8 domains with unique ids, labels and descriptions", () => {
+    expect(toolDomains.map((d) => d.id)).toEqual([
+      "weather",
+      "navigation",
+      "airspace",
+      "aircraft",
+      "flight_planning",
+      "intelligence",
+      "utilities",
+      "visualization",
+    ]);
+    for (const domain of toolDomains) {
+      expect(domain.label && domain.description).toBeTruthy();
+      expect(domain.tools.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("createTools", () => {
+  it("keeps only the requested domains", () => {
+    const { tools: weather } = createTools({ domains: ["weather"] });
+    expect(weather).toHaveLength(9);
+    expect(weather.map((t) => t.function.name)).toContain("get_metar_taf");
+  });
+
+  it("leaves out excluded tools", () => {
+    const { tools: subset, handlers: subsetHandlers } = createTools({
+      exclude: ["get_winds_aloft"],
+    });
+    expect(subset).toHaveLength(PUBLIC_TOOL_COUNT - 1);
+    expect(subsetHandlers).not.toHaveProperty("get_winds_aloft");
+  });
+
+  it("hides tools whose required key is missing, only when asked", () => {
+    expect(createTools({ hideUnconfigured: true, env: {} }).handlers).not.toHaveProperty(
+      "analyze_sigwx_charts",
+    );
+    expect(
+      createTools({ hideUnconfigured: true, env: { OPENAI_API_KEY: "k" } }).handlers,
+    ).toHaveProperty("analyze_sigwx_charts");
+    expect(createTools({ env: {} }).tools).toHaveLength(PUBLIC_TOOL_COUNT);
+  });
+
+  it("drops domains left empty by the filters", () => {
+    const { toolDomains: domains } = createTools({
+      exclude: ["get_sunrise_sunset", "sunset_sunrise"],
+    });
+    expect(domains.map((d) => d.id)).not.toContain("utilities");
+  });
+});
+
+describe("createToolRegistry", () => {
+  const tool = (name: string) => ({
+    definition: { function: { name } },
+    execute: async () => ({ success: true }),
+  });
+
+  it("registers aliases to the same handler", () => {
+    const { handlers: h } = createToolRegistry([
+      {
+        id: "utilities",
+        label: "U",
+        description: "u",
+        tools: [{ tool: tool("a"), aliases: ["b"] }],
+      },
+    ]);
+    expect(h.b).toBe(h.a);
+  });
+
+  it("rejects a duplicate tool name", () => {
+    expect(() =>
+      createToolRegistry([
+        {
+          id: "utilities",
+          label: "U",
+          description: "u",
+          tools: [{ tool: tool("a") }, { tool: tool("a") }],
+        },
+      ]),
+    ).toThrow(/Duplicate tool name "a"/);
+  });
+});
+
+describe("core / ops boundary", () => {
+  // The public package is everything outside src/ops, so nothing there may reach into it.
+  function sourceFiles(dir: string): string[] {
+    return readdirSync(dir).flatMap((entry) => {
+      const path = join(dir, entry);
+      if (statSync(path).isDirectory())
+        return path.endsWith("/ops") || path.endsWith("/data") ? [] : sourceFiles(path);
+      return path.endsWith(".ts") ? [path] : [];
+    });
+  }
+
+  it("no core file imports from src/ops, statically or dynamically", () => {
+    const offenders = sourceFiles(join(__dirname, "../../src")).filter((file) =>
+      /(?:from|import\(|require\()\s*["'][^"']*\/ops(?:\/|["'])/.test(readFileSync(file, "utf8")),
+    );
+    expect(offenders).toEqual([]);
+  });
+});

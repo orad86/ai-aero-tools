@@ -1,3 +1,246 @@
 # ai-aero-tools
 
-Aviation tools for AI agents. The first release is on its way.
+> [!WARNING]
+> **Not for operational navigation.** These tools are planning and study aids. Weather, NOTAMs and traffic come from third-party sources that can be late, incomplete or wrong; the navigation data is a frozen snapshot that is already out of date. Verify everything against official sources. The pilot in command decides.
+
+Aviation tools for AI agents: 49 tools for weather, NOTAMs, routing, airports, aircraft performance, flight-planning calculations, flight documents, regulations and maps. Each tool takes one JSON object and returns `{ success, data }` or `{ success: false, error }`, so any model that can call functions can use it alone or chain it with the others.
+
+- **MCP server** for Claude Desktop, Claude Code, Cursor or any MCP client: stdio by default, or Streamable HTTP with Docker.
+- **Library** with the tools in OpenAI function-calling format, adapters for the Anthropic Messages API and MCP, and a handler for each tool.
+- **No key needed** for 48 of the 49 tools. `analyze_sigwx_charts` needs `OPENAI_API_KEY`; Notamify and API Ninjas keys are optional upgrades.
+
+## Quick start
+
+### MCP: Claude Desktop, Cursor and other clients
+
+```json
+{
+  "mcpServers": {
+    "aero": {
+      "command": "npx",
+      "args": ["-y", "ai-aero-tools"]
+    }
+  }
+}
+```
+
+Claude Desktop reads this from `claude_desktop_config.json` (Settings → Developer → Edit Config); Cursor from `.cursor/mcp.json`. Add `"env": { "OPENAI_API_KEY": "..." }` to enable the SIGWX chart tool.
+
+### MCP: Claude Code
+
+```bash
+claude mcp add aero -- npx -y ai-aero-tools
+```
+
+Then ask, for example: _"What are the METAR and TAF for LLBG, and what is the crosswind on runway 12?"_
+
+More clients, the tool filters, keys and troubleshooting: [docs/mcp.md](docs/mcp.md). Ready-made configs: [examples/mcp/](examples/mcp/).
+
+### Library
+
+```bash
+npm install ai-aero-tools
+```
+
+```ts
+import { handlers } from "ai-aero-tools";
+
+const metar = await handlers.get_metar_taf({ icao: "LLBG" });
+const route = await handlers.find_enroute_route({
+  waypoints: ["LCLK", "LGAV"],
+  cruiseAltitudeFt: 38000,
+});
+if (route.success) console.log(route.data.routeString, route.data.totalDistanceNm);
+```
+
+With the **Anthropic** Messages API:
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { handlers, tools, toAnthropicTools, toAnthropicToolResult } from "ai-aero-tools";
+
+const client = new Anthropic();
+const messages: Anthropic.MessageParam[] = [
+  { role: "user", content: "Plan an airway route from LCLK to LGAV at FL380." },
+];
+
+for (;;) {
+  const response = await client.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 16000,
+    tools: toAnthropicTools(tools),
+    messages,
+  });
+  messages.push({ role: "assistant", content: response.content });
+  if (response.stop_reason !== "tool_use") break;
+
+  // Run every tool call of the turn and answer them all in one user message.
+  const results = await Promise.all(
+    response.content
+      .filter((block) => block.type === "tool_use")
+      .map(async (block) =>
+        toAnthropicToolResult(block.id, await handlers[block.name](block.input)),
+      ),
+  );
+  messages.push({ role: "user", content: results });
+}
+```
+
+A complete version, with error handling, a turn limit and server-side fallback on a declined request, is in [examples/anthropic-tool-use.ts](examples/anthropic-tool-use.ts).
+
+With the **OpenAI** Chat Completions API, `tools` is already in the right format:
+
+```ts
+import OpenAI from "openai";
+import { handlers, tools } from "ai-aero-tools";
+
+const openai = new OpenAI();
+const messages: OpenAI.ChatCompletionMessageParam[] = [
+  { role: "user", content: "Sunrise and sunset at LLBG tomorrow?" },
+];
+const response = await openai.chat.completions.create({ model: "gpt-4.1", messages, tools });
+for (const call of response.choices[0].message.tool_calls ?? []) {
+  const result = await handlers[call.function.name](JSON.parse(call.function.arguments));
+  // send back as { role: "tool", tool_call_id: call.id, content: JSON.stringify(result) }
+}
+```
+
+### Choosing tools
+
+```ts
+import { createTools } from "ai-aero-tools";
+
+// Some domains, without some tools, and without tools whose required key is missing
+const { tools, handlers } = createTools({
+  domains: ["weather", "airspace"],
+  exclude: ["get_aviation_news"],
+  hideUnconfigured: true,
+});
+
+// One domain, imported on its own
+import { calculateE6bTool } from "ai-aero-tools/flight-planning";
+```
+
+Domains: `weather`, `navigation`, `airspace`, `aircraft`, `flight_planning`, `intelligence`, `utilities`, `visualization` (the subpath entry points use dashes: `ai-aero-tools/flight-planning`). The bundled datasets load on first use, so importing one domain stays light. The MCP server takes the same filters from `AERO_TOOLS_DOMAINS`, `AERO_TOOLS_EXCLUDE` and `AERO_TOOLS_HIDE_UNCONFIGURED=1`.
+
+### Run as a server
+
+```bash
+export AERO_MCP_AUTH_TOKEN=$(openssl rand -hex 32)
+npx -y ai-aero-tools --http          # http://127.0.0.1:3000/mcp, health at /health
+
+# or with Docker
+docker run -d -e AERO_MCP_AUTH_TOKEN -p 127.0.0.1:3000:3000 ghcr.io/orad86/ai-aero-tools
+
+claude mcp add --transport http aero http://localhost:3000/mcp \
+  --header "Authorization: Bearer $AERO_MCP_AUTH_TOKEN"
+```
+
+The HTTP server refuses to start without a token (unless `--no-auth`), binds to loopback unless `HOST` is set, checks the Host header, rate-limits each client (60 requests a minute by default), caps request bodies at 1 MB and keeps CORS off unless `AERO_MCP_CORS_ORIGINS` is set. Options, security notes and platform recipes: [docs/deployment.md](docs/deployment.md).
+
+## Tools
+
+The parameters, keys and hosts of every tool are in [docs/tools-reference.md](docs/tools-reference.md), generated from the definitions. What each tool returns, its method, sources and limits: [docs/tools-guide.md](docs/tools-guide.md). The flight-planning calculators, `calculate_e6b` and the map renderers have their own guides: [flight-planning-tools.md](docs/flight-planning-tools.md), [e6b-tool.md](docs/e6b-tool.md), [visualization-tools.md](docs/visualization-tools.md).
+
+<!-- prettier-ignore-start -->
+<!-- tools:start (generated by npm run docs:tools) -->
+| Domain | Tool | What it does | Keys |
+|---|---|---|---|
+| Weather & Environment | [`get_metar_taf`](docs/tools-reference.md#get_metar_taf) | Latest METAR and current TAF for an airport from NOAA's Aviation Weather Center, raw and decoded | — |
+| Weather & Environment | [`get_weather_forecast`](docs/tools-reference.md#get_weather_forecast) | Hourly model forecast (Open-Meteo) for up to 10 airports or points over a window of up to 48 hours | — |
+| Weather & Environment | [`check_precipitation`](docs/tools-reference.md#check_precipitation) | Checks the latest weather radar composite (RainViewer) for precipitation within a radius of a point | — |
+| Weather & Environment | [`calculate_cloud_base`](docs/tools-reference.md#calculate_cloud_base) | Estimate the base of convective (cumuliform) cloud from the surface temperature–dew point spread: 400 ft per °C (FAA Pilot's Handbook of Aeronautical Knowledge) | — |
+| Weather & Environment | [`get_winds_aloft`](docs/tools-reference.md#get_winds_aloft) | Forecast wind and temperature at a flight level for up to 20 points, from NOAA GFS (via Open-Meteo), interpolated between pressure levels at the flight level's standard pressure | — |
+| Weather & Environment | [`analyze_sigwx_charts`](docs/tools-reference.md#analyze_sigwx_charts) | Reads a WAFS significant weather (SIGWX) chart with an OpenAI vision model and reports what is drawn near a route: CB areas, turbulence, icing, jet streams, tropopause, volcano and cyclone symbols, with flight levels as printed | `OPENAI_API_KEY` |
+| Weather & Environment | [`detect_weather_hazards`](docs/tools-reference.md#detect_weather_hazards) | Lists weather hazards at and around an airport from official reports (NOAA Aviation Weather Center): thunderstorms, freezing precipitation, hail, squalls, volcanic ash, dust or sand storms, IFR / LIFR conditions, wind shear and gusts in the METAR and TAF; an observation worse than the TAF forecast; SIGMETs within radiusNm; and pilot reports of moderate or greater turbulence or icing | — |
+| Weather & Environment | [`generate_weather_charts`](docs/tools-reference.md#generate_weather_charts) | Lays out weather chart images (e.g. SIGWX and wind charts) as an HTML fragment with titles, validity, captions and sources, the images embedded as data URLs | — |
+| Weather & Environment | [`generate_flight_briefing`](docs/tools-reference.md#generate_flight_briefing) | Generate a flight briefing document for a flight given inline: flight summary with the ICAO message, METAR/TAF and NOTAMs for each airport (as passed in metarTaf / notams, else fetched; NOTAMs sorted critical, operational, informational by Q-code), fuel and compliance, crew notes and the ICAO flight plan form | `NOTAMIFY_API_KEY` (optional) |
+| Navigation & Routing | [`find_enroute_route`](docs/tools-reference.md#find_enroute_route) | Find the shortest airway route through two or more points (A* over the bundled airway graph, most complete for Europe, the Middle East and North Africa; airways elsewhere can be missing) | — |
+| Navigation & Routing | [`find_cvfr_route`](docs/tools-reference.md#find_cvfr_route) | Find the shortest Israeli domestic VFR route through the published CVFR corridors (IAA AIP reporting points and VFR routes) | — |
+| Navigation & Routing | [`find_airway_exit_fixes`](docs/tools-reference.md#find_airway_exit_fixes) | Find airway fixes near a departure airport where a route can join the airway network, from the bundled airway graph (most complete for Europe, the Middle East and North Africa) | — |
+| Navigation & Routing | [`find_airway_entry_fixes`](docs/tools-reference.md#find_airway_entry_fixes) | Find airway fixes near a destination airport where a route can leave the airway network, from the bundled airway graph (most complete for Europe, the Middle East and North Africa) | — |
+| Navigation & Routing | [`generate_nav_log`](docs/tools-reference.md#generate_nav_log) | Navigation log (OFP style) for a route given as points, with the aircraft's own performance | — |
+| Navigation & Routing | [`calculate_minimum_safe_altitude`](docs/tools-reference.md#calculate_minimum_safe_altitude) | Calculate a terrain clearance altitude around a point: the highest terrain within radiusNm (read from open elevation tiles: SRTM and other public DEMs) plus clearanceFt (1000, or 2000 in mountainous areas), rounded up to 100 ft | — |
+| Navigation & Routing | [`get_waypoint`](docs/tools-reference.md#get_waypoint) | Look up a waypoint, fix, navaid or airport by exact identifier, or list the points within a radius of a position, from bundled data (waypoint database, airport database, and the Israeli CVFR reporting points when includeCvfr is set) | — |
+| Navigation & Routing | [`get_navaid`](docs/tools-reference.md#get_navaid) | Look up a radio navigation aid by identifier in the bundled waypoint database | — |
+| Navigation & Routing | [`get_airway`](docs/tools-reference.md#get_airway) | Get an airway's fixes in order from the bundled airway graph (most complete for Europe, the Middle East and North Africa) | — |
+| Navigation & Routing | [`find_airways_by_waypoint`](docs/tools-reference.md#find_airways_by_waypoint) | List the airways that pass a fix or navaid, from the bundled airway graph (most complete for Europe, the Middle East and North Africa) | — |
+| Airspace & Airports | [`get_airport`](docs/tools-reference.md#get_airport) | Look up one airport by ICAO code | — |
+| Airspace & Airports | [`find_nearby_airports`](docs/tools-reference.md#find_nearby_airports) | Find airports within a radius of an airport (icao) or a point (latitude + longitude), from the bundled OurAirports data, with no network | — |
+| Airspace & Airports | [`get_notams`](docs/tools-reference.md#get_notams) | Get the NOTAMs in force for an airport or FIR/UIR by ICAO code (e.g. LLBG, LLLL) | `NOTAMIFY_API_KEY` (optional) |
+| Airspace & Airports | [`get_airport_traffic`](docs/tools-reference.md#get_airport_traffic) | Live aircraft within a radius of an airport (default 20 NM) from community ADS-B data (adsb.lol, then adsb.fi, then OpenSky) | — |
+| Airspace & Airports | [`get_runway_in_use`](docs/tools-reference.md#get_runway_in_use) | Work out which runway directions are in use at an airport: aircraft seen landing and taking off in live ADS-B data (within 10 NM, lined up with a runway), next to the direction the surface wind favours | — |
+| Airspace & Airports | [`get_airspace_density`](docs/tools-reference.md#get_airspace_density) | Count live aircraft in a circle (latitude, longitude, radiusNm default 50) from community ADS-B data (adsb.lol, then adsb.fi, then OpenSky), optionally between minAltitudeFt and maxAltitudeFt (pressure altitude) | — |
+| Aircraft Performance & Weight | [`get_aircraft_performance`](docs/tools-reference.md#get_aircraft_performance) | Aircraft type characteristics from the bundled FAA Aircraft Characteristics Database (388 types: approach speed and category, wake category, MTOW / MLW, dimensions, engines), plus cruise speed, range, ceiling and field lengths from API Ninjas when API_NINJAS_KEY is set | `API_NINJAS_KEY` (optional) |
+| Aircraft Performance & Weight | [`get_aircraft_position`](docs/tools-reference.md#get_aircraft_position) | Live position and state of one aircraft from community ADS-B / MLAT networks (adsb.lol, adsb.fi; OpenSky for icao24) | — |
+| Aircraft Performance & Weight | [`calculate_weight_balance`](docs/tools-reference.md#calculate_weight_balance) | Weight and balance for one loading: ramp, takeoff, landing and zero-fuel weights and CG, checked against the CG envelope, maximum weights, station and baggage limits and usable fuel | — |
+| Flight Planning & Risk | [`calculate_e6b`](docs/tools-reference.md#calculate_e6b) | E6B flight computer | — |
+| Flight Planning & Risk | [`calculate_pet`](docs/tools-reference.md#calculate_pet) | Point of equal time (PET): where continuing to the destination and returning to the departure take the same time | — |
+| Flight Planning & Risk | [`calculate_pnr`](docs/tools-reference.md#calculate_pnr) | Point of no return (PNR): the furthest point from which the aircraft can still return to the departure with its reserve intact | — |
+| Flight Planning & Risk | [`calculate_glide_range`](docs/tools-reference.md#calculate_glide_range) | Engine-out glide range from a position and altitude, and which candidate airports are in reach | — |
+| Flight Planning & Risk | [`detect_overwater_segments`](docs/tools-reference.md#detect_overwater_segments) | Finds where a route crosses open water, using bundled Natural Earth coastlines (~1 km accuracy, no network) | — |
+| Flight Planning & Risk | [`check_flight_compliance`](docs/tools-reference.md#check_flight_compliance) | Checks a planned airplane flight against the US fuel and IFR-alternate rules: 14 CFR 91.151 / 91.167 (and 135.209 / 135.223 / 121.639) for fuel and 91.169 (1-2-3 rule, standard alternate minimums) | — |
+| Flight Planning & Risk | [`detect_icing_risk`](docs/tools-reference.md#detect_icing_risk) | Rule-of-thumb airframe icing assessment: grades each cloud layer in the 0 to -40 °C band by temperature, cloud type and precipitation, adds icing PIREPs, and compares the worst icing with the aircraft's ice protection | — |
+| Flight Planning & Risk | [`compare_diversions`](docs/tools-reference.md#compare_diversions) | Scores and ranks diversion airports from the current position: distance, weather against rough approach minimums, runway length, fuel on arrival and facilities, weighted by urgency (normal/urgent/emergency) | — |
+| Flight Planning & Risk | [`calculate_optimal_altitude`](docs/tools-reference.md#calculate_optimal_altitude) | Compares candidate cruise levels by wind-corrected ground speed and, when fuel flows are given, by nautical miles per pound | — |
+| Flight Planning & Risk | [`calculate_fuel_profile`](docs/tools-reference.md#calculate_fuel_profile) | Climb, cruise and descent fuel and time for a route, with top-of-climb and top-of-descent distances; on a short route it finds the highest altitude the distance allows | — |
+| Flight Planning & Risk | [`find_weather_deviation`](docs/tools-reference.md#find_weather_deviation) | Finds lateral deviations around circular weather hazards on a route at the cruise level, keeping a clearance (at least 20 NM from severe thunderstorms, per AC 00-24C), and an altitude alternative when a band of usable levels is given | — |
+| Flight Planning & Risk | [`compare_speed_profiles`](docs/tools-reference.md#compare_speed_profiles) | Compares cruise power settings over a route: wind-corrected ground speed, trip time, trip fuel and fuel on landing for each, the time-for-fuel trade-off, and a recommendation (fastest option that lands with the reserve plus 10%) | — |
+| Flight Planning & Risk | [`generate_flight_plan`](docs/tools-reference.md#generate_flight_plan) | Generate an ICAO flight plan (ICAO Doc 4444) from a flight given inline: aircraft, rules, aerodromes, off-block time, speed, level, route, EET, alternates, Field 18 and Field 19 | — |
+| Flight Planning & Risk | [`generate_general_declaration`](docs/tools-reference.md#generate_general_declaration) | Generate an ICAO Annex 9 General Declaration (Gen Dec) for a flight given inline, with the direction (outward or inward), operator name and address, crew (exactly one PIC), passenger counts (checked against the direction), optional manifest, cargo and health declaration | — |
+| Knowledge & Intelligence | [`search_cfr_regulations`](docs/tools-reference.md#search_cfr_regulations) | Search the current text of 14 CFR (U.S. FAA regulations, Title 14) on the eCFR. Inputs: query, optional part (e.g. 91) and maxResults | — |
+| Knowledge & Intelligence | [`get_cfr_section`](docs/tools-reference.md#get_cfr_section) | Full current text of one 14 CFR section or appendix (U.S. FAA regulations) from the eCFR. Inputs: section (e.g. 91.151), or part with appendix as search_cfr_regulations names it (e.g. part 91, 'Appendix D to Part 91'); optional maxChars (default 20000) | — |
+| Knowledge & Intelligence | [`get_aviation_news`](docs/tools-reference.md#get_aviation_news) | Recent aviation news from publishers' RSS feeds (AvWeb, AOPA, FAA press releases, Flying, Simple Flying, AeroTime, The Aviationist, Flightradar24 blog), newest first | — |
+| Utilities | [`get_sunrise_sunset`](docs/tools-reference.md#get_sunrise_sunset) | Sunrise, sunset, start and end of civil twilight and solar noon (ISO 8601 UTC) for a latitude, longitude and day, plus dayLengthMin | — |
+| Visualization | [`render_route_map`](docs/tools-reference.md#render_route_map) | Draw a route on a Web Mercator map: legs as great circles, departure, destination, the points between and optional alternates, over OpenStreetMap tiles (includeBasemap) | — |
+| Visualization | [`render_vertical_profile`](docs/tools-reference.md#render_vertical_profile) | Draw the side view of a flight: the planned profile (profilePoints: distanceNm, altitudeFt, identifier) over optional terrain (distanceNm, elevationFt), weatherZones, airspaceZones (distance and floorFt/ceilingFt bands) and winds (WMO barbs) | — |
+| Visualization | [`render_notam_map`](docs/tools-reference.md#render_notam_map) | Draw NOTAMs on a map: Q-line circles, E) polygons and extra circles, numbered and coloured by category (critical / operational / informational, from the ICAO NOTAM code) or by location, over OpenStreetMap tiles (includeBasemap) | — |
+<!-- tools:end -->
+<!-- prettier-ignore-end -->
+
+Tools that write a document (`generate_*`, `calculate_weight_balance`) return a complete HTML page in `data.formattedHtml`; the `render_*` tools return `data.svg` and `data.html`. The flight-planning calculators, `generate_nav_log`, `generate_flight_plan`, `generate_general_declaration` and the `render_*` tools make no network calls (the maps only link their tiles): give them the data, from other tools or your own.
+
+## Configuration
+
+Nothing is required. Every variable is optional:
+
+| Variable                                                                                                                                | Effect                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`                                                                                                                        | Enables `analyze_sigwx_charts` (gpt-4o reads the chart image)                                                                                  |
+| `NOTAMIFY_API_KEY`                                                                                                                      | `get_notams` and the briefing try [Notamify](https://notamify.com) first; without it they read notams.online                                   |
+| `API_NINJAS_KEY`                                                                                                                        | `get_aircraft_performance` adds API Ninjas figures to the FAA aircraft data                                                                    |
+| `AERO_MAP_TILE_URL`                                                                                                                     | Tile server for the maps, serving `{z}/{x}/{y}.png` (default `https://tile.openstreetmap.org`); may be a same-origin path such as `/api/tiles` |
+| `AERO_MAP_EMBED_TILES=true`                                                                                                             | Fetch the map tiles and embed them in the SVG (for PDFs and offline viewing) instead of linking them                                           |
+| `AERO_CACHE_DYNAMODB_TABLE`                                                                                                             | Cache NOTAM responses in this DynamoDB table (with the AWS SDK's usual credentials); off when unset. `AERO_CACHE_DISABLED=true` turns it off   |
+| `AERO_TOOLS_DOMAINS`, `AERO_TOOLS_EXCLUDE`, `AERO_TOOLS_HIDE_UNCONFIGURED`                                                              | Which tools the MCP server lists (see [Choosing tools](#choosing-tools))                                                                       |
+| `AERO_MCP_AUTH_TOKEN`, `AERO_MCP_ALLOWED_HOSTS`, `AERO_MCP_RATE_LIMIT`, `AERO_MCP_CORS_ORIGINS`, `AERO_MCP_TRUST_PROXY`, `HOST`, `PORT` | HTTP server settings ([docs/deployment.md](docs/deployment.md))                                                                                |
+| `AERO_LOG_LEVEL`                                                                                                                        | `debug`, `info` (default), `warn` or `error`. Logs are JSON lines; the MCP server writes them to stderr                                        |
+
+A server that holds `OPENAI_API_KEY` or `NOTAMIFY_API_KEY` pays for every caller's requests: keep the HTTP server private or behind your own auth. [.env.example](.env.example) lists every variable.
+
+## Data and its limits
+
+- **The navigation data is frozen.** The airway graph, waypoints and navaids are a snapshot built on 2026-05-03 from airac.net, which has since shut down. It goes out of date with every AIRAC cycle; results carry `metadata.sources` with the build date and a staleness warning. Coverage is best in Europe, the Middle East and North Africa. There are no SIDs, STARs, minimum enroute altitudes or navaid frequencies.
+- **Live sources** (aviationweather.gov, Open-Meteo, RainViewer, notams.online / Notamify, adsb.lol / adsb.fi / OpenSky, eCFR, publisher RSS feeds) answer when they answer: a tool says which source it used, and fails with the reason when none did.
+- **Nothing is invented.** Where a source has no value, the field is null with a note. Weight and balance uses built-in profiles from the aircraft's POH or TCDS (C152, C152 long-range, C172S, C182T, PA-28-181) or the profile you give.
+
+The bundled datasets and live sources, with their licences and attribution, are listed in [DATA-SOURCES.md](DATA-SOURCES.md). Some sources limit commercial use (adsb.fi, OpenSky Network, RainViewer, the free Open-Meteo API): check their terms before you build a commercial service on them.
+
+## Development
+
+```bash
+npm ci
+npm run build          # TypeScript and data files to dist/
+npm test               # vitest
+npm run lint           # ESLint (strict rules on the reviewed tools and utilities)
+npm run docs:tools     # regenerate docs/tools-reference.md and the table above
+npm run examples       # type-check the examples and run the keyless ones
+```
+
+How it fits together: [docs/architecture.md](docs/architecture.md). Where the bundled data comes from and how to rebuild it: [docs/data-pipeline.md](docs/data-pipeline.md). Runnable examples: [examples/](examples/).
+
+New tools are declared with `defineTool` and a zod schema: read [CONTRIBUTING.md](CONTRIBUTING.md), [docs/conventions.md](docs/conventions.md) and [docs/tool-review-checklist.md](docs/tool-review-checklist.md). To report a security issue, see [SECURITY.md](SECURITY.md).
+
+## License
+
+Code: [MIT](LICENSE). Bundled data keeps its sources' licences; see [NOTICE](NOTICE) and [DATA-SOURCES.md](DATA-SOURCES.md). Map tiles © OpenStreetMap contributors.

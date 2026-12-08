@@ -1,0 +1,97 @@
+# Data pipeline
+
+Where the bundled data comes from, how the tools load it, how they report its age, and how to rebuild what can be rebuilt. Licences and terms: [DATA-SOURCES.md](../DATA-SOURCES.md).
+
+**Not for operational navigation.** The aeronautical datasets are snapshots. Nothing here keeps them current with the AIRAC cycle.
+
+## The datasets
+
+| File (`src/data/`)           | Size    | Contents                                                                                | Built by                                                                                    | Can be rebuilt                                     |
+| ---------------------------- | ------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `airway-graph.ts`            | ~11 MB  | 45,678 fixes, 138,716 airway segments (fix → fix, airway, distance, upper limit)        | Crawled from airac.net, 2026-05-03                                                          | **No**: the source is discontinued                 |
+| `waypoints.ts`               | ~5 MB   | 26,324 fixes, navaids and airport reference points                                      | Merged from the aviation-waypoints dataset and a supplementary list, 2026-02-15             | **No**                                             |
+| `airports.ts`                | ~1.5 MB | 9,390 airports: ICAO code, name, position, type                                         | From OurAirports, 2026-02-15                                                                | Yes, from OurAirports' CSV (no script in the repo) |
+| `vfr-waypoints-il.ts`        | small   | 173 Israeli CVFR reporting points                                                       | `scripts/build-vfr-waypoints.ts` from the IAA AIP catalogue (edition 02 Oct 2025)           | Yes                                                |
+| `cvfr-graph-il.ts`           | small   | The CVFR corridor graph: 159 points, 241 corridors                                      | `scripts/build-cvfr-graph.ts` from the IAA VFR routes KML plus `cvfr-edge-corrections.json` | Yes                                                |
+| `land-polygons.ts`           | ~820 KB | Natural Earth 1:50m land, rounded to about 1 km                                         | `scripts/build-land-polygons.ts`                                                            | Yes                                                |
+| `faa-aircraft-database.json` | small   | FAA aircraft characteristics: dimensions, MTOW, approach speed and category, wake class | From the FAA database, 2026-02-24                                                           | Yes, from the FAA download (no script in the repo) |
+
+The World Magnetic Model coefficients (`src/utils/magnetic/wmm2025-coefficients.ts`, from NOAA's `WMM.COF`) are valid from 2025.0 to 2030.0. The weight and balance profiles (`src/tools/aircraft/calculate-weight-balance/profiles.ts`) are written by hand from the handbook and type-certificate pages cited in each profile.
+
+Generated files carry a header with their source and build date. Do not edit them by hand. Prettier skips them (`.prettierignore`), and the package ships them as they are.
+
+## Loading
+
+Importing the package loads no dataset. `src/data/loaders.ts` keeps one cached dynamic `import()` per dataset:
+
+| Loader              | Dataset      | Notes                                                                                                                                                    |
+| ------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadAirwayGraph()` | airway graph | Drops positions at exactly 0°, 0° (placeholders for a missing position). `getAirwayGraph()` returns it synchronously once loaded, and throws before that |
+| `loadWaypoints()`   | waypoints    | Indexed by identifier on first use (`navigation/shared/waypoint-index.ts`)                                                                               |
+| `loadAirports()`    | airports     |                                                                                                                                                          |
+
+The first tool call that needs a dataset pays a one-time load: about 0.3 s for the airway graph. A process that never calls a routing tool never loads it. The land polygons load the same way, on the first `detect_overwater_segments` call (`src/utils/land-mask.ts`). The CVFR data is small and imported directly by the navigation code.
+
+Rule for new code: never `import` a large dataset statically. Go through a loader, so that importing one domain stays light.
+
+## Provenance and staleness
+
+`src/data/data-meta.ts` holds one record per dataset: its `dataSource` id, source, licence, build date, whether it follows the AIRAC cycle, and whether it is frozen. `dataProvenance(id)` turns a record into the block the tools return:
+
+```json
+{
+  "dataSource": "bundled_airway_graph",
+  "dataBuiltAt": "2026-05-03T20:23:21.278Z",
+  "airacCycle": "2604",
+  "staleData": {
+    "cyclesBehind": 8,
+    "warning": "Data is 8 AIRAC cycles old (cycle 2604, current 2612). Verify against current charts. Not for operational navigation."
+  }
+}
+```
+
+Every navigation tool returns `metadata: { sources: [...], magneticModel }` and repeats each staleness warning in `notes`, where an agent will see it. The warning appears once AIRAC data is more than `MAX_AIRAC_CYCLES_BEHIND` (2) cycles old. AIRAC cycles are computed from the 28-day cycle calendar (`src/utils/airac-cycle.ts`). Non-AIRAC data (airports, land, FAA) has `airacCycle: null` and no warning.
+
+When you rebuild a dataset, update its `builtAt` in `data-meta.ts` in the same commit.
+
+## Rebuilding
+
+### Israeli CVFR
+
+The inputs are large and not in the repository: put them in `src/data/.tmp/` (git-ignored).
+
+1. `src/data/.tmp/vfr-waypoints-iaa-oct2025.txt`: the IAA AIP CVFR catalogue as text (Hebrew name, reporting type, longitude, latitude, 5-letter code per entry). Then:
+
+   ```bash
+   npx tsx scripts/build-vfr-waypoints.ts
+   ```
+
+2. `src/data/.tmp/vfr_routes.kml`: the IAA VFR route polylines. Then:
+
+   ```bash
+   npm run build:cvfr-graph
+   ```
+
+   The graph builder works in four steps:
+   1. **Snap vertices.** Each polyline vertex snaps to a CVFR point within 0.5 NM. Unmatched shaping vertices between two matched ones become one corridor with the distance along it.
+   2. **Splice points onto segments.** A CVFR point within 1.5 NM of a segment's great circle is spliced in.
+   3. **Merge junctions.** An anonymous vertex where polylines meet becomes a hub joining their points.
+   4. **Apply corrections.** `src/data/cvfr-edge-corrections.json` adds missing corridors and removes false ones. Fix topology there, never in the generated file.
+
+3. Update `cvfr` in `data-meta.ts`, run the CVFR tests (`npx vitest run tests/tools/navigation`), and check a few routes by hand against the chart.
+
+### Land polygons
+
+```bash
+curl -LO https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_land.geojson
+npx tsx scripts/build-land-polygons.ts ne_50m_land.geojson
+```
+
+### Airway graph and waypoints
+
+They cannot be rebuilt: airac.net, the graph's source, is gone, and the waypoint list has no reproducible build. Replacing them needs a navigation data source with clear terms and worldwide coverage. If you know one, open an issue: it is the most valuable data contribution the project could get. A replacement would need to provide:
+
+- fixes and navaids with positions and types;
+- airway segments with direction, upper and lower limits, and ideally minimum enroute altitudes;
+- a build script in `scripts/` that writes the same shapes, so the tools don't change;
+- a `data-meta.ts` record with the licence.

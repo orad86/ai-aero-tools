@@ -1,0 +1,70 @@
+# Contributing
+
+Pull requests are welcome: bug fixes, new tools, better data, clearer docs. For anything larger than a fix, open an issue first so we can agree on the shape before you write it.
+
+By contributing you agree that your contribution is licensed under the project's MIT License (inbound = outbound). There is no CLA.
+
+## Setup
+
+```bash
+git clone https://github.com/orad86/ai-aero-tools.git
+cd ai-aero-tools
+npm ci
+npm test
+```
+
+Node 22 or later. No keys are needed for the tests: every network call is mocked.
+
+## Before you open a pull request
+
+```bash
+npm run format:check      # Prettier (npm run format fixes it)
+npm run lint              # ESLint, strict rules on the folders in review-scope.json
+npx tsc --noEmit          # types
+npm run typecheck:strict  # noUncheckedIndexedAccess on the reviewed folders
+npm test                  # vitest
+npm run docs:tools        # regenerate the tool reference if a tool changed
+npm run examples          # type-check the examples, run the keyless ones
+```
+
+CI runs the same commands and fails if `docs/tools-reference.md` or the README tool table is out of date.
+
+## Adding or changing a tool
+
+Every tool is built with `defineTool` (`src/tools/define-tool.ts`): a zod input schema, an `example`, the environment variables it needs (`requiresEnv`) or can use (`optionalEnv`), the hosts it calls (`network`), and a `run` function that returns data or throws. `defineTool` turns the schema into JSON Schema, validates arguments and wraps errors, so a tool has no try/catch or hand-written validation.
+
+1. Read [docs/conventions.md](docs/conventions.md): tool names are `<verb>_<noun>` from a closed verb list, parameters are camelCase with a unit suffix (`radiusNm`, `altitudeFt`), and descriptions follow one template.
+2. Put the tool in its own folder, `src/tools/<domain>/<tool-name>/`, with `schema.ts`, `logic.ts` and `index.ts` (plus `html.ts` for documents). Keep calculations apart from network calls and HTML.
+3. Register it in its domain's `index.ts` and in `PUBLIC_TOOL_DOMAINS` (`src/tools/index.ts`), and add it to `REVIEWED_TOOLS` (`src/tools/review-status.ts`).
+4. Write tests in `tests/tools/<domain>/`: the normal case, an invalid argument, an upstream failure, and one aviation edge case. The contract test (names, parameters, descriptions) and the isolation test (the tool alone, on its example, with the network failing) cover it automatically.
+5. Check it against [docs/tool-review-checklist.md](docs/tool-review-checklist.md).
+6. Run `npm run docs:tools` and add a line to `CHANGELOG.md`.
+
+### Rules that matter
+
+- **Never invent data.** Every figure a tool returns comes from its input, a cited document (cite the page in the code), or a live source. If the data is not available, say so in the output rather than guessing.
+- **Network calls** go through `safeFetch` (`src/utils/safe-fetch.ts`) or `fetch` with `AbortSignal.timeout`. A URL that comes from a caller must be checked against an allowlist.
+- **HTML and SVG output** escapes every value that is not our own markup (`escapeHtml`, `escapeXml`).
+- **Pure tools stay pure.** Calculators and renderers take all their data as arguments and call nothing.
+- **No instance-bound parameters** (`flightId`, `userId`, `sessionId`, `documentId`). A public tool works the same for anyone.
+- **Large datasets** are loaded through `src/data/loaders.ts`, never imported directly.
+
+## Data
+
+The bundled datasets and their terms are listed in [DATA-SOURCES.md](DATA-SOURCES.md), and their build dates in `src/data/data-meta.ts`. When you rebuild one, update both.
+
+- **Israeli CVFR:** put the IAA catalogue and the KML routes in `src/data/.tmp/`, then run `npx tsx scripts/build-vfr-waypoints.ts` and `npm run build:cvfr-graph`. Fix corridor topology in `src/data/cvfr-edge-corrections.json`, not in the generated file.
+- **Land polygons:** `npx tsx scripts/build-land-polygons.ts ne_50m_land.geojson`.
+- **Airway graph and waypoints:** frozen. Their source (airac.net) is discontinued and cannot be rebuilt. A replacement navigation data source with clear terms is the most useful data contribution you could make: open an issue first.
+
+Generated data files say so in their header. Do not edit them by hand.
+
+## Commits and pull requests
+
+- One topic per pull request. Reference the issue (`Closes #N`).
+- Fill in the pull request checklist.
+- Keep unrelated formatting changes out of the diff.
+
+## Conduct
+
+This project follows the [code of conduct](CODE_OF_CONDUCT.md). Report security problems privately, as described in [SECURITY.md](SECURITY.md).

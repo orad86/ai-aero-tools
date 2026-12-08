@@ -1,0 +1,54 @@
+// calculate_weight_balance: weights and CG for one loading, checked against the aircraft's limits.
+
+import { defineTool } from "../../define-tool";
+import { envelopeChartSvg } from "./chart";
+import { weightBalanceHtml } from "./html";
+import { calculateWeightBalance, profileFor } from "./logic";
+import { calculateWeightBalanceInput } from "./schema";
+
+export const calculateWeightBalanceTool = defineTool({
+  name: "calculate_weight_balance",
+  description:
+    "Weight and balance for one loading: ramp, takeoff, landing and zero-fuel weights and CG, checked against " +
+    "the CG envelope, maximum weights, station and baggage limits and usable fuel. " +
+    "Inputs: aircraftModel (built-in C152, C152-LR (long-range tanks), C172S, C182T or PA-28-181, from the " +
+    "handbook or type-certificate data) or aircraft (your own " +
+    "profile: stations with arms, envelope, limits), emptyWeightLbs and emptyArmIn from the aircraft's W&B record, " +
+    "stationLoads (station id, weightLbs, optional armIn), fuelGal, optional taxiFuelGal and tripFuelGal. " +
+    "Returns isWithinLimits, checks, conditions (weight, cgIn and limits at takeoff / landing / zero fuel), loads, " +
+    "stations, envelopeChartSvg and formattedHtml. Normal category only. " +
+    "Pairs well with: calculate_fuel_profile, get_aircraft_performance.",
+  input: calculateWeightBalanceInput,
+  example: {
+    aircraftModel: "C172S",
+    emptyWeightLbs: 1680,
+    emptyArmIn: 39.6,
+    stationLoads: [
+      { station: "frontSeats", weightLbs: 340, label: "Pilot and passenger" },
+      { station: "rearSeats", weightLbs: 150 },
+      { station: "baggageA", weightLbs: 30 },
+    ],
+    fuelGal: 40,
+    taxiFuelGal: 1.4,
+    tripFuelGal: 20,
+  },
+  run: (input) => {
+    const result = calculateWeightBalance(input);
+    const envelopeChart = envelopeChartSvg(profileFor(input), result.conditions);
+    return {
+      ...result,
+      envelopeChartSvg: envelopeChart,
+      formattedHtml: weightBalanceHtml(result, envelopeChart),
+    };
+  },
+});
+
+export {
+  aircraftProfile,
+  calculateWeightBalanceInput,
+  type AircraftProfile,
+  type CalculateWeightBalanceInput,
+} from "./schema";
+export { BUILT_IN_MODELS, BUILT_IN_PROFILES, type BuiltInModel } from "./profiles";
+export type { LoadingCondition, WeightBalanceResult } from "./logic";
+export type { Check, LoadRow } from "./loads";

@@ -1,0 +1,104 @@
+# Architecture
+
+How the package is put together, for contributors. To use the tools, start with the [README](../README.md); to add one, read [CONTRIBUTING.md](../CONTRIBUTING.md) and [conventions.md](conventions.md).
+
+```
+            ┌─────────────── entry points ───────────────┐
+            │ src/index.ts       tools, handlers, createTools, adapters, utilities
+            │ src/domains/*.ts   one subpath per domain (ai-aero-tools/weather, ...)
+            │ src/mcp-server.ts  CLI: stdio or --http (src/server/)
+            └──────────────────────┬─────────────────────┘
+                                   │
+              src/tools/index.ts   PUBLIC_TOOL_DOMAINS (8 domains, 49 tools)
+              src/tools/registry.ts  createToolRegistry, filterToolDomains
+                                   │
+              src/tools/<domain>/<tool-name>/   one folder per tool, built with defineTool
+                 schema.ts  zod input        logic.ts  calculation / fetch        index.ts  defineTool
+                                   │
+        ┌──────────────────────────┼─────────────────────────────┐
+  src/data/ (bundled, lazy)   src/utils/ (geodesy, WMM, weather    live services
+  via src/data/loaders.ts     clients, safe-fetch, HTML/SVG, ...)  (aviationweather.gov, ...)
+```
+
+## A tool
+
+Every public tool is built with `defineTool` (`src/tools/define-tool.ts`) from:
+
+- a **zod input schema**. `defineTool` converts it to JSON Schema (draft-07) for the tool definition, and parses every call with it: defaults applied, unknown keys dropped, and every problem reported at once, with the tool's example, when the arguments are invalid;
+- an **`example`** input, which must parse. The generated reference prints it, and the isolation test runs the tool on it;
+- **metadata**: `requiresEnv` (keys it cannot work without), `optionalEnv` (keys it can use), `network` (the hosts it calls);
+- a **`run`** function that returns data or throws. `defineTool` wraps the result as `{ success: true, data }`, or the error as `{ success: false, error }`. A tool never throws to its caller.
+
+The result is an object with `definition` (OpenAI function-calling format), `execute` and `meta`.
+
+The files follow one layout. `schema.ts` holds the zod schema and inferred types. `logic.ts` holds calculations and fetches, kept apart from formatting. `html.ts` or `draw.ts` build documents and images. `index.ts` calls `defineTool`. Code shared within a domain goes in `<domain>/shared/`.
+
+## The registry
+
+`PUBLIC_TOOL_DOMAINS` (`src/tools/index.ts`) lists the domains, each with an id, a label, a description and its tools. `createToolRegistry` turns that list into:
+
+- `tools`: the definitions, in OpenAI format;
+- `handlers`: tool name → function, each wrapped with structured logging (start, end, duration, success).
+
+A duplicate tool name throws at load time. `createTools({ domains, exclude, hideUnconfigured })` builds a filtered registry; the MCP server gets the same filters from `AERO_TOOLS_*` (`src/mcp-options.ts`).
+
+Each `src/domains/<domain>.ts` re-exports one domain's tools for the subpath imports. A test checks that each exports exactly its domain.
+
+## Adapters
+
+`src/adapters/` converts between formats without touching the tools:
+
+- `toAnthropicTools(tools)` → `{ name, description, input_schema }`; `toAnthropicToolResult(id, result)` → a `tool_result` block, `is_error` on failure;
+- `toMcpTools(tools)` → `{ name, description, inputSchema }`; `toMcpToolResult(result)` → MCP text content, `isError` on failure.
+
+The OpenAI format needs no adapter.
+
+## MCP server
+
+`src/mcp-server.ts` is the `bin`. It calls `runCli` (`src/server/cli.ts`), which serves stdio by default or HTTP with `--http`.
+
+- `create-server.ts`: `createMcpServer({ tools, handlers })` uses the SDK's low-level `Server`, so the tools' JSON Schemas pass through unchanged.
+- `http.ts`: `node:http` with the SDK's `StreamableHTTPServerTransport`. Stateless: a fresh server and transport per request. `POST /mcp` and `GET /health`.
+- `http-guards.ts` and `rate-limit.ts`: the checks on `/mcp`, in this order: Host allowlist, CORS, per-IP rate limit, bearer token (timing-safe), method, 1 MB body cap.
+
+Logs go to stderr so that stdout carries only the protocol. Settings and security: [deployment.md](deployment.md).
+
+## Data
+
+The large datasets (airway graph ~11 MB, waypoints ~5 MB, airports ~1.5 MB) are TypeScript modules loaded with a cached dynamic `import()` through `src/data/loaders.ts`, and the land polygons (~820 KB) the same way in `src/utils/land-mask.ts`. The small Israeli CVFR data is imported directly. Importing the package loads none of the large ones: the first tool that needs one pays a one-time load. Synchronous code that reads the airway graph calls `getAirwayGraph()`, which throws unless `loadAirwayGraph()` has resolved; each tool awaits the loader first.
+
+`src/data/data-meta.ts` records each dataset's source, licence and build date. `dataProvenance()` turns that into the `metadata.sources` block the navigation tools return, with a staleness warning once AIRAC data is more than two cycles old. Details: [data-pipeline.md](data-pipeline.md).
+
+## Routing
+
+The navigation tools answer from bundled data alone, with no network.
+
+- **Point resolution** (`navigation/shared/resolve-point.ts`). An identifier is looked up in the airport database, then the waypoint index, then the graph positions. The waypoint index (`shared/waypoint-index.ts`) gives each entry a kind by ICAO naming rules (5 letters: fix; 2–3: navaid; 4 and an airport: airport), because the source's own labels are unreliable. An identifier that exists in several places resolves to the copy nearest its neighbour in the route. Nothing is cached between calls.
+- **Airway search** (`navigation/search/airway-route.ts`). A\* over the airway graph: `g` is the airway distance flown and `h` the great-circle distance to the goal. Edge lengths agree with the fix positions, so `h` is admissible and the path is the shortest in the graph.
+  - An endpoint that is not on an airway (most airports) joins the nearest usable fix within 200 NM by a direct leg.
+  - A cruise altitude drops segments whose upper limit is lower. If that leaves no path, the search runs again without the altitude limit and says so in a note.
+  - A leg with no airway path is flown direct (`isDirectFallback`).
+- **CVFR search** (`navigation/search/cvfr-route.ts`). A\* over the Israeli CVFR corridor graph. For airport endpoints it tries up to six nearby corridor points at each end and keeps the shortest overall route, so the published exit wins over the geometrically closest point when that makes the route shorter.
+- **Legs** (`navigation/shared/route-legs.ts`): great-circle distance and initial true course (`src/utils/geodesy.ts`); magnetic variation from WMM2025 (`src/utils/magnetic/`), valid 2025–2030; and the ICAO route string.
+
+## Shared utilities
+
+| Module                                           | Role                                                                                                                                                                                                 |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `utils/safe-fetch.ts`                            | Fetch that refuses private, loopback, link-local and reserved addresses (IPv4 and IPv6), re-checks every redirect, applies one timeout and caps the body. Used wherever a URL can come from a caller |
+| `utils/escape-xml.ts`, `utils/html-sanitizer.ts` | Escape every interpolated value in HTML and SVG; sanitize HTML a caller hands back (the briefing embeds other documents)                                                                             |
+| `utils/html-templates.ts`                        | Shared document layout, design tokens and the footer, which always says "Not for operational navigation."                                                                                            |
+| `utils/geodesy.ts`, `utils/atmosphere.ts`        | Great-circle maths (Aviation Formulary), ISA, airspeeds, wind triangle                                                                                                                               |
+| `utils/weather/`                                 | aviationweather.gov, Open-Meteo and SIGMET clients, validated with zod                                                                                                                               |
+| `utils/notam/`, `utils/notam-api.ts`             | NOTAM sources (Notamify with a key, notams.online without), Q-line and geometry parsing, ICAO NOTAM code categories                                                                                  |
+| `utils/adsb/`                                    | Live traffic: adsb.lol, then adsb.fi, then OpenSky                                                                                                                                                   |
+| `utils/cache.ts`                                 | Optional DynamoDB response cache, off unless `AERO_CACHE_DYNAMODB_TABLE` is set; the AWS SDK loads only then                                                                                         |
+| `utils/logger.ts`                                | JSON log lines with levels (`AERO_LOG_LEVEL`)                                                                                                                                                        |
+
+## Tests and gates
+
+- **Contract test** (`tests/tools/generic-contract.test.ts`): tool names follow `<verb>_<noun>` from the closed verb list, and parameters are camelCase with unit suffixes. Descriptions give no workflow commands, and any tool they name is a public tool.
+- **Isolation test** (`tests/tools/isolation.test.ts`): each tool runs alone on its example, with the network failing. It must return the result envelope and call no other tool.
+- **Registration test:** the tool count, no instance-bound parameters (`flightId`, `userId`, `sessionId`, `documentId`), and the subpath exports.
+- **Strict checks** on every reviewed folder (`review-scope.json`): strict ESLint (complexity, size and naming limits) and `noUncheckedIndexedAccess` (`npm run typecheck:strict`).
+- **Generated docs:** `npm run docs:tools -- --check` fails CI when [tools-reference.md](tools-reference.md) or the README table is out of date.
