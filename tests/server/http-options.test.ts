@@ -104,6 +104,22 @@ describe("request guards", () => {
     expect(hasValidToken(fakeRequest({}), "0123456789abcdef")).toBe(false);
   });
 
+  it("reads a bearer token padded with spaces, and a long run of spaces quickly", () => {
+    expect(
+      hasValidToken(
+        fakeRequest({ authorization: "Bearer   0123456789abcdef  " }),
+        "0123456789abcdef",
+      ),
+    ).toBe(true);
+    const started = Date.now();
+    const padded = `Bearer ${" ".repeat(15_000)}x`;
+    expect(hasValidToken(fakeRequest({ authorization: padded }), "x")).toBe(true);
+    expect(hasValidToken(fakeRequest({ authorization: `Bearer${" ".repeat(15_000)}` }), "x")).toBe(
+      false,
+    );
+    expect(Date.now() - started).toBeLessThan(100);
+  });
+
   it("strips the port from the Host header, including bracketed IPv6", () => {
     expect(hostName(fakeRequest({ host: "LOCALHOST:3000" }))).toBe("localhost");
     expect(hostName(fakeRequest({ host: "[::1]:3000" }))).toBe("[::1]");

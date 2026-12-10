@@ -26,8 +26,10 @@ const digest = (value: string) => createHash("sha256").update(value).digest();
 
 /** The token in the `Authorization: Bearer <token>` header, or "" when there is none. */
 export function bearerToken(req: IncomingMessage): string {
-  const match = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? "");
-  return match?.[1]?.trim() ?? "";
+  // String slicing, not a regex: /^Bearer\s+(.+)$/ backtracks on long runs of spaces.
+  const header = req.headers.authorization ?? "";
+  if (header.slice(0, 7).toLowerCase() !== "bearer ") return "";
+  return header.slice(7).trim();
 }
 
 /** Constant-time check of the `Authorization: Bearer <token>` header. */
