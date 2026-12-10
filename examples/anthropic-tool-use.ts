@@ -1,7 +1,7 @@
 // Claude with every public tool, through the Anthropic Messages API: a manual tool-use loop.
 // Run: ANTHROPIC_API_KEY=... npx tsx --tsconfig examples/tsconfig.json examples/anthropic-tool-use.ts "your question"
 //
-// Tools that need no key work as they are; set OPENAI_API_KEY for analyze_sigwx_charts.
+// Every tool works without a key; the chart tools return images, which toAnthropicToolResult passes on.
 
 import Anthropic from "@anthropic-ai/sdk";
 

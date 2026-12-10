@@ -33,7 +33,7 @@ claude mcp add aero -- npx -y ai-aero-tools
 
 **With Docker instead of Node:** command `docker`, arguments `run -i --rm ghcr.io/orad86/ai-aero-tools --stdio`. Pass keys with `-e NAME` in the arguments and the value in the client's `env` block.
 
-Restart the client after editing its config. It should list 49 tools, or fewer with the filters below.
+Restart the client after editing its config. It should list 50 tools, or fewer with the filters below.
 
 ## Remote, over HTTP
 
@@ -59,11 +59,11 @@ The HTTP transport is stateless: every request gets a fresh server, so any numbe
 
 Set these in the client's `env` block (stdio) or the server's environment (HTTP):
 
-| Variable                       | Effect                                                                                                           | Example                                  |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `AERO_TOOLS_DOMAINS`           | Only these domains                                                                                               | `weather,navigation,airspace`            |
-| `AERO_TOOLS_EXCLUDE`           | Leave out these tools                                                                                            | `get_aviation_news,analyze_sigwx_charts` |
-| `AERO_TOOLS_HIDE_UNCONFIGURED` | `1` leaves out tools whose required key is not set (today only `analyze_sigwx_charts`, without `OPENAI_API_KEY`) | `1`                                      |
+| Variable                       | Effect                                                                              | Example                                 |
+| ------------------------------ | ----------------------------------------------------------------------------------- | --------------------------------------- |
+| `AERO_TOOLS_DOMAINS`           | Only these domains                                                                  | `weather,navigation,airspace`           |
+| `AERO_TOOLS_EXCLUDE`           | Leave out these tools                                                               | `get_aviation_news,get_airport_traffic` |
+| `AERO_TOOLS_HIDE_UNCONFIGURED` | `1` leaves out tools whose required key is not set (no public tool needs one today) | `1`                                     |
 
 Domains: `weather`, `navigation`, `airspace`, `aircraft`, `flight_planning`, `intelligence`, `utilities`, `visualization`. An unknown domain name stops the server with an error listing the valid ones.
 
@@ -71,22 +71,21 @@ Fewer tools means a shorter tool list in the model's context and fewer wrong pic
 
 ## Keys
 
-None is needed for 48 of the 49 tools. Pass any you have in the same `env` block:
+None is needed. Pass any you have in the same `env` block:
 
 ```json
 "env": {
-  "OPENAI_API_KEY": "sk-...",
   "NOTAMIFY_API_KEY": "...",
   "API_NINJAS_KEY": "..."
 }
 ```
 
-`OPENAI_API_KEY` enables `analyze_sigwx_charts`. `NOTAMIFY_API_KEY` makes `get_notams` and the briefing use Notamify instead of notams.online. `API_NINJAS_KEY` adds figures to `get_aircraft_performance`. All variables: [.env.example](../.env.example).
+`NOTAMIFY_API_KEY` makes `get_notams` and the briefing use Notamify instead of notams.online. `API_NINJAS_KEY` adds figures to `get_aircraft_performance`. All variables: [.env.example](../.env.example).
 
 ## What the client receives
 
 - **Tool list:** each tool's name, description and JSON Schema (draft-07), as in [tools-reference.md](tools-reference.md).
-- **A successful call:** one text block holding the tool's `data` as JSON.
+- **A successful call:** one text block holding the tool's `data` as JSON. Chart tools (`get_weather_chart`, `analyze_sigwx_charts`) add one image block per chart (PNG or GIF), and their JSON lists each image by title instead of carrying its base64, so the model reads the chart itself.
 - **A failed call:** one text block with the error and `isError: true`. Invalid arguments list every problem and include a valid example, so the model can correct the call itself.
 
 Document tools (`generate_*`, `calculate_weight_balance`) put a complete HTML page in `formattedHtml`, and the `render_*` tools return `svg` and `html`. These can be long. A client that cannot render HTML still gets the figures in the other fields.
@@ -105,12 +104,11 @@ The inspector lists the tools and lets you call one by hand. Try `calculate_e6b`
 
 ## Troubleshooting
 
-| Symptom                                       | Cause                                                                                                                                                                       |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No tools listed                               | The client did not start the server: check that `npx` is on the client's `PATH` (GUI apps often see a shorter `PATH` than your shell). Use the full path to `npx` if needed |
-| `analyze_sigwx_charts` fails with a key error | `OPENAI_API_KEY` is not in the server's environment, which is the `env` block, not your shell                                                                               |
-| HTTP server exits at start                    | `--http` needs `AERO_MCP_AUTH_TOKEN` (16+ characters), or `--no-auth` for local testing                                                                                     |
-| HTTP 401                                      | Missing or wrong `Authorization: Bearer` header                                                                                                                             |
-| HTTP 403 "Host not allowed"                   | The server is reached under a name not in `AERO_MCP_ALLOWED_HOSTS`                                                                                                          |
-| HTTP 429                                      | Over the rate limit (`AERO_MCP_RATE_LIMIT`, default 60 a minute per client)                                                                                                 |
-| A route or waypoint looks wrong               | The navigation data is a frozen snapshot: see `metadata` and the staleness note in the result                                                                               |
+| Symptom                         | Cause                                                                                                                                                                       |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No tools listed                 | The client did not start the server: check that `npx` is on the client's `PATH` (GUI apps often see a shorter `PATH` than your shell). Use the full path to `npx` if needed |
+| HTTP server exits at start      | `--http` needs `AERO_MCP_AUTH_TOKEN` (16+ characters), or `--no-auth` for local testing                                                                                     |
+| HTTP 401                        | Missing or wrong `Authorization: Bearer` header                                                                                                                             |
+| HTTP 403 "Host not allowed"     | The server is reached under a name not in `AERO_MCP_ALLOWED_HOSTS`                                                                                                          |
+| HTTP 429                        | Over the rate limit (`AERO_MCP_RATE_LIMIT`, default 60 a minute per client)                                                                                                 |
+| A route or waypoint looks wrong | The navigation data is a frozen snapshot: see `metadata` and the staleness note in the result                                                                               |

@@ -32,6 +32,15 @@ export const CHART_URLS = {
     MIDDLE_EAST: "https://aviationweather.gov/data/products/fax/F24_sigwx_mid_mea.gif",
   },
 
+  // NOAA AWC WAFS wind/temperature charts (WAFC Washington), GIF, public domain. One file per ICAO area,
+  // flight level and forecast hour from the latest run (F06-F36, replaced at each run, about 4 h after
+  // it). Listed on https://aviationweather.gov/fax/; the directory itself is not browsable.
+  AWC_WIND: {
+    BASE: "https://aviationweather.gov/data/products/fax",
+    FLIGHT_LEVELS: [50, 100, 180, 240, 300, 340, 390, 450, 630],
+    FORECAST_HOURS: [6, 12, 18, 24, 30, 36],
+  },
+
   // Winds Aloft Charts — WAFC London wind/temperature prognostics (Avinor).
   // chartName is PWBE<hPa/10>; each FL is printed on the chart itself
   // (PWBE20 = "200 hPa/FL390", PWBE85 = "850 hPa/FL050"). slotUtc is the

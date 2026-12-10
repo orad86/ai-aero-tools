@@ -35,7 +35,7 @@ Environment:
   AERO_TOOLS_DOMAINS            Serve only these domains, e.g. weather,navigation
   AERO_TOOLS_EXCLUDE            Leave out these tools, e.g. get_winds_aloft
   AERO_TOOLS_HIDE_UNCONFIGURED=1  Leave out tools whose API key is not set
-  OPENAI_API_KEY, NOTAMIFY_API_KEY, API_NINJAS_KEY, ...  Optional vendor keys; see the README
+  NOTAMIFY_API_KEY, API_NINJAS_KEY  Optional vendor keys; see the README
 `;
 
 type Write = (text: string) => void;

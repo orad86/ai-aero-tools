@@ -381,4 +381,26 @@ describe("profileOverrides", () => {
     });
     expect(error).toContain("a new station needs name and armIn");
   });
+
+  it("takes armRangeIn as [forward, aft] and refuses a reversed or wrong-length range", async () => {
+    const widened = await ok({
+      ...c172,
+      fuelGal: 40,
+      stationLoads: [{ station: "frontSeats", weightLbs: 200, armIn: 48 }],
+      profileOverrides: { stations: [{ id: "frontSeats", armRangeIn: [34, 48] }] },
+    });
+    expect(widened.loads.find((row) => row.station === "frontSeats")?.armIn).toBe(48);
+    const reversed = await fails({
+      ...c172,
+      fuelGal: 40,
+      profileOverrides: { stations: [{ id: "frontSeats", armRangeIn: [48, 34] }] },
+    });
+    expect(reversed).toContain("armRangeIn must run forward to aft");
+    const tooMany = await fails({
+      ...c172,
+      fuelGal: 40,
+      profileOverrides: { stations: [{ id: "frontSeats", armRangeIn: [34, 40, 48] }] },
+    });
+    expect(tooMany).toContain("armRangeIn");
+  });
 });

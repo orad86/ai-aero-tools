@@ -8,24 +8,18 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/orad86/ai-aero-tools#readme",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "ai-aero-tools",
-      "version": "3.0.1",
+      "version": "3.1.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
-        {
-          "name": "OPENAI_API_KEY",
-          "description": "Enables analyze_sigwx_charts (gpt-4o reads the chart images). Every other tool works without it.",
-          "isRequired": false,
-          "isSecret": true
-        },
         {
           "name": "NOTAMIFY_API_KEY",
           "description": "NOTAMs from Notamify instead of notams.online.",
@@ -57,7 +51,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/orad86/ai-aero-tools:3.0.1",
+      "identifier": "ghcr.io/orad86/ai-aero-tools:3.1.0",
       "transport": {
         "type": "stdio"
       },
@@ -69,12 +63,6 @@
         }
       ],
       "environmentVariables": [
-        {
-          "name": "OPENAI_API_KEY",
-          "description": "Enables analyze_sigwx_charts (gpt-4o reads the chart images). Every other tool works without it.",
-          "isRequired": false,
-          "isSecret": true
-        },
         {
           "name": "NOTAMIFY_API_KEY",
           "description": "NOTAMs from Notamify instead of notams.online.",

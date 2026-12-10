@@ -1,32 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { safeFetchBuffer, callWeatherModel } = vi.hoisted(() => ({
-  safeFetchBuffer: vi.fn(),
-  callWeatherModel: vi.fn(),
-}));
+const { safeFetchBuffer } = vi.hoisted(() => ({ safeFetchBuffer: vi.fn() }));
 vi.mock("../../../src/utils/safe-fetch", () => ({ safeFetchBuffer }));
-vi.mock("../../../src/utils/llm", () => ({ callWeatherModel }));
 
 import { analyzeSigwxChartsTool } from "../../../src/tools/weather";
-import { sigwxCandidates } from "../../../src/tools/weather/analyze-sigwx-charts/charts";
+import { sigwxCandidates } from "../../../src/tools/weather/shared/sigwx-charts";
+import { clearChartImageCache } from "../../../src/utils/weather/chart-image";
 import { stubFetch } from "../../helpers/stub-fetch";
 import { NOW_S } from "./fixtures";
 
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const reading = {
-  chartTitle: "PGDE14 EGRR 071200",
-  issuedTime: "12 UTC ON 07 DEC 2026",
-  validTime: "12 UTC ON 08 DEC 2026",
-  featuresNearRoute: [
-    {
-      type: "turbulence",
-      description: "Area 1, CAT",
-      flightLevels: "FL160-FL400",
-      location: "over Crete, on the route",
-    },
-  ],
-  summary: "Moderate turbulence FL160-400 near Crete.",
-};
 const route = [
   { latitude: 32.0114, longitude: 34.8867, identifier: "LLBG" },
   { latitude: 37.9364, longitude: 23.9445, identifier: "LGAV" },
@@ -34,7 +17,7 @@ const route = [
 
 beforeEach(() => {
   safeFetchBuffer.mockReset().mockResolvedValue({ buffer: PNG_BYTES, contentType: "image/png" });
-  callWeatherModel.mockReset().mockResolvedValue("```json\n" + JSON.stringify(reading) + "\n```");
+  clearChartImageCache();
   stubFetch({
     isigmet: {
       status: 200,
@@ -67,7 +50,7 @@ async function ok(args: Record<string, unknown>) {
 }
 
 describe("analyze_sigwx_charts", () => {
-  it("reads the AWC EUR chart and adds the SIGMETs near the route", async () => {
+  it("returns the AWC EUR chart as an image with a reading guide, and the SIGMETs near the route", async () => {
     const data = await ok({
       routePoints: route,
       validTimeUtc: "2026-12-08T13:10:00Z",
@@ -78,11 +61,12 @@ describe("analyze_sigwx_charts", () => {
       slotUtc: null,
       area: "EUR",
     });
-    expect(data.reading).toEqual(reading);
-    expect(data.method).toContain("interpretation, not official data");
-    const call = callWeatherModel.mock.calls[0]?.[0] as { imageUrl: string; user: string };
-    expect(call.imageUrl).toBe(`data:image/png;base64,${PNG_BYTES.toString("base64")}`);
-    expect(call.user).toContain("LLBG (32.01, 34.89) - LGAV (37.94, 23.94)");
+    expect(data.images).toEqual([
+      { mimeType: "image/png", data: PNG_BYTES.toString("base64"), title: "SIGWX FL100-450 EUR" },
+    ]);
+    expect(data.chart.isImageIncluded).toBe(true);
+    expect(data.readingGuide).toContain("LLBG (32.01, 34.89) - LGAV (37.94, 23.94)");
+    expect(data.readingGuide).toContain("not official data");
     expect(data.sigmets.map((sigmet) => sigmet.fir)).toEqual(["LGGG"]);
   });
 
@@ -123,7 +107,12 @@ describe("analyze_sigwx_charts", () => {
     });
     const result = await analyzeSigwxChartsTool.execute({ routePoints: route });
     expect(result.success).toBe(false);
-    expect(callWeatherModel).not.toHaveBeenCalled();
+  });
+
+  it("returns the URL and metadata only when includeImage is false", async () => {
+    const data = await ok({ routePoints: route, includeImage: false });
+    expect(data.images).toEqual([]);
+    expect(data.chart).toMatchObject({ isImageIncluded: false, area: "EUR" });
   });
 
   it("selects slots and areas", () => {
@@ -134,26 +123,15 @@ describe("analyze_sigwx_charts", () => {
     ]);
   });
 
-  it("fails on a reading that is not the expected JSON, or when no chart loads", async () => {
-    callWeatherModel.mockResolvedValueOnce("I cannot read this chart.");
-    const garbled = await analyzeSigwxChartsTool.execute({ routePoints: route });
-    expect(garbled.success).toBe(false);
-    if (!garbled.success) expect(garbled.error).toContain("not valid JSON");
-
-    callWeatherModel.mockResolvedValueOnce(
-      JSON.stringify({ ...reading, featuresNearRoute: [{ type: "dragons" }] }),
-    );
-    const wrongShape = await analyzeSigwxChartsTool.execute({ routePoints: route });
-    expect(wrongShape.success).toBe(false);
-
+  it("fails when no chart loads", async () => {
     safeFetchBuffer.mockRejectedValue(new Error("offline"));
     const noChart = await analyzeSigwxChartsTool.execute({ routePoints: route });
     expect(noChart.success).toBe(false);
     if (!noChart.success) expect(noChart.error).toContain("No SIGWX chart could be loaded");
   });
 
-  it("declares its OpenAI key and rejects an empty route", async () => {
-    expect(analyzeSigwxChartsTool.meta.requiresEnv).toEqual(["OPENAI_API_KEY"]);
+  it("needs no key and rejects an empty route", async () => {
+    expect(analyzeSigwxChartsTool.meta.requiresEnv).toEqual([]);
     expect((await analyzeSigwxChartsTool.execute({ routePoints: [] })).success).toBe(false);
   });
 });

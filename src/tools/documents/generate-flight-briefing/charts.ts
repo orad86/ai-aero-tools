@@ -1,5 +1,6 @@
 // The briefing's weather charts, when the caller passed none: the SIGWX chart for each area the flight
-// touches (EUR, Middle East) and the WAFC wind/temperature chart nearest the cruise level, fetched from
+// touches (EUR, Middle East) and the WAFS wind/temperature chart nearest the cruise level (WAFC London
+// for Europe, NOAA AWC area C when the flight touches the Middle East), fetched from
 // the allowlisted chart hosts and embedded. A stale or unreachable chart is shown as a link with why.
 
 import { fetchChartImage } from "../../../utils/weather/chart-image";
@@ -7,9 +8,11 @@ import {
   sigwxCandidates,
   staleChartReason,
   type SigwxChart,
-} from "../../weather/analyze-sigwx-charts/charts";
+} from "../../weather/shared/sigwx-charts";
 import { chartsHtml, type RenderedChart } from "../../weather/generate-weather-charts/html";
-import { windsAloftChart } from "../../weather/get-winds-aloft/chart";
+import { AWC_WIND_FLIGHT_LEVELS, expectedAwcWindChart } from "../../weather/shared/awc-wind-charts";
+import { windsAloftChart } from "../../weather/shared/ippc-wind-charts";
+import { nearestLevel } from "../../weather/shared/wind-chart-areas";
 import type { FlightInput } from "../shared/flight-schema";
 
 type ChartArea = "eur" | "middle_east";
@@ -62,18 +65,39 @@ async function sigwxChart(area: ChartArea, time: Date, now: Date): Promise<Rende
   return last;
 }
 
-async function windChart(flightLevel: number, time: Date, now: Date) {
-  const chart = windsAloftChart(flightLevel, time);
+const levelText = (level: number) => `FL${String(level).padStart(3, "0")}`;
+
+/** WAFC London's EUR/NAT chart for Europe; NOAA AWC area C when the flight touches the Middle East. */
+async function windChart(
+  flightLevel: number,
+  areas: ChartArea[],
+  times: { time: Date; now: Date },
+) {
+  if (areas.includes("middle_east")) {
+    const level = nearestLevel(AWC_WIND_FLIGHT_LEVELS, flightLevel);
+    const { url, validUtc } = expectedAwcWindChart("c", level, times);
+    return rendered(
+      {
+        title: `Wind and temperature ${levelText(level)}, WAFS area C`,
+        url,
+        validTime: validUtc.toISOString().replace(".000Z", "Z"),
+        source: "WAFC Washington via NOAA AWC",
+        description: "Read the chart's printed valid time.",
+      },
+      times.now,
+    );
+  }
+  const chart = windsAloftChart(flightLevel, times.time);
   if (!chart) return null;
   return rendered(
     {
-      title: `Wind and temperature FL${String(chart.chartFlightLevel).padStart(3, "0")}`,
+      title: `Wind and temperature ${levelText(chart.chartFlightLevel)}`,
       url: chart.url,
       validTime: `${chart.slotUtc} UTC`,
       source: chart.source,
       description: chart.note,
     },
-    now,
+    times.now,
   );
 }
 
@@ -88,9 +112,7 @@ export async function briefingCharts(
     throw new Error("charts are published for Europe and the Middle East only");
   const wanted = [
     ...areas.map((area) => sigwxChart(area, time, now)),
-    areas.includes("eur") && flightLevel !== null
-      ? windChart(flightLevel, time, now)
-      : Promise.resolve(null),
+    flightLevel === null ? Promise.resolve(null) : windChart(flightLevel, areas, { time, now }),
   ];
   const charts = (await Promise.all(wanted)).filter(
     (chart): chart is RenderedChart => chart !== null,

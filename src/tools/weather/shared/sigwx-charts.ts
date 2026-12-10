@@ -3,6 +3,8 @@
 // middle_east. AWC comes first because en.vedur.is stopped updating (and became slow) in December 2026.
 
 import { CHART_URLS } from "../../../config/constants";
+import type { ImageMimeType } from "../../../types/tool-output";
+import { fetchChartImage } from "../../../utils/weather/chart-image";
 
 export interface SigwxChart {
   url: string;
@@ -67,4 +69,51 @@ export function sigwxCandidates(chartArea: "eur" | "middle_east", time: Date): S
     ? [{ url, area: "EUR", levels: "FL100-450", issuer: "WAFC London via en.vedur.is", slotUtc }]
     : [];
   return [awcEur, ...vedur];
+}
+
+export interface LoadedChartImage {
+  mimeType: ImageMimeType;
+  base64: string;
+  byteLength: number;
+}
+
+export interface LoadedSigwxChart {
+  chart: SigwxChart & { lastModifiedUtc: string | null };
+  image: LoadedChartImage;
+  /** Candidates skipped, with why. */
+  notes: string[];
+}
+
+/** The first candidate that loads and is not stale; throws, naming each one tried, when none does. */
+export async function firstAvailableSigwxChart(
+  candidates: readonly SigwxChart[],
+  now: Date,
+): Promise<LoadedSigwxChart> {
+  const notes: string[] = [];
+  for (const chart of candidates) {
+    const image = await fetchChartImage(chart.url);
+    const reason = image.isEmbedded ? staleChartReason(image.lastModifiedUtc, now) : image.reason;
+    if (image.isEmbedded && reason === null) {
+      const { mimeType, base64, byteLength, lastModifiedUtc } = image;
+      return {
+        chart: { ...chart, lastModifiedUtc },
+        image: { mimeType, base64, byteLength },
+        notes,
+      };
+    }
+    notes.push(`${chart.url} not used: ${reason ?? "unknown"}`);
+  }
+  throw new Error(`No SIGWX chart could be loaded (${notes.join("; ")}). Try again later.`);
+}
+
+/** What a model should read on a SIGWX chart; `routeText` names the route when there is one. */
+export function sigwxReadingGuide(routeText: string | null): string {
+  const where = routeText
+    ? `on or within about 150 NM of the route ${routeText}`
+    : "over the area of interest";
+  return [
+    "Read the chart image: first its printed title, issue time and valid time, and compare the valid time with when you fly.",
+    `Then list every feature drawn ${where}: CB areas (ISOL / OCNL / FRQ / EMBD, with tops), turbulence (CAT) areas and their levels, icing, jet streams (speed, level, depth), tropopause heights, and volcano, tropical cyclone or radiation symbols. Give flight levels as printed (XXX = above the chart's top).`,
+    "Say so when nothing is drawn near the route. Your reading is an interpretation of the official chart, not official data.",
+  ].join(" ");
 }

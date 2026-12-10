@@ -78,10 +78,12 @@ stateless and opens no SSE stream.
 
 ## Security notes
 
-- **The host's API keys pay for every caller.** `OPENAI_API_KEY`, `NOTAMIFY_API_KEY` and the other
+- **The host's API keys pay for every caller.** `NOTAMIFY_API_KEY`, `API_NINJAS_KEY` and any other
   vendor keys set on the server are used for every client's calls. Share the token only with people
-  you would lend those keys to, or leave the keys unset (the affected tools then degrade or return an
-  actionable error; `AERO_TOOLS_HIDE_UNCONFIGURED=1` hides them).
+  you would lend those keys to, or leave the keys unset (every tool works without them; the two
+  above then use their free source or leave out the extra figures).
+- **Chart images are large.** `get_weather_chart` and `analyze_sigwx_charts` return 0.2-0.6 MB per
+  chart (at most 3.5 MB per response), which counts against platform response limits and egress.
 - **Terminate TLS in front of the server** (a reverse proxy, a platform load balancer). The server
   speaks plain HTTP, and the bearer token must not cross a network in clear text.
 - **Rotate the token** by restarting with a new `AERO_MCP_AUTH_TOKEN`; there is no token store.

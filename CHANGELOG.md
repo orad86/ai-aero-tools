@@ -2,6 +2,27 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.0] - 2026-12-10
+
+### Added
+
+- `get_weather_chart`: official WAFS charts returned as images for the calling model to read, with a reading guide.
+  - `sigwx`: the SIGWX chart FL100-450 for EUR or the Middle East.
+  - `winds_aloft`: wind/temperature charts for 1-3 flight levels along a route. WAFC London's EUR/NAT chart (ippc.no) when every point is on it; otherwise the smallest NOAA AWC WAFS area holding them (11 ICAO areas, FL050-FL630, F06-F36 from the latest run). Israel and Cyprus are off the WAFC London chart and get AWC area C.
+  - The run and valid time used are given; images stop at 3.5 MB per response; `includeImage: false` returns URLs only.
+- Image results: a tool may return `data.images` (`ToolImage`). `toMcpToolResult` and `toAnthropicToolResult` send each as an image block and keep the base64 out of the JSON text.
+- Chart images are cached for 10 minutes and capped at 4 MB each.
+
+### Changed
+
+- **`analyze_sigwx_charts` no longer calls OpenAI and needs no key.** It returns the chart as an image (`images`) with a `readingGuide` for the calling model, instead of `reading` and `method`, plus the SIGMETs near the route as before. New `includeImage` parameter.
+- `OPENAI_API_KEY` is no longer used anywhere; no public tool needs a key.
+- `get_winds_aloft`'s `chart` and the briefing's wind chart point to a chart that shows the route: NOAA AWC area C for routes off the WAFC London chart (the Middle East), instead of a chart that does not show them.
+
+### Fixed
+
+- `calculate_weight_balance` and `generate_flight_briefing` were refused by Claude clients ("items must be object,boolean") and dropped from the tool list: `armRangeIn` was a tuple, written as draft-07 `items: [a, b]`. It is now an array of two numbers, sent the same way. A test checks that no tool schema uses the tuple form.
+
 ## [3.0.1] - 2026-12-08
 
 ### Added

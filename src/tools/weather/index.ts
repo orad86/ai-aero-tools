@@ -5,5 +5,6 @@ export * from "./check-precipitation";
 export * from "./calculate-cloud-base";
 export * from "./get-winds-aloft";
 export * from "./analyze-sigwx-charts";
+export * from "./get-weather-chart";
 export * from "./detect-weather-hazards";
 export * from "./generate-weather-charts";

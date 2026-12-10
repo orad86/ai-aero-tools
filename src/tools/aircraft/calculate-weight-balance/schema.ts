@@ -6,6 +6,18 @@ const pounds = (description: string) => z.number().min(0).max(1_500_000).describ
 const arm = (description: string) => z.number().min(-2000).max(5000).describe(description);
 const gallons = (description: string) => z.number().min(0).max(100_000).describe(description);
 
+/**
+ * A forward-to-aft arm range. Written as an array of two numbers, not a tuple: zod emits a tuple as the
+ * draft-07 array form `items: [a, b]`, which the Claude API refuses (and drops the tool).
+ */
+const armRange = (description: string) =>
+  z
+    .array(arm("Arm, inches aft of datum"))
+    .length(2)
+    .transform(([forwardIn = 0, aftIn = 0]): [number, number] => [forwardIn, aftIn])
+    .optional()
+    .describe(`${description}: [forward end, aft end]`);
+
 const stationId = z
   .string()
   .regex(/^[a-z][a-zA-Z0-9]*$/)
@@ -17,10 +29,9 @@ export const station = z
     id: stationId,
     name: z.string().min(1).max(60).describe("Station name, e.g. Rear seats"),
     armIn: arm("Arm, inches aft of datum"),
-    armRangeIn: z
-      .tuple([arm("Forward end, inches"), arm("Aft end, inches")])
-      .optional()
-      .describe("Arms a load may use here (adjustable seat, baggage area), inches aft of datum"),
+    armRangeIn: armRange(
+      "Arms a load may use here (adjustable seat, baggage area), inches aft of datum",
+    ),
     maxWeightLbs: pounds("Maximum load at this station, pounds").optional(),
   })
   .refine((value) => !value.armRangeIn || value.armRangeIn[0] <= value.armRangeIn[1], {
@@ -93,10 +104,7 @@ export const stationOverride = z
     id: stationId,
     name: z.string().min(1).max(60).optional().describe("Station name (needed for a new station)"),
     armIn: arm("Arm, inches aft of datum (needed for a new station)").optional(),
-    armRangeIn: z
-      .tuple([arm("Forward end, inches"), arm("Aft end, inches")])
-      .optional()
-      .describe("Arms a load may use here, inches aft of datum"),
+    armRangeIn: armRange("Arms a load may use here, inches aft of datum"),
     maxWeightLbs: pounds("Maximum load at this station, pounds").optional(),
   })
   .refine((value) => !value.armRangeIn || value.armRangeIn[0] <= value.armRangeIn[1], {

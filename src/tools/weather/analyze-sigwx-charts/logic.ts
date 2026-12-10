@@ -1,53 +1,45 @@
+import type { ToolImage } from "../../../types/tool-output";
 import {
   fetchCurrentSigmets,
   sampleRoute,
   sigmetsNear,
   type NearbySigmet,
 } from "../../../utils/weather/sigmets";
-import { fetchChartImage } from "../../../utils/weather/chart-image";
-import { sigwxCandidates, staleChartReason, type SigwxChart } from "./charts";
-import { readSigwxChart, SIGWX_MODEL, type SigwxReading } from "./reading";
+import {
+  firstAvailableSigwxChart,
+  sigwxCandidates,
+  sigwxReadingGuide,
+  type SigwxChart,
+} from "../shared/sigwx-charts";
 import type { AnalyzeSigwxChartsInput } from "./schema";
 
 export interface SigwxAnalysisResult {
-  /** The chart read, with the server's Last-Modified time (null when not sent). */
-  chart: SigwxChart & { lastModifiedUtc: string | null };
-  /** LLM reading of the chart near the route. Check it against the chart image before relying on it. */
-  reading: SigwxReading;
-  method: string;
-  /** SIGMETs in force within sigmetRadiusNm of the route track (official text, not part of the chart reading). */
+  /** The chart selected, with the server's Last-Modified time (null when not sent). */
+  chart: SigwxChart & { lastModifiedUtc: string | null; isImageIncluded: boolean };
+  /** The chart image, for the calling model to read (empty when includeImage is false). */
+  images: ToolImage[];
+  /** What to read on the chart for this route. */
+  readingGuide: string;
+  /** SIGMETs in force within sigmetRadiusNm of the route track (official text). */
   sigmets: NearbySigmet[];
   notes: string[];
 }
 
-/** The first candidate that loads and is not stale; the others are named in notes. */
-async function firstAvailableChart(
-  candidates: SigwxChart[],
-  now: Date,
-): Promise<{ chart: SigwxAnalysisResult["chart"]; dataUrl: string; notes: string[] }> {
-  const notes: string[] = [];
-  for (const chart of candidates) {
-    const image = await fetchChartImage(chart.url);
-    const reason = image.isEmbedded ? staleChartReason(image.lastModifiedUtc, now) : image.reason;
-    if (image.isEmbedded && reason === null) {
-      return {
-        chart: { ...chart, lastModifiedUtc: image.lastModifiedUtc },
-        dataUrl: image.src,
-        notes,
-      };
-    }
-    notes.push(`${chart.url} not used: ${reason ?? "unknown"}`);
-  }
-  throw new Error(`No SIGWX chart could be loaded (${notes.join("; ")}). Try again later.`);
-}
+const routeText = (points: AnalyzeSigwxChartsInput["routePoints"]) =>
+  points
+    .map(
+      (point) =>
+        `${point.identifier ?? "point"} (${point.latitude.toFixed(2)}, ${point.longitude.toFixed(2)})`,
+    )
+    .join(" - ");
 
-/** Selects and reads a SIGWX chart for the route, and adds the SIGMETs in force near it. */
+/** Selects the SIGWX chart for the route, returns it as an image, and adds the SIGMETs in force near it. */
 export async function analyzeSigwxCharts(
   input: AnalyzeSigwxChartsInput,
 ): Promise<SigwxAnalysisResult> {
   const time = input.validTimeUtc ? new Date(input.validTimeUtc) : new Date();
-  const [{ chart, dataUrl, notes }, sigmetResult] = await Promise.all([
-    firstAvailableChart(sigwxCandidates(input.chartArea, time), new Date()),
+  const [loaded, sigmetResult] = await Promise.all([
+    firstAvailableSigwxChart(sigwxCandidates(input.chartArea, time), new Date()),
     fetchCurrentSigmets().then(
       (sigmets) => ({ sigmets, error: null }),
       (error: unknown) => ({
@@ -56,18 +48,14 @@ export async function analyzeSigwxCharts(
       }),
     ),
   ]);
-  const routeText = input.routePoints
-    .map(
-      (point) =>
-        `${point.identifier ?? "point"} (${point.latitude.toFixed(2)}, ${point.longitude.toFixed(2)})`,
-    )
-    .join(" - ");
-  const reading = await readSigwxChart(dataUrl, routeText);
+  const { chart, image } = loaded;
+  const notes = [...loaded.notes];
   if (sigmetResult.error) notes.push(`SIGMETs unavailable: ${sigmetResult.error}`);
+  const title = `SIGWX ${chart.levels} ${chart.area}`;
   return {
-    chart,
-    reading,
-    method: `Chart image read by OpenAI ${SIGWX_MODEL}; an interpretation, not official data. Verify against the chart at chart.url.`,
+    chart: { ...chart, isImageIncluded: input.includeImage },
+    images: input.includeImage ? [{ mimeType: image.mimeType, data: image.base64, title }] : [],
+    readingGuide: sigwxReadingGuide(routeText(input.routePoints)),
     sigmets: sigmetsNear(
       sigmetResult.sigmets,
       sampleRoute(input.routePoints),

@@ -85,3 +85,26 @@ export interface DocumentToolOutput<T = unknown> extends ToolOutput<T & { format
  * 4. UTILITY TOOLS:
  *    - now: Current time
  */
+
+/**
+ * An image a tool returns for the calling model to look at (a weather chart, for example). Tools put
+ * images in `data.images`; the MCP and Anthropic adapters send each as an image block and leave a short
+ * descriptor in the JSON text. OpenAI-format callers get the base64 in the JSON as is.
+ */
+export type ImageMimeType = "image/png" | "image/gif" | "image/jpeg" | "image/webp";
+
+export const IMAGE_MIME_TYPES: readonly ImageMimeType[] = [
+  "image/png",
+  "image/gif",
+  "image/jpeg",
+  "image/webp",
+];
+
+export interface ToolImage {
+  /** Image type read from the file's bytes. */
+  mimeType: ImageMimeType;
+  /** The image, base64-encoded (no data: prefix). */
+  data: string;
+  /** What the image shows, e.g. "WAFS wind/temperature FL100, area C". */
+  title?: string;
+}

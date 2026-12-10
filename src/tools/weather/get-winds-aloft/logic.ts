@@ -1,6 +1,7 @@
 import { isaTemperatureC } from "../../../utils/atmosphere";
 import { round } from "../../../utils/geodesy";
-import { windsAloftChart, type WindsAloftChart } from "./chart";
+import type { WindsAloftChart } from "../shared/ippc-wind-charts";
+import { referenceWindChart } from "../shared/reference-wind-chart";
 import { bracketFlightLevel, fromComponents, interpolateLevels } from "./interpolate";
 import { openMeteoHour } from "../../../utils/weather/open-meteo";
 import { fetchLevelWinds } from "./open-meteo";
@@ -103,7 +104,7 @@ export async function getWindsAloft(
     forecastHourUtc: hour.toISOString(),
     points,
     summary: summarize(points, interpolated),
-    chart: windsAloftChart(input.flightLevel, hour),
+    chart: referenceWindChart(input.points, input.flightLevel, { time: hour, now: new Date() }),
     method:
       `FL${String(input.flightLevel)} = ${String(round(bracket.targetHpa, 1))} hPa (ICAO standard atmosphere); ` +
       `interpolated in ln(pressure) between the ${String(bracket.lowerHpa)} and ${String(bracket.upperHpa)} hPa model levels.`,

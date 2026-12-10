@@ -28,6 +28,7 @@ export const REVIEWED_TOOLS: readonly string[] = [
   "calculate_cloud_base",
   "get_winds_aloft",
   "analyze_sigwx_charts",
+  "get_weather_chart",
   "detect_weather_hazards",
   "generate_weather_charts",
   // navigation (R4)

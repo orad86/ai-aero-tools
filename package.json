@@ -1,7 +1,7 @@
 {
   "name": "ai-aero-tools",
   "mcpName": "io.github.orad86/ai-aero-tools",
-  "version": "3.0.1",
+  "version": "3.1.0",
   "description": "Aviation tools for AI agents: weather, NOTAMs, airway and VFR routing, airports, performance, flight planning, documents and maps. MCP server and library.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
