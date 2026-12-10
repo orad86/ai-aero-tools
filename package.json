@@ -130,7 +130,7 @@
     "@anthropic-ai/sdk": "^1.18.0",
     "@aws-sdk/client-dynamodb": "^3.1026.0",
     "@aws-sdk/lib-dynamodb": "^3.1186.0",
-    "@types/node": "^25",
+    "@types/node": "^26",
     "@types/pngjs": "^6.0.5",
     "@types/sanitize-html": "^2.16.2",
     "@typescript-eslint/eslint-plugin": "^8.58.2",
