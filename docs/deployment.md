@@ -61,10 +61,12 @@ AERO_MCP_AUTH_TOKEN=$(openssl rand -hex 32) docker compose up -d
 | `--http`                       | off (stdio)                                               | Serve over HTTP                                                                            |
 | `--port`, `PORT`               | `3000`                                                    | HTTP port                                                                                  |
 | `--host`, `HOST`               | `127.0.0.1` (`0.0.0.0` in the image)                      | Bind address                                                                               |
-| `AERO_MCP_AUTH_TOKEN`          | required                                                  | Bearer token, 16+ characters. The server refuses to start without it                       |
+| `AERO_MCP_AUTH_TOKEN`          | this or the next is required                              | Bearer token, 16+ characters, logged as caller `default`                                   |
+| `AERO_MCP_TOKEN_HASHES_FILE`   | none                                                      | JSON `{"<label>": "<sha256 of token>"}`, one per caller; re-read when it changes           |
 | `--no-auth`                    | off                                                       | Run without a token. For local testing only; warns when not bound to loopback              |
 | `AERO_MCP_ALLOWED_HOSTS`       | loopback names when bound to loopback; any host otherwise | Host header names the server answers (DNS-rebinding protection)                            |
-| `AERO_MCP_RATE_LIMIT`          | `60`                                                      | Requests per client IP per minute on `/mcp`; `0` turns it off                              |
+| `AERO_MCP_RATE_LIMIT`          | `60`                                                      | Requests per client IP per minute on `/mcp`, before the token check; `0` turns it off      |
+| `AERO_MCP_TOKEN_RATE_LIMIT`    | `0` (off)                                                 | Requests per token label per minute, after the token check                                 |
 | `AERO_MCP_TRUST_PROXY`         | off                                                       | `1`: rate-limit by the first `X-Forwarded-For` hop. Set it only behind a proxy you control |
 | `AERO_MCP_CORS_ORIGINS`        | CORS off                                                  | Browser origins allowed to call the server, comma-separated, or `*`                        |
 | `AERO_TOOLS_DOMAINS`           | all                                                       | Serve only these domains, e.g. `weather,navigation`                                        |
@@ -86,7 +88,11 @@ stateless and opens no SSE stream.
   chart (at most 3.5 MB per response), which counts against platform response limits and egress.
 - **Terminate TLS in front of the server** (a reverse proxy, a platform load balancer). The server
   speaks plain HTTP, and the bearer token must not cross a network in clear text.
-- **Rotate the token** by restarting with a new `AERO_MCP_AUTH_TOKEN`; there is no token store.
+- **One token per caller.** Put `{"<label>": "<sha256 of the token>"}` entries in the file named by
+  `AERO_MCP_TOKEN_HASHES_FILE`. Only hashes are stored, each request logs its caller's label, and
+  editing the file adds or revokes a caller without a restart (a broken edit keeps the last good
+  list and logs an error). `AERO_MCP_TOKEN_RATE_LIMIT` then limits each caller on its own.
+- **Rotate the single token** by restarting with a new `AERO_MCP_AUTH_TOKEN`.
 - **Pin the host names** with `AERO_MCP_ALLOWED_HOSTS` when the server is reachable under a public
   name.
 - **Behind a proxy**, all requests come from the proxy's IP, so the per-IP rate limit becomes a

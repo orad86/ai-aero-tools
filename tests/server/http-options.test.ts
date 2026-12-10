@@ -13,6 +13,27 @@ describe("httpOptionsFrom", () => {
     expect(httpOptionsFrom({ noAuth: true }, {}).authToken).toBeNull();
   });
 
+  it("accepts a token hashes file instead of, or as well as, the single token", () => {
+    const fileOnly = httpOptionsFrom({}, { AERO_MCP_TOKEN_HASHES_FILE: " /run/hashes.json " });
+    expect(fileOnly).toMatchObject({ authToken: null, tokenHashesFile: "/run/hashes.json" });
+    const both = httpOptionsFrom({}, { ...TOKEN, AERO_MCP_TOKEN_HASHES_FILE: "/run/hashes.json" });
+    expect(both).toMatchObject({ authToken: TOKEN.AERO_MCP_AUTH_TOKEN });
+    expect(() => httpOptionsFrom({}, { AERO_MCP_AUTH_TOKEN: " " })).toThrow(/not set/);
+    expect(httpOptionsFrom({ noAuth: true }, TOKEN)).toMatchObject({
+      authToken: null,
+      tokenHashesFile: null,
+    });
+  });
+
+  it("reads the per-token rate limit, off by default", () => {
+    expect(httpOptionsFrom({}, { ...TOKEN, AERO_MCP_TOKEN_RATE_LIMIT: "30" })).toMatchObject({
+      tokenRateLimitPerMinute: 30,
+    });
+    expect(() => httpOptionsFrom({}, { ...TOKEN, AERO_MCP_TOKEN_RATE_LIMIT: "x" })).toThrow(
+      /AERO_MCP_TOKEN_RATE_LIMIT/,
+    );
+  });
+
   it("rejects a short token", () => {
     expect(() => httpOptionsFrom({}, { AERO_MCP_AUTH_TOKEN: "short" })).toThrow(/at least 16/);
   });
@@ -22,8 +43,10 @@ describe("httpOptionsFrom", () => {
       port: 3000,
       host: "127.0.0.1",
       authToken: "0123456789abcdef", // gitleaks:allow (test token)
+      tokenHashesFile: null,
       allowedHosts: ["localhost", "127.0.0.1", "::1", "[::1]"],
       rateLimitPerMinute: 60,
+      tokenRateLimitPerMinute: 0,
       corsOrigins: [],
       trustProxy: false,
       maxBodyBytes: 1024 * 1024,

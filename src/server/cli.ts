@@ -27,9 +27,11 @@ Options:
   -v, --version      Show the version
 
 Environment:
-  AERO_MCP_AUTH_TOKEN           Bearer token clients must send (required with --http, 16+ chars)
+  AERO_MCP_AUTH_TOKEN           Bearer token clients must send (16+ chars; this or the next is required with --http)
+  AERO_MCP_TOKEN_HASHES_FILE    JSON file of {"<label>": "<sha256 of token>"}, one per caller; re-read when it changes
   AERO_MCP_ALLOWED_HOSTS        Host names the server answers (default: loopback names when bound to loopback, any otherwise)
-  AERO_MCP_RATE_LIMIT           Requests per client IP per minute (default 60, 0 = off)
+  AERO_MCP_RATE_LIMIT           Requests per client IP per minute, before the token check (default 60, 0 = off)
+  AERO_MCP_TOKEN_RATE_LIMIT     Requests per token label per minute, after the token check (default 0 = off)
   AERO_MCP_CORS_ORIGINS         Allowed browser origins, comma-separated, or * (default: CORS off)
   AERO_MCP_TRUST_PROXY=1        Rate-limit by the first X-Forwarded-For hop (behind a reverse proxy)
   AERO_TOOLS_DOMAINS            Serve only these domains, e.g. weather,navigation
@@ -81,7 +83,7 @@ async function serveHttp(toolSet: McpToolSet, values: ReturnType<typeof parse>, 
   write(
     `ai-aero-tools ${SERVER_VERSION} serving ${String(toolSet.tools.length)} tools at ${running.url}\n`,
   );
-  if (options.authToken === null && !isLoopback(options.host)) {
+  if (options.authToken === null && options.tokenHashesFile === null && !isLoopback(options.host)) {
     write(
       `WARNING: --no-auth on ${options.host}: anyone who can reach this port can call every tool.\n`,
     );

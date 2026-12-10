@@ -24,12 +24,15 @@ export function sendError(
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
+/** The token in the `Authorization: Bearer <token>` header, or "" when there is none. */
+export function bearerToken(req: IncomingMessage): string {
+  const match = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? "");
+  return match?.[1]?.trim() ?? "";
+}
+
 /** Constant-time check of the `Authorization: Bearer <token>` header. */
 export function hasValidToken(req: IncomingMessage, token: string): boolean {
-  const header = req.headers.authorization ?? "";
-  const match = /^Bearer\s+(.+)$/i.exec(header);
-  const presented = match?.[1]?.trim() ?? "";
-  return timingSafeEqual(digest(presented), digest(token));
+  return timingSafeEqual(digest(bearerToken(req)), digest(token));
 }
 
 /** The Host header without its port, lower-cased. Handles bracketed IPv6. */

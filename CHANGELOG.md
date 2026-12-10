@@ -12,6 +12,8 @@ All notable changes to `ai-aero-tools` are documented here. The project follows 
   - The run and valid time used are given; images stop at 3.5 MB per response; `includeImage: false` returns URLs only.
 - Image results: a tool may return `data.images` (`ToolImage`). `toMcpToolResult` and `toAnthropicToolResult` send each as an image block and keep the base64 out of the JSON text.
 - Chart images are cached for 10 minutes and capped at 4 MB each.
+- HTTP server, one token per caller: `AERO_MCP_TOKEN_HASHES_FILE`, a JSON file of `{"<label>": "<sha256 of token>"}`. It is re-read when it changes, so adding or revoking a caller needs no restart; a broken edit keeps the last good list. `AERO_MCP_AUTH_TOKEN` keeps working, as caller `default`.
+- HTTP server: every request logs `mcp.request` with the caller's label, method and tool. `AERO_MCP_TOKEN_RATE_LIMIT` limits each caller after the token check (off by default), next to the per-IP limit before it.
 
 ### Changed
 

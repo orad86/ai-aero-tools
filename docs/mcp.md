@@ -107,7 +107,7 @@ The inspector lists the tools and lets you call one by hand. Try `calculate_e6b`
 | Symptom                         | Cause                                                                                                                                                                       |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | No tools listed                 | The client did not start the server: check that `npx` is on the client's `PATH` (GUI apps often see a shorter `PATH` than your shell). Use the full path to `npx` if needed |
-| HTTP server exits at start      | `--http` needs `AERO_MCP_AUTH_TOKEN` (16+ characters), or `--no-auth` for local testing                                                                                     |
+| HTTP server exits at start      | `--http` needs `AERO_MCP_AUTH_TOKEN` (16+ characters) or `AERO_MCP_TOKEN_HASHES_FILE`, or `--no-auth` for local testing                                                     |
 | HTTP 401                        | Missing or wrong `Authorization: Bearer` header                                                                                                                             |
 | HTTP 403 "Host not allowed"     | The server is reached under a name not in `AERO_MCP_ALLOWED_HOSTS`                                                                                                          |
 | HTTP 429                        | Over the rate limit (`AERO_MCP_RATE_LIMIT`, default 60 a minute per client)                                                                                                 |
