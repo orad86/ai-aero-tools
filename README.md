@@ -3,11 +3,11 @@
 > [!WARNING]
 > **Not for operational navigation.** These tools are planning and study aids. Weather, NOTAMs and traffic come from third-party sources that can be late, incomplete or wrong; the navigation data is a frozen snapshot that is already out of date. Verify everything against official sources. The pilot in command decides.
 
-Aviation tools for AI agents: 49 tools for weather, NOTAMs, routing, airports, aircraft performance, flight-planning calculations, flight documents, regulations and maps. Each tool takes one JSON object and returns `{ success, data }` or `{ success: false, error }`, so any model that can call functions can use it alone or chain it with the others.
+Aviation tools for AI agents: 50 tools for weather, NOTAMs, routing, airports, aircraft performance, flight-planning calculations, flight documents, regulations and maps. Each tool takes one JSON object and returns `{ success, data }` or `{ success: false, error }`, so any model that can call functions can use it alone or chain it with the others.
 
 - **MCP server** for Claude Desktop, Claude Code, Cursor or any MCP client: stdio by default, or Streamable HTTP with Docker.
 - **Library** with the tools in OpenAI function-calling format, adapters for the Anthropic Messages API and MCP, and a handler for each tool.
-- **No key needed** for 48 of the 49 tools. `analyze_sigwx_charts` needs `OPENAI_API_KEY`; Notamify and API Ninjas keys are optional upgrades.
+- **No key needed** for any tool. The chart tools return the chart images for your model to read; Notamify and API Ninjas keys are optional upgrades.
 
 ## Quick start
 
@@ -24,7 +24,7 @@ Aviation tools for AI agents: 49 tools for weather, NOTAMs, routing, airports, a
 }
 ```
 
-Claude Desktop reads this from `claude_desktop_config.json` (Settings → Developer → Edit Config); Cursor from `.cursor/mcp.json`. Add `"env": { "OPENAI_API_KEY": "..." }` to enable the SIGWX chart tool.
+Claude Desktop reads this from `claude_desktop_config.json` (Settings → Developer → Edit Config); Cursor from `.cursor/mcp.json`. Optional keys go in an `"env"` block (see [Configuration](#configuration)).
 
 ### MCP: Claude Code
 
@@ -151,7 +151,8 @@ The parameters, keys and hosts of every tool are in [docs/tools-reference.md](do
 | Weather & Environment | [`check_precipitation`](docs/tools-reference.md#check_precipitation) | Checks the latest weather radar composite (RainViewer) for precipitation within a radius of a point | — |
 | Weather & Environment | [`calculate_cloud_base`](docs/tools-reference.md#calculate_cloud_base) | Estimate the base of convective (cumuliform) cloud from the surface temperature–dew point spread: 400 ft per °C (FAA Pilot's Handbook of Aeronautical Knowledge) | — |
 | Weather & Environment | [`get_winds_aloft`](docs/tools-reference.md#get_winds_aloft) | Forecast wind and temperature at a flight level for up to 20 points, from NOAA GFS (via Open-Meteo), interpolated between pressure levels at the flight level's standard pressure | — |
-| Weather & Environment | [`analyze_sigwx_charts`](docs/tools-reference.md#analyze_sigwx_charts) | Reads a WAFS significant weather (SIGWX) chart with an OpenAI vision model and reports what is drawn near a route: CB areas, turbulence, icing, jet streams, tropopause, volcano and cyclone symbols, with flight levels as printed | `OPENAI_API_KEY` |
+| Weather & Environment | [`analyze_sigwx_charts`](docs/tools-reference.md#analyze_sigwx_charts) | Returns the WAFS significant weather (SIGWX) chart for a route as an image for you to read, with a reading guide naming the route, plus the official SIGMETs in force near it | — |
+| Weather & Environment | [`get_weather_chart`](docs/tools-reference.md#get_weather_chart) | Fetches official WAFS charts and returns them as images for you to read, with a reading guide | — |
 | Weather & Environment | [`detect_weather_hazards`](docs/tools-reference.md#detect_weather_hazards) | Lists weather hazards at and around an airport from official reports (NOAA Aviation Weather Center): thunderstorms, freezing precipitation, hail, squalls, volcanic ash, dust or sand storms, IFR / LIFR conditions, wind shear and gusts in the METAR and TAF; an observation worse than the TAF forecast; SIGMETs within radiusNm; and pilot reports of moderate or greater turbulence or icing | — |
 | Weather & Environment | [`generate_weather_charts`](docs/tools-reference.md#generate_weather_charts) | Lays out weather chart images (e.g. SIGWX and wind charts) as an HTML fragment with titles, validity, captions and sources, the images embedded as data URLs | — |
 | Weather & Environment | [`generate_flight_briefing`](docs/tools-reference.md#generate_flight_briefing) | Generate a complete flight briefing document for a flight given inline | `NOTAMIFY_API_KEY` (optional) |
@@ -204,19 +205,18 @@ Tools that write a document (`generate_*`, `calculate_weight_balance`) return a 
 
 Nothing is required. Every variable is optional:
 
-| Variable                                                                                                                                | Effect                                                                                                                                         |
-| --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENAI_API_KEY`                                                                                                                        | Enables `analyze_sigwx_charts` (gpt-4o reads the chart image)                                                                                  |
-| `NOTAMIFY_API_KEY`                                                                                                                      | `get_notams` and the briefing try [Notamify](https://notamify.com) first; without it they read notams.online                                   |
-| `API_NINJAS_KEY`                                                                                                                        | `get_aircraft_performance` adds API Ninjas figures to the FAA aircraft data                                                                    |
-| `AERO_MAP_TILE_URL`                                                                                                                     | Tile server for the maps, serving `{z}/{x}/{y}.png` (default `https://tile.openstreetmap.org`); may be a same-origin path such as `/api/tiles` |
-| `AERO_MAP_EMBED_TILES=true`                                                                                                             | Fetch the map tiles and embed them in the SVG (for PDFs and offline viewing) instead of linking them                                           |
-| `AERO_CACHE_DYNAMODB_TABLE`                                                                                                             | Cache NOTAM responses in this DynamoDB table (with the AWS SDK's usual credentials); off when unset. `AERO_CACHE_DISABLED=true` turns it off   |
-| `AERO_TOOLS_DOMAINS`, `AERO_TOOLS_EXCLUDE`, `AERO_TOOLS_HIDE_UNCONFIGURED`                                                              | Which tools the MCP server lists (see [Choosing tools](#choosing-tools))                                                                       |
-| `AERO_MCP_AUTH_TOKEN`, `AERO_MCP_ALLOWED_HOSTS`, `AERO_MCP_RATE_LIMIT`, `AERO_MCP_CORS_ORIGINS`, `AERO_MCP_TRUST_PROXY`, `HOST`, `PORT` | HTTP server settings ([docs/deployment.md](docs/deployment.md))                                                                                |
-| `AERO_LOG_LEVEL`                                                                                                                        | `debug`, `info` (default), `warn` or `error`. Logs are JSON lines; the MCP server writes them to stderr                                        |
+| Variable                                                                                                                                                                                           | Effect                                                                                                                                         |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NOTAMIFY_API_KEY`                                                                                                                                                                                 | `get_notams` and the briefing try [Notamify](https://notamify.com) first; without it they read notams.online                                   |
+| `API_NINJAS_KEY`                                                                                                                                                                                   | `get_aircraft_performance` adds API Ninjas figures to the FAA aircraft data                                                                    |
+| `AERO_MAP_TILE_URL`                                                                                                                                                                                | Tile server for the maps, serving `{z}/{x}/{y}.png` (default `https://tile.openstreetmap.org`); may be a same-origin path such as `/api/tiles` |
+| `AERO_MAP_EMBED_TILES=true`                                                                                                                                                                        | Fetch the map tiles and embed them in the SVG (for PDFs and offline viewing) instead of linking them                                           |
+| `AERO_CACHE_DYNAMODB_TABLE`                                                                                                                                                                        | Cache NOTAM responses in this DynamoDB table (with the AWS SDK's usual credentials); off when unset. `AERO_CACHE_DISABLED=true` turns it off   |
+| `AERO_TOOLS_DOMAINS`, `AERO_TOOLS_EXCLUDE`, `AERO_TOOLS_HIDE_UNCONFIGURED`                                                                                                                         | Which tools the MCP server lists (see [Choosing tools](#choosing-tools))                                                                       |
+| `AERO_MCP_AUTH_TOKEN`, `AERO_MCP_TOKEN_HASHES_FILE`, `AERO_MCP_ALLOWED_HOSTS`, `AERO_MCP_RATE_LIMIT`, `AERO_MCP_TOKEN_RATE_LIMIT`, `AERO_MCP_CORS_ORIGINS`, `AERO_MCP_TRUST_PROXY`, `HOST`, `PORT` | HTTP server settings ([docs/deployment.md](docs/deployment.md))                                                                                |
+| `AERO_LOG_LEVEL`                                                                                                                                                                                   | `debug`, `info` (default), `warn` or `error`. Logs are JSON lines; the MCP server writes them to stderr                                        |
 
-A server that holds `OPENAI_API_KEY` or `NOTAMIFY_API_KEY` pays for every caller's requests: keep the HTTP server private or behind your own auth. [.env.example](.env.example) lists every variable.
+A server that holds `NOTAMIFY_API_KEY` or `API_NINJAS_KEY` pays for every caller's requests: keep the HTTP server private or behind your own auth. [.env.example](.env.example) lists every variable.
 
 ## Data and its limits
 

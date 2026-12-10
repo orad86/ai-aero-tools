@@ -6,6 +6,7 @@ export {
   calculateCloudBaseTool,
   getWindsAloftTool,
   analyzeSigwxChartsTool,
+  getWeatherChartTool,
   detectWeatherHazardsTool,
   generateWeatherChartsTool,
 } from "../tools/weather";

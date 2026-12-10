@@ -20,6 +20,12 @@ export const analyzeSigwxChartsInput = z.object({
     .describe(
       "Time of interest, ISO-8601 UTC (default: the current time); picks the en.vedur.is EUR slot when the AWC chart is unavailable. Compare it with reading.validTime",
     ),
+  includeImage: z
+    .boolean()
+    .default(true)
+    .describe(
+      "Return the chart image (default true). false returns its URL and metadata only, for clients that cannot show images",
+    ),
   sigmetRadiusNm: z
     .number()
     .min(0)

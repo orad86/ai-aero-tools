@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getWindsAloftTool } from "../../../src/tools/weather";
 import { getWindsAloft } from "../../../src/tools/weather/get-winds-aloft/logic";
-import { windsAloftChart } from "../../../src/tools/weather/get-winds-aloft/chart";
+import { windsAloftChart } from "../../../src/tools/weather/shared/ippc-wind-charts";
 import {
   bracketFlightLevel,
   fromComponents,
@@ -91,7 +91,12 @@ describe("get_winds_aloft", () => {
     expect(first?.isaDeviationC).toBeCloseTo(-0.5, 1);
     expect(second?.identifier).toBeNull();
     expect(data.summary.maxWindSpeedKt).toBe(100);
-    expect(data.chart).toMatchObject({ chartFlightLevel: 300, slotUtc: "12" });
+    // LLBG is off the WAFC London chart, so the reference is NOAA AWC area C
+    expect(data.chart).toMatchObject({
+      chartFlightLevel: 300,
+      source: "WAFC Washington via NOAA AWC",
+    });
+    expect(data.chart?.url).toMatch(/\/F\d\d_wind_300_c\.gif$/);
     expect(data.method).toContain("350 and 300 hPa");
   });
 

@@ -14,15 +14,16 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { createMcpServer, SERVER_NAME, SERVER_VERSION, type McpToolSet } from "./create-server";
 import {
   applyCors,
+  bearerToken,
   BodyTooLargeError,
   clientKey,
-  hasValidToken,
   isAllowedHost,
   readJsonBody,
   sendError,
 } from "./http-guards";
 import type { HttpOptions } from "./http-options";
 import { createRateLimiter, type RateLimiter } from "./rate-limit";
+import { createTokenStore, type TokenStore } from "./token-store";
 import { logger } from "../utils/logger";
 
 export interface RunningHttpServer {
@@ -36,8 +37,16 @@ export interface RunningHttpServer {
 interface Context {
   toolSet: McpToolSet;
   options: HttpOptions;
+  /** Per client IP, before the token check. */
   limiter: RateLimiter;
+  /** Per token label, after the token check. */
+  tokenLimiter: RateLimiter;
+  /** null with --no-auth. */
+  tokens: TokenStore | null;
 }
+
+/** Label logged for requests to a server running with --no-auth. */
+const NO_AUTH_LABEL = "anonymous";
 
 function sendHealth(res: ServerResponse, toolSet: McpToolSet) {
   res.writeHead(200, { "Content-Type": "application/json" });
@@ -51,8 +60,21 @@ function sendHealth(res: ServerResponse, toolSet: McpToolSet) {
   );
 }
 
+/** Logs who called what: the caller's token label, the JSON-RPC method and, for tools/call, the tool. */
+function logRequest(caller: string, body: unknown) {
+  const message = (Array.isArray(body) ? body[0] : body) as
+    { method?: unknown; params?: { name?: unknown } } | undefined;
+  const method = typeof message?.method === "string" ? message.method : undefined;
+  const tool = typeof message?.params?.name === "string" ? message.params.name : undefined;
+  logger.info("mcp.request", { module: "mcp-http", caller, method, tool });
+}
+
 /** Runs one JSON-RPC request through a fresh server and transport (stateless mode). */
-async function handleMcp(req: IncomingMessage, res: ServerResponse, ctx: Context) {
+async function handleMcp(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: Context & { caller: string },
+) {
   let body: unknown;
   try {
     body = await readJsonBody(req, ctx.options.maxBodyBytes);
@@ -65,6 +87,7 @@ async function handleMcp(req: IncomingMessage, res: ServerResponse, ctx: Context
     sendError(res, { status: 400, message: "Parse error: invalid JSON.", code: -32700 });
     return;
   }
+  logRequest(ctx.caller, body);
   const server = createMcpServer(ctx.toolSet);
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
@@ -78,29 +101,37 @@ async function handleMcp(req: IncomingMessage, res: ServerResponse, ctx: Context
   await transport.handleRequest(req, res, body);
 }
 
-/** Checks that apply to /mcp, in order: rate limit, token, method. Returns false once it has responded. */
-function passesMcpChecks(req: IncomingMessage, res: ServerResponse, ctx: Context): boolean {
-  const key = clientKey(req, ctx.options.trustProxy);
-  if (!ctx.limiter.allow(key)) {
-    const retryAfter = String(ctx.limiter.retryAfterSeconds(key));
-    sendError(res, {
-      status: 429,
-      message: "Too many requests.",
-      headers: { "Retry-After": retryAfter },
-    });
-    return false;
-  }
-  if (ctx.options.authToken !== null && !hasValidToken(req, ctx.options.authToken)) {
+/** Counts a request against `limiter`; responds 429 and returns false when `key` is over its limit. */
+function withinLimit(res: ServerResponse, limiter: RateLimiter, key: string): boolean {
+  if (limiter.allow(key)) return true;
+  const retryAfter = String(limiter.retryAfterSeconds(key));
+  sendError(res, {
+    status: 429,
+    message: "Too many requests.",
+    headers: { "Retry-After": retryAfter },
+  });
+  return false;
+}
+
+/**
+ * Checks that apply to /mcp, in order: rate limit per IP, token, rate limit per token label, method.
+ * Returns the caller's label, or null once it has responded.
+ */
+function passesMcpChecks(req: IncomingMessage, res: ServerResponse, ctx: Context): string | null {
+  if (!withinLimit(res, ctx.limiter, clientKey(req, ctx.options.trustProxy))) return null;
+  const caller = ctx.tokens === null ? NO_AUTH_LABEL : ctx.tokens.verify(bearerToken(req));
+  if (caller === null) {
     const headers = { "WWW-Authenticate": "Bearer" };
     sendError(res, { status: 401, message: "Missing or invalid bearer token.", headers });
-    return false;
+    return null;
   }
+  if (!withinLimit(res, ctx.tokenLimiter, caller)) return null;
   if (req.method !== "POST") {
     const message = "Use POST. This server is stateless and opens no SSE stream.";
     sendError(res, { status: 405, message, headers: { Allow: "POST" } });
-    return false;
+    return null;
   }
-  return true;
+  return caller;
 }
 
 async function route(req: IncomingMessage, res: ServerResponse, ctx: Context) {
@@ -130,7 +161,8 @@ async function route(req: IncomingMessage, res: ServerResponse, ctx: Context) {
     sendError(res, { status: 404, message: "Not found. The MCP endpoint is POST /mcp." });
     return;
   }
-  if (passesMcpChecks(req, res, ctx)) await handleMcp(req, res, ctx);
+  const caller = passesMcpChecks(req, res, ctx);
+  if (caller !== null) await handleMcp(req, res, { ...ctx, caller });
 }
 
 function closer(server: HttpServer): () => Promise<void> {
@@ -152,7 +184,14 @@ export async function startHttpServer(
   toolSet: McpToolSet,
   options: HttpOptions,
 ): Promise<RunningHttpServer> {
-  const ctx: Context = { toolSet, options, limiter: createRateLimiter(options.rateLimitPerMinute) };
+  const authenticated = options.authToken !== null || options.tokenHashesFile !== null;
+  const ctx: Context = {
+    toolSet,
+    options,
+    limiter: createRateLimiter(options.rateLimitPerMinute),
+    tokenLimiter: createRateLimiter(options.tokenRateLimitPerMinute),
+    tokens: authenticated ? createTokenStore(options) : null,
+  };
   const server = createServer((req, res) => {
     route(req, res, ctx).catch((error: unknown) => {
       logger.error("mcp.http.error", { module: "mcp-http" }, error);

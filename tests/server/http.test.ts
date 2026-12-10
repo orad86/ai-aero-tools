@@ -1,12 +1,16 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 import { createTools } from "../../src/tools";
 import { startHttpServer, type RunningHttpServer } from "../../src/server/http";
 import { httpOptionsFrom, type HttpOptions } from "../../src/server/http-options";
+import { sha256 } from "../../src/server/token-store";
 
 const TOKEN = "test-token-0123456789abcdef";
 
@@ -69,7 +73,7 @@ describe("HTTP MCP server", () => {
     );
 
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(49);
+    expect(tools).toHaveLength(50);
 
     const result = await client.callTool({
       name: "calculate_e6b",
@@ -107,7 +111,7 @@ describe("HTTP MCP server", () => {
     expect(JSON.parse(health.body)).toMatchObject({
       status: "ok",
       name: "ai-aero-tools",
-      tools: 49,
+      tools: 50,
     });
   });
 
@@ -179,5 +183,50 @@ describe("HTTP MCP server", () => {
     const response = await raw(url, { headers: mcpHeaders, body: listRequest });
     expect(response.status).toBe(200);
     expect(response.body).toContain("calculate_e6b");
+  });
+});
+
+describe("HTTP MCP server with per-caller tokens", () => {
+  const DANA = "dana-token-0123456789abcdef"; // gitleaks:allow (test token)
+  const EREZ = "erez-token-0123456789abcdef"; // gitleaks:allow (test token)
+  let dir: string | undefined;
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (dir) rmSync(dir, { recursive: true, force: true });
+    dir = undefined;
+  });
+
+  function hashesFile(): string {
+    dir = mkdtempSync(join(tmpdir(), "aero-http-tokens-"));
+    const path = join(dir, "token-hashes.json");
+    const hashes = { dana: sha256(DANA).toString("hex"), erez: sha256(EREZ).toString("hex") };
+    writeFileSync(path, JSON.stringify(hashes));
+    return path;
+  }
+
+  const as = (token: string) => ({ ...mcpHeaders, Authorization: `Bearer ${token}` });
+
+  it("accepts each caller's token and logs the caller's label with the request", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const { url } = await start({ authToken: null, tokenHashesFile: hashesFile() });
+    expect((await raw(url, { headers: as(DANA), body: listRequest })).status).toBe(200);
+    expect((await raw(url, { headers: as(TOKEN), body: listRequest })).status).toBe(401);
+    const lines = log.mock.calls.map(([line]) => String(line));
+    expect(
+      lines.some((line) => line.includes('"mcp.request"') && line.includes('"caller":"dana"')),
+    ).toBe(true);
+  });
+
+  it("limits each caller separately once the per-token limit is set", async () => {
+    const { url } = await start({
+      authToken: null,
+      tokenHashesFile: hashesFile(),
+      tokenRateLimitPerMinute: 1,
+    });
+    expect((await raw(url, { headers: as(DANA), body: listRequest })).status).toBe(200);
+    const limited = await raw(url, { headers: as(DANA), body: listRequest });
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers["retry-after"])).toBeGreaterThan(0);
+    expect((await raw(url, { headers: as(EREZ), body: listRequest })).status).toBe(200);
   });
 });

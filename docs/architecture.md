@@ -9,7 +9,7 @@ How the package is put together, for contributors. To use the tools, start with 
             │ src/mcp-server.ts  CLI: stdio or --http (src/server/)
             └──────────────────────┬─────────────────────┘
                                    │
-              src/tools/index.ts   PUBLIC_TOOL_DOMAINS (8 domains, 49 tools)
+              src/tools/index.ts   PUBLIC_TOOL_DOMAINS (8 domains, 50 tools)
               src/tools/registry.ts  createToolRegistry, filterToolDomains
                                    │
               src/tools/<domain>/<tool-name>/   one folder per tool, built with defineTool
@@ -51,7 +51,7 @@ Each `src/domains/<domain>.ts` re-exports one domain's tools for the subpath imp
 - `toAnthropicTools(tools)` → `{ name, description, input_schema }`; `toAnthropicToolResult(id, result)` → a `tool_result` block, `is_error` on failure;
 - `toMcpTools(tools)` → `{ name, description, inputSchema }`; `toMcpToolResult(result)` → MCP text content, `isError` on failure.
 
-The OpenAI format needs no adapter.
+A tool that returns images puts them in `data.images` (`ToolImage`: `mimeType`, base64 `data`, `title`). Both result adapters send each as an image block (`splitImages`) and leave a descriptor in the JSON text, so the model sees the chart rather than its base64. The OpenAI format needs no adapter; function-calling results cannot carry images, so OpenAI callers get the base64 in the JSON, or pass `includeImage: false`.
 
 ## MCP server
 

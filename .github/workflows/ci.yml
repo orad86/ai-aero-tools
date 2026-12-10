@@ -123,7 +123,7 @@ jobs:
           curl -sf -X POST localhost:3000/mcp \
             -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
             -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
-            | node -e 'const r = JSON.parse(require("fs").readFileSync(0)); if (r.result.tools.length !== 49) process.exit(1); console.log(r.result.tools.length, "tools")'
+            | node -e 'const r = JSON.parse(require("fs").readFileSync(0)); if (r.result.tools.length !== 50) process.exit(1); console.log(r.result.tools.length, "tools")'
           docker logs aero
 
       - name: Serves tools/list over stdio (as an MCP client runs it)
@@ -133,4 +133,4 @@ jobs:
             '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
             '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
             | timeout 60 docker run -i --rm ai-aero-tools:ci --stdio \
-            | node -e 'const lines = require("fs").readFileSync(0, "utf8").trim().split("\n").map((l) => JSON.parse(l)); const list = lines.find((m) => m.id === 2); if (!list || list.result.tools.length !== 49) process.exit(1); console.log(list.result.tools.length, "tools over stdio")'
+            | node -e 'const lines = require("fs").readFileSync(0, "utf8").trim().split("\n").map((l) => JSON.parse(l)); const list = lines.find((m) => m.id === 2); if (!list || list.result.tools.length !== 50) process.exit(1); console.log(list.result.tools.length, "tools over stdio")'

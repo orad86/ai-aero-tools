@@ -19,7 +19,7 @@ The verb is one of a closed list. It tells the model what kind of tool it is cal
 | `check_`     | Answers yes/no or pass/fail                                                        | `check_precipitation`    |
 | `detect_`    | Scans for hazards                                                                  | `detect_icing_risk`      |
 | `compare_`   | Scores or ranks options the caller provides                                        | `compare_speed_profiles` |
-| `analyze_`   | Interprets a chart image with an LLM (needs `OPENAI_API_KEY`)                      | `analyze_sigwx_charts`   |
+| `analyze_`   | Returns a chart for the calling model to read, with context such as SIGMETs        | `analyze_sigwx_charts`   |
 | `generate_`  | Produces a document (`data.formattedHtml`)                                         | `generate_nav_log`       |
 | `render_`    | Produces an image (`data.svg`, optional `data.html`)                               | `render_route_map`       |
 | `search_`    | Free-text search                                                                   | `search_cfr_regulations` |
@@ -143,7 +143,7 @@ export const crosswindTool = defineTool({
   - acronyms are cased as words (`icao`, `notamText`, `SigwxChart`);
   - no single-letter names outside loop indices.
 - **Environment variables** the package owns start with `AERO_`. Vendor keys keep the vendor's name
-  (`OPENAI_API_KEY`, `NOTAMIFY_API_KEY`); platform variables keep theirs (`HOST`, `PORT`).
+  (`NOTAMIFY_API_KEY`, `API_NINJAS_KEY`); platform variables keep theirs (`HOST`, `PORT`).
 
 ## The reviewed scope
 

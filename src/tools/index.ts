@@ -1,4 +1,4 @@
-// Public tool registry: the 49 generic aviation tools.
+// Public tool registry: the 50 generic aviation tools.
 // Deployment-specific tools (a flight store, messaging, ...) are never imported here.
 
 import {
@@ -16,6 +16,7 @@ import {
   calculateCloudBaseTool,
   getWindsAloftTool,
   analyzeSigwxChartsTool,
+  getWeatherChartTool,
   detectWeatherHazardsTool,
   generateWeatherChartsTool,
 } from "./weather";
@@ -91,6 +92,7 @@ export const PUBLIC_TOOL_DOMAINS: ToolDomainConfig[] = [
       { tool: calculateCloudBaseTool },
       { tool: getWindsAloftTool },
       { tool: analyzeSigwxChartsTool },
+      { tool: getWeatherChartTool },
       { tool: detectWeatherHazardsTool },
       { tool: generateWeatherChartsTool },
       { tool: generateFlightBriefingTool },

@@ -18,4 +18,4 @@ Out of scope: problems in the third-party services the tools call (report those 
 
 ## Running the HTTP server safely
 
-See [docs/deployment.md](docs/deployment.md): set `AERO_MCP_AUTH_TOKEN`, keep TLS at a proxy in front of the server, and remember that keys you configure (`OPENAI_API_KEY`, `NOTAMIFY_API_KEY`) pay for every caller's requests.
+See [docs/deployment.md](docs/deployment.md): set `AERO_MCP_AUTH_TOKEN`, keep TLS at a proxy in front of the server, and remember that keys you configure (`NOTAMIFY_API_KEY`, `API_NINJAS_KEY`) pay for every caller's requests.

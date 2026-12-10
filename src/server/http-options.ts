@@ -3,12 +3,16 @@
 export interface HttpOptions {
   port: number;
   host: string;
-  /** Required bearer token; null only with --no-auth. */
+  /** The single bearer token (AERO_MCP_AUTH_TOKEN), logged as "default"; null when unset. */
   authToken: string | null;
+  /** File of per-caller token hashes (AERO_MCP_TOKEN_HASHES_FILE), re-read when it changes; null when unset. */
+  tokenHashesFile: string | null;
   /** Host header names (without port) the server answers. Empty: any. */
   allowedHosts: string[];
-  /** Requests per client IP per minute. 0 turns the limit off. */
+  /** Requests per client IP per minute, before the token check. 0 turns the limit off. */
   rateLimitPerMinute: number;
+  /** Requests per token label per minute, after the token check. 0 turns the limit off. */
+  tokenRateLimitPerMinute: number;
   /** Origins allowed by CORS. Empty: CORS off. "*" allows any. */
   corsOrigins: string[];
   /** Take the client IP from the first X-Forwarded-For hop (set behind a reverse proxy). */
@@ -47,16 +51,26 @@ export function isLoopback(host: string): boolean {
   return LOOPBACK_HOSTS.includes(host.toLowerCase());
 }
 
-function authTokenFrom(env: Env, noAuth: boolean): string | null {
-  if (noAuth) return null;
-  const token = env.AERO_MCP_AUTH_TOKEN?.trim();
-  if (!token) {
+/** The trimmed value, or null when unset or blank. */
+function nonEmpty(value: string | undefined): string | null {
+  const trimmed = value?.trim() ?? "";
+  return trimmed === "" ? null : trimmed;
+}
+
+/** The token settings. Without --no-auth, at least one of the two must be set. */
+function authFrom(env: Env, noAuth: boolean): Pick<HttpOptions, "authToken" | "tokenHashesFile"> {
+  if (noAuth) return { authToken: null, tokenHashesFile: null };
+  const token = nonEmpty(env.AERO_MCP_AUTH_TOKEN);
+  const tokenHashesFile = nonEmpty(env.AERO_MCP_TOKEN_HASHES_FILE);
+  if (token === null && tokenHashesFile === null) {
     throw new Error(
-      "AERO_MCP_AUTH_TOKEN is not set. The HTTP server needs a bearer token, e.g. AERO_MCP_AUTH_TOKEN=$(openssl rand -hex 32). Pass --no-auth to run without one (local testing only).",
+      "AERO_MCP_AUTH_TOKEN is not set. The HTTP server needs a bearer token, e.g. AERO_MCP_AUTH_TOKEN=$(openssl rand -hex 32), or a file of per-caller token hashes in AERO_MCP_TOKEN_HASHES_FILE. Pass --no-auth to run without one (local testing only).",
     );
   }
-  if (token.length < 16) throw new Error("AERO_MCP_AUTH_TOKEN must be at least 16 characters.");
-  return token;
+  if (token !== null && token.length < 16) {
+    throw new Error("AERO_MCP_AUTH_TOKEN must be at least 16 characters.");
+  }
+  return { authToken: token, tokenHashesFile };
 }
 
 /** Explicit AERO_MCP_ALLOWED_HOSTS; otherwise loopback names when bound to loopback, and any host when not. */
@@ -72,12 +86,17 @@ export function httpOptionsFrom(flags: HttpFlags, env: Env = process.env): HttpO
   return {
     port: integer(flags.port ?? env.PORT ?? "3000", "PORT", { min: 0, max: 65535 }),
     host,
-    authToken: authTokenFrom(env, flags.noAuth ?? false),
+    ...authFrom(env, flags.noAuth ?? false),
     allowedHosts: allowedHostsFor(host, env),
     rateLimitPerMinute: integer(env.AERO_MCP_RATE_LIMIT ?? "60", "AERO_MCP_RATE_LIMIT", {
       min: 0,
       max: 100_000,
     }),
+    tokenRateLimitPerMinute: integer(
+      env.AERO_MCP_TOKEN_RATE_LIMIT ?? "0",
+      "AERO_MCP_TOKEN_RATE_LIMIT",
+      { min: 0, max: 100_000 },
+    ),
     corsOrigins: list(env.AERO_MCP_CORS_ORIGINS),
     trustProxy: env.AERO_MCP_TRUST_PROXY === "1" || env.AERO_MCP_TRUST_PROXY === "true",
     maxBodyBytes: DEFAULT_MAX_BODY_BYTES,

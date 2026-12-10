@@ -13,15 +13,16 @@ export interface WindsAloftChart {
   note: string;
 }
 
-const CHART_LEVELS = Object.keys(CHART_URLS.WINDS_ALOFT)
+/** Flight levels WAFC London publishes on ippc.no. */
+export const IPPC_WIND_FLIGHT_LEVELS: readonly number[] = Object.keys(CHART_URLS.WINDS_ALOFT)
   .map((key) => Number.parseInt(key.slice(2), 10))
   .sort((first, second) => first - second);
 
 /** Chart at the published level nearest `flightLevel`, for the 6-hourly slot nearest `time`. */
 export function windsAloftChart(flightLevel: number, time: Date): WindsAloftChart | null {
-  const chartFlightLevel = CHART_LEVELS.reduce(
+  const chartFlightLevel = IPPC_WIND_FLIGHT_LEVELS.reduce(
     (best, level) => (Math.abs(level - flightLevel) < Math.abs(best - flightLevel) ? level : best),
-    CHART_LEVELS[0] ?? flightLevel,
+    IPPC_WIND_FLIGHT_LEVELS[0] ?? flightLevel,
   );
   const hour = time.getUTCHours() + time.getUTCMinutes() / 60;
   const slot = SLOT_HOURS.reduce((best, slotHour) => {

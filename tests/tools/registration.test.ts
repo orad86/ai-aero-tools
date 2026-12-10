@@ -1,9 +1,16 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { tools, handlers, toolDomains, createTools, createToolRegistry } from "../../src/tools";
+import {
+  tools,
+  handlers,
+  toolDomains,
+  createTools,
+  createToolRegistry,
+  filterToolDomains,
+} from "../../src/tools";
 
-const PUBLIC_TOOL_COUNT = 49;
+const PUBLIC_TOOL_COUNT = 50;
 
 describe("public tool registration", () => {
   it(`registers exactly ${PUBLIC_TOOL_COUNT} tools, each with a handler`, () => {
@@ -69,7 +76,7 @@ describe("public tool registration", () => {
 describe("createTools", () => {
   it("keeps only the requested domains", () => {
     const { tools: weather } = createTools({ domains: ["weather"] });
-    expect(weather).toHaveLength(9);
+    expect(weather).toHaveLength(10);
     expect(weather.map((t) => t.function.name)).toContain("get_metar_taf");
   });
 
@@ -81,14 +88,25 @@ describe("createTools", () => {
     expect(subsetHandlers).not.toHaveProperty("get_winds_aloft");
   });
 
-  it("hides tools whose required key is missing, only when asked", () => {
-    expect(createTools({ hideUnconfigured: true, env: {} }).handlers).not.toHaveProperty(
-      "analyze_sigwx_charts",
-    );
-    expect(
-      createTools({ hideUnconfigured: true, env: { OPENAI_API_KEY: "k" } }).handlers,
-    ).toHaveProperty("analyze_sigwx_charts");
+  it("needs no key for any public tool, so hideUnconfigured keeps them all", () => {
+    expect(createTools({ hideUnconfigured: true, env: {} }).tools).toHaveLength(PUBLIC_TOOL_COUNT);
     expect(createTools({ env: {} }).tools).toHaveLength(PUBLIC_TOOL_COUNT);
+  });
+
+  it("hides a tool whose required key is missing, only when asked", () => {
+    const domains = toolDomains.slice(0, 1).map((domain) => ({
+      ...domain,
+      tools: domain.tools.map((registration, index) =>
+        index === 0 ? { ...registration, requiresEnv: ["EXAMPLE_KEY"] } : registration,
+      ),
+    }));
+    const first = domains[0]?.tools[0]?.tool.definition.function.name ?? "";
+    const names = (env: Record<string, string>) =>
+      filterToolDomains(domains, { hideUnconfigured: true, env }).flatMap((domain) =>
+        domain.tools.map((registration) => registration.tool.definition.function.name),
+      );
+    expect(names({})).not.toContain(first);
+    expect(names({ EXAMPLE_KEY: "k" })).toContain(first);
   });
 
   it("drops domains left empty by the filters", () => {

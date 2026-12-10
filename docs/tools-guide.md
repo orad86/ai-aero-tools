@@ -85,7 +85,7 @@ Forecast wind and temperature at a flight level from NOAA GFS through Open-Meteo
 | `flightLevel` | 10–530                                         | e.g. 340                                                 |
 | `timeUtc`     | ISO-8601?                                      | Default the current hour; 24 hours back to 16 days ahead |
 
-Returns per point `windDirectionDeg` (true), `windSpeedKt`, `temperatureC`, `isaDeviationC`; a `summary` (vector-mean wind, strongest wind); `chart`, the URL of the nearest WAFC London wind/temperature chart (ippc.no) for reference; `method` and `source`.
+Returns per point `windDirectionDeg` (true), `windSpeedKt`, `temperatureC`, `isaDeviationC`; a `summary` (vector-mean wind, strongest wind); `chart`, the URL of a wind/temperature chart that shows the points, for reference (WAFC London on ippc.no when every point is on it, otherwise NOAA AWC; `get_weather_chart` returns the image); `method` and `source`.
 
 ```ts
 await handlers.get_winds_aloft({
@@ -96,16 +96,17 @@ await handlers.get_winds_aloft({
 
 ### `analyze_sigwx_charts`
 
-Reads a WAFS significant-weather (SIGWX) chart with an OpenAI vision model (gpt-4o, temperature 0) and reports what is drawn near a route. **Needs `OPENAI_API_KEY`.** The reading is an interpretation, not official data: check it against the chart at `chart.url`.
+Returns the WAFS significant-weather (SIGWX) chart for a route **as an image for the calling model to read**, with a reading guide that names the route, and the official SIGMETs in force near it. No key: the model that calls the tool does the reading (until 3.1.0 an OpenAI model read it here). Whatever the model reports is an interpretation of the official chart, not official data.
 
 | Parameter        | Type                                           | Notes                                                                                                             |
 | ---------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `routePoints`    | 1–50 of `{ latitude, longitude, identifier? }` |                                                                                                                   |
 | `chartArea`      | `eur` (default) / `middle_east`                | `eur`: the AWC EUR FL100–450 chart, falling back to WAFC London EUR via en.vedur.is; `middle_east`: AWC MEA chart |
-| `validTimeUtc`   | ISO-8601?                                      | Picks the nearest 00/06/12/18 en.vedur.is chart when falling back; compare with `reading.validTime`               |
+| `validTimeUtc`   | ISO-8601?                                      | Picks the nearest 00/06/12/18 en.vedur.is chart when falling back; compare with the chart's printed valid time    |
 | `sigmetRadiusNm` | 0–200, default 50                              |                                                                                                                   |
+| `includeImage`   | boolean, default true                          | `false`: URL and metadata only, for clients that cannot show images                                               |
 
-A chart file whose `Last-Modified` is more than 30 hours old is skipped as stale (the next candidate is tried; the tool fails if none is current). Returns `chart` (`url`, `area`, `levels`, `issuer`, `slotUtc`, `lastModifiedUtc`), `reading` (`chartTitle`, `issuedTime`, `validTime`, `featuresNearRoute` with `type` cb / turbulence / icing / jet_stream / tropopause / volcano / tropical_cyclone / radiation / other, `description`, `flightLevels` as printed and `location`; `summary`), `method`, `sigmets` (official SIGMETs in force within `sigmetRadiusNm` of the route track, sampled every 10 nm) and `notes`.
+A chart file whose `Last-Modified` is more than 30 hours old is skipped as stale (the next candidate is tried; the tool fails if none is current). Returns `chart` (`url`, `area`, `levels`, `issuer`, `slotUtc`, `lastModifiedUtc`, `isImageIncluded`), `images` (one `ToolImage`: `mimeType`, base64 `data`, `title`), `readingGuide`, `sigmets` (official SIGMETs in force within `sigmetRadiusNm` of the route track, sampled every 10 nm) and `notes`. Through MCP or `toAnthropicToolResult` the image arrives as an image block.
 
 ```ts
 await handlers.analyze_sigwx_charts({
@@ -113,6 +114,35 @@ await handlers.analyze_sigwx_charts({
     { latitude: 32.0, longitude: 34.9, identifier: "LLBG" },
     { latitude: 37.9, longitude: 23.9, identifier: "LGAV" },
   ],
+});
+```
+
+### `get_weather_chart`
+
+Fetches official WAFS charts and returns them as images for the calling model to read, with a reading guide (what to look for, how wind barbs and temperatures are drawn).
+
+| Parameter      | Type                                               | Notes                                                                                            |
+| -------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `chart`        | `sigwx` / `winds_aloft`                            |                                                                                                  |
+| `routePoints`  | up to 50 of `{ latitude, longitude, identifier? }` | Chooses the wind chart that shows every point                                                    |
+| `area`         | `a` `b1` `c` `d` `e` `f` `g` `h` `i` `j` `m`?      | `winds_aloft`: a NOAA AWC WAFS area instead of choosing (c = Europe, Africa and the Middle East) |
+| `flightLevels` | 1–3 of 10–630                                      | Required for `winds_aloft`; each uses the nearest published chart level, noted when it differs   |
+| `chartArea`    | `eur` (default) / `middle_east`                    | `sigwx`: as in `analyze_sigwx_charts`                                                            |
+| `validTimeUtc` | ISO-8601?                                          | Default the current time                                                                         |
+| `includeImage` | boolean, default true                              | `false`: URLs and metadata only                                                                  |
+
+**Which wind chart.** WAFC London's EUR/NAT chart (ippc.no; FL050–FL390 at ten levels; fixed 00/06/12/18 UTC T+24 charts) when every point lies on it. Its south-east edge is around Crete and Rhodes, so a route touching Cyprus or Israel is not on it. Otherwise the smallest NOAA AWC WAFS area that holds every point (Mercator areas before the polar ones): FL050, 100, 180, 240, 300, 340, 390, 450 and 630, forecasts F06–F36 from the latest run. The run is inferred from the time (files appear about 4 hours after it) and confirmed from the file's `Last-Modified`; the forecast hour whose valid time is nearest `validTimeUtc` is used, with a note when it is more than 3 hours away. Read the valid time printed on the chart.
+
+Returns `charts[]` (`title`, `url`, `kind`, `source`, `area`, `flightLevel`, `requestedFlightLevel`, `runUtc`, `validUtc`, `lastModifiedUtc`, `isImageIncluded`), `images`, `readingGuide` and `notes`. Images stop at 3.5 MB in total per response (a chart is 0.2–0.6 MB); later charts keep their URL with a note. Charts are cached for 10 minutes. Image types are read from the bytes: AWC's SIGWX ".gif" files are PNGs and ippc.no labels its PNGs `image/tiff`.
+
+```ts
+await handlers.get_weather_chart({
+  chart: "winds_aloft",
+  routePoints: [
+    { latitude: 32.0, longitude: 34.9, identifier: "LLBG" },
+    { latitude: 37.9, longitude: 23.9, identifier: "LGAV" },
+  ],
+  flightLevels: [100, 340],
 });
 ```
 
@@ -142,7 +172,7 @@ await handlers.detect_weather_hazards({ icao: "LLBG" });
 
 ### `generate_weather_charts`
 
-Lays out chart images (SIGWX, wind charts) as an HTML fragment with titles, validity, captions and sources, images embedded as data URLs. Only https URLs on `ippc.no`, `vedur.is` and `aviationweather.gov` (and their subdomains) are fetched, through `safeFetch` with a 15 MB cap and an image-type check (PNG, GIF, JPEG, WebP). Any other URL is not fetched and goes to `skippedCharts`; a chart that fails to load becomes a link.
+Lays out chart images (SIGWX, wind charts) as an HTML fragment with titles, validity, captions and sources, images embedded as data URLs. Only https URLs on `ippc.no`, `vedur.is` and `aviationweather.gov` (and their subdomains) are fetched, through `safeFetch` with a 4 MB cap and an image-type check (PNG, GIF, JPEG, WebP). Any other URL is not fetched and goes to `skippedCharts`; a chart that fails to load becomes a link.
 
 | Parameter | Type                                                       | Notes |
 | --------- | ---------------------------------------------------------- | ----- |
@@ -171,7 +201,7 @@ What the caller passes is used as it comes; what it does not pass, the briefing 
 - **Navigation log**: `navLog` when given, else planned from the flight: `routeString` expanded from the bundled data (airways into their fixes, Item 15 coordinates read; speed/level changes, `DCT` and SID/STAR names skipped, and a point not in the data skipped with a note), `cruiseLevel` (`F`, `A`, `S`, `M`; not `VFR`), `cruiseTasKt` (or `cruiseMach` at the forecast temperature), and GFS winds and temperatures (`get_winds_aloft`'s source) for up to 19 points of the route and the alternate, at FL050, 100, 180, 240 and 300 below the cruise level, the cruise level and the alternate's level, interpolated by altitude; each leg flown in the forecast nearest its midpoint. Without winds (a forecast more than 16 days ahead, or the fetch failed) it is planned in still air, with a note on the page. Every figure in `performance` is used as given: the cruise power setting (`powerSetting` label, `tasKt`, `fuelFlowPph`; its TAS replaces the flight's filed speed for planning, with a note when they differ), climb (`tasKt`, `rateFpm`, `fuelFlowPph`), descent (`tasKt`, `rateFpm` or `angleDeg`, `fuelFlowPph`) and airport elevations. For the rest the original tool's defaults stand in, each named in a "Defaults used" note and in `missingData`: 1,500 fpm climb at 75 % of cruise TAS (85 % above 300 kt), descent on a 3° path at 90 % (95 %), climb fuel 1.3 × and descent fuel 0.5 × cruise, elevations from aviationweather.gov (0 ft when unknown). The alternate is flown direct at `fuelPlan.alternateCruiseLevel`, or by default at about 100 ft per nm of the alternate leg (at least 3,000 ft, never above the cruise level), named in a note and in `missingData`. When a leg is too short to climb and descend at its level, the alternate is planned lower; failing that the alternate, then climb and descent, are dropped, each with a note.
 - **Fuel**: `compliance.fuel` (FAR 91.151 / 91.167 via `check_flight_compliance`) when given, with its verdict; else the fuel along the nav log at `performance.cruise.fuelFlowPph`, or the type's typical cruise fuel flow from the original reference table (flagged as unverified). Contingency defaults to 5 % and the final reserve to 30 min (VFR) or 45 min (IFR), each named in a note. Fuel on board is `fuelPlan.fuelOnboardLbs`, else `loading.fuelGal`, else the flight's endurance (E/) at the cruise fuel flow. Each line shows its time at the cruise fuel flow.
 - **Weight and balance**: `weightBalance` when given, else computed from `loading` (the input of `calculate_weight_balance`). With no `aircraftModel` or `aircraft`, the profile is the built-in one for `flight.aircraftType` (verified for the C152, C172, C182 and PA-28, typical for the other 22 types), and an omitted empty weight takes the profile's typical one. Without `tripFuelGal`, the landing condition uses the nav log's trip fuel.
-- **Weather charts**: `weatherCharts` when given, else the SIGWX chart for each area the flight's airports are in (EUR: B, E, L, U; Middle East: H, O, LL, LC) and, for Europe, the WAFC wind/temperature chart nearest the cruise level, fetched from the allowlisted chart hosts and embedded. A chart that does not load, or is more than 30 hours old, is shown as a link with the reason.
+- **Weather charts**: `weatherCharts` when given, else the SIGWX chart for each area the flight's airports are in (EUR: B, E, L, U; Middle East: H, O, LL, LC) and the WAFS wind/temperature chart nearest the cruise level (WAFC London for Europe; NOAA AWC area C when an airport is in the Middle East), fetched from the allowlisted chart hosts and embedded. A chart that does not load, or is more than 30 hours old, is shown as a link with the reason.
 
 A section that cannot be computed stays in the document with a "Not computed: needs …" box, and is listed in `incompleteSections` and `notes`.
 

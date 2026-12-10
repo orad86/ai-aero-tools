@@ -12,8 +12,8 @@ export const getWindsAloftTool = defineTool({
     "interpolated between pressure levels at the flight level's standard pressure. Inputs: points " +
     "(latitude, longitude, optional identifier), flightLevel (10-530), optional timeUtc (default the current hour, up to 16 days ahead). " +
     "Returns per-point windDirectionDeg, windSpeedKt, temperatureC, isaDeviationC, a summary (vector-mean wind, " +
-    "max wind) and the URL of the nearest WAFC London wind chart for reference. " +
-    "Pairs well with: calculate_e6b, calculate_optimal_altitude, generate_weather_charts.",
+    "max wind) and the URL of a WAFS wind chart that shows the points, for reference (WAFC London when they are all on it, otherwise NOAA AWC; get_weather_chart returns the image). " +
+    "Pairs well with: calculate_e6b, calculate_optimal_altitude, get_weather_chart.",
   input: getWindsAloftInput,
   example: {
     points: [
