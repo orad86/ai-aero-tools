@@ -7,6 +7,7 @@ import {
   type NavigationMetadata,
 } from "../../navigation/shared/provenance";
 import { variationAt } from "../../navigation/shared/route-legs";
+import { loadRunwayLengths } from "../../../data/loaders";
 import { distanceNm, initialBearingDeg, round, type GeoPoint } from "../../../utils/geodesy";
 import { toMagneticDeg } from "../../../utils/magnetic/wmm";
 import {
@@ -22,6 +23,8 @@ export interface NearbyAirport extends BundledAirport {
   trueBearingDeg: number;
   /** Same bearing, magnetic (WMM2025 at the origin); null outside the model's dates. */
   magneticBearingDeg: number | null;
+  /** Longest open runway, feet (OurAirports); null when the snapshot lists none. */
+  longestRunwayFt: number | null;
 }
 
 export interface NearbyAirportsResult {
@@ -50,8 +53,17 @@ async function originOf(input: FindNearbyAirportsInput): Promise<NearbyAirportsR
   return { icao: null, name: null, latitude: input.latitude ?? 0, longitude: input.longitude ?? 0 };
 }
 
-function isWanted(airport: BundledAirport, input: FindNearbyAirportsInput): boolean {
+function isWanted(
+  airport: BundledAirport,
+  input: FindNearbyAirportsInput,
+  runways: Readonly<Record<string, number>>,
+): boolean {
   if (input.requireScheduledService && !airport.hasScheduledService) return false;
+  if (
+    input.minRunwayLengthFt !== undefined &&
+    (runways[airport.icao] ?? 0) < input.minRunwayLengthFt
+  )
+    return false;
   if (!input.minType) return true;
   const rank = SIZE_ORDER.indexOf(airport.type as (typeof SIZE_ORDER)[number]);
   return rank !== -1 && rank <= SIZE_ORDER.indexOf(input.minType);
@@ -59,7 +71,7 @@ function isWanted(airport: BundledAirport, input: FindNearbyAirportsInput): bool
 
 function withBearing(
   origin: GeoPoint,
-  airport: BundledAirport,
+  airport: BundledAirport & { longestRunwayFt: number | null },
   variation: number | null,
 ): NearbyAirport {
   const bearing = initialBearingDeg(origin, airport);
@@ -79,19 +91,31 @@ export async function findNearbyAirports(
   const origin = await originOf(input);
   const variation = variationAt(origin, now);
   const latitudeWindow = input.radiusNm / 60;
+  const runways = await loadRunwayLengths();
   const matches = (await bundledAirports())
     .filter(
       (airport) =>
         airport.icao !== origin.icao &&
         Math.abs(airport.latitude - origin.latitude) <= latitudeWindow &&
-        isWanted(airport, input),
+        isWanted(airport, input, runways),
     )
-    .map((airport) => withBearing(origin, airport, variation))
+    .map((airport) =>
+      withBearing(
+        origin,
+        { ...airport, longestRunwayFt: runways[airport.icao] ?? null },
+        variation,
+      ),
+    )
     .filter((airport) => airport.distanceNm <= input.radiusNm)
     .sort((first, second) => first.distanceNm - second.distanceNm);
   const metadata = navigationMetadata(["airports"]);
   const notes = [
-    "Positions and types are from the bundled OurAirports snapshot; get_airport gives runways and frequencies.",
+    "Positions, types and runway lengths are from the bundled OurAirports snapshot; get_airport gives runways and frequencies.",
+    ...(input.minRunwayLengthFt === undefined
+      ? []
+      : [
+          "minRunwayLengthFt compares the longest open runway as OurAirports lists it (an airport with none listed is left out); check the declared distances in the AIP.",
+        ]),
     ...(variation === null ? ["Magnetic bearings are null: WMM2025 covers 2025.0-2030.0."] : []),
     ...staleDataNotes(metadata),
   ];

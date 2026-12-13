@@ -49,6 +49,17 @@ describe("find_nearby_airports", () => {
     }
   });
 
+  it("keeps only airports with a long enough runway, and gives each one's longest runway", async () => {
+    const all = await ok({ icao: "CYQX", radiusNm: 400, maxResults: 50 });
+    const long = await ok({ icao: "CYQX", radiusNm: 400, maxResults: 50, minRunwayLengthFt: 8000 });
+    expect(long.airports.length).toBeGreaterThan(0);
+    expect(long.totalFound).toBeLessThan(all.totalFound);
+    for (const airport of long.airports)
+      expect(airport.longestRunwayFt).toBeGreaterThanOrEqual(8000);
+    expect(long.airports.map((airport) => airport.icao)).toContain("CYYT"); // St. John's, 8,502 ft
+    expect(long.notes.join(" ")).toContain("declared distances");
+  });
+
   it("caps the list at maxResults and reports how many matched", async () => {
     const data = await ok({ icao: "LLBG", radiusNm: 100, maxResults: 2 });
     expect(data.airports).toHaveLength(2);

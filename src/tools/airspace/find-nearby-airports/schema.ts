@@ -21,6 +21,14 @@ export const findNearbyAirportsInput = z
       .describe(
         "Smallest OurAirports size to include: large_airport, medium_airport or small_airport (heliports and seaplane bases are then left out). Default: every type",
       ),
+    minRunwayLengthFt: z
+      .number()
+      .min(1)
+      .max(20_000)
+      .optional()
+      .describe(
+        "Only airports whose longest open runway is at least this long, feet (OurAirports lengths, not declared distances), e.g. 8000 for a B747 en-route alternate",
+      ),
     requireScheduledService: z
       .boolean()
       .default(false)
