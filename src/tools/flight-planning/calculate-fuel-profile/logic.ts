@@ -76,14 +76,76 @@ function topAltitudeFt(
   return top;
 }
 
+interface CruiseStep {
+  fromNm: number;
+  altitudeFt: number;
+  speedKt: number;
+  fuelFlowPph: number;
+}
+
+/** Cruise conditions in order: performance.cruise* from top of climb, then each segment's. */
+function cruiseSteps(input: CalculateFuelProfileInput, tocNm: number, topFt: number): CruiseStep[] {
+  const p = input.performance;
+  const steps: CruiseStep[] = [
+    {
+      fromNm: tocNm,
+      altitudeFt: topFt,
+      speedKt: p.cruiseSpeedKt,
+      fuelFlowPph: p.cruiseFuelFlowPph,
+    },
+  ];
+  for (const segment of input.cruiseSegments ?? []) {
+    const previous = steps[steps.length - 1] ?? steps[0];
+    steps.push({
+      fromNm: segment.fromNm,
+      altitudeFt: segment.altitudeFt ?? previous?.altitudeFt ?? topFt,
+      speedKt: segment.speedKt ?? previous?.speedKt ?? p.cruiseSpeedKt,
+      fuelFlowPph: segment.fuelFlowPph,
+    });
+  }
+  return steps;
+}
+
+/** Each cruise segment must start after top of climb and before top of descent. */
+function checkSteps(steps: readonly CruiseStep[], todNm: number): void {
+  const [first, ...later] = steps;
+  for (const step of later) {
+    const at = `cruiseSegments: fromNm ${String(step.fromNm)}`;
+    if (step.fromNm <= (first?.fromNm ?? 0))
+      throw new Error(
+        `${at} is in the climb (top of climb ${String(round(first?.fromNm ?? 0, 1))} NM).`,
+      );
+    if (step.fromNm >= todNm)
+      throw new Error(`${at} is past top of descent (${String(round(todNm, 1))} NM).`);
+  }
+}
+
+/** One cruise phase per step, each ending where the next starts (the last at top of descent). */
+function cruisePhases(steps: readonly CruiseStep[], todNm: number): FlightPhase[] {
+  checkSteps(steps, todNm);
+  return steps.flatMap((step, index) => {
+    const distanceNm = (steps[index + 1]?.fromNm ?? todNm) - step.fromNm;
+    if (distanceNm <= 0) return [];
+    const altitude = { fromFt: step.altitudeFt, toFt: step.altitudeFt };
+    return [phase({ name: "cruise", ...altitude, distanceNm, rate: step })];
+  });
+}
+
 /** The climb, cruise (when there is room) and descent phases up to and down from topFt. */
 function phasesFor(input: CalculateFuelProfileInput, climb: PhaseRate, descent: PhaseRate) {
-  const p = input.performance;
-  const topFt = topAltitudeFt(input, climb, descent);
+  const hasSegments = input.cruiseSegments !== undefined;
+  const topFt = hasSegments ? input.cruiseAltitudeFt : topAltitudeFt(input, climb, descent);
   const climbNm = (topFt - input.departureElevationFt) * nmPerFt(climb);
-  const descentNm = (topFt - input.destinationElevationFt) * nmPerFt(descent);
-  const cruiseNm = Math.max(0, input.routeDistanceNm - climbNm - descentNm);
-  const cruise = { speedKt: p.cruiseSpeedKt, fuelFlowPph: p.cruiseFuelFlowPph };
+  const steps = cruiseSteps(input, climbNm, topFt);
+  const lastFt = steps[steps.length - 1]?.altitudeFt ?? topFt;
+  if (lastFt < input.destinationElevationFt)
+    throw new Error("cruiseSegments: the last altitude is below the destination elevation.");
+  const descentNm = (lastFt - input.destinationElevationFt) * nmPerFt(descent);
+  const todNm = input.routeDistanceNm - descentNm;
+  if (hasSegments && todNm < climbNm)
+    throw new Error(
+      "The route is too short to climb to cruiseAltitudeFt and descend from the last cruise segment: drop cruiseSegments.",
+    );
   const phases = [
     phase({
       name: "climb",
@@ -92,18 +154,18 @@ function phasesFor(input: CalculateFuelProfileInput, climb: PhaseRate, descent: 
       distanceNm: climbNm,
       rate: climb,
     }),
-    ...(cruiseNm > 0
-      ? [phase({ name: "cruise", fromFt: topFt, toFt: topFt, distanceNm: cruiseNm, rate: cruise })]
-      : []),
+    ...cruisePhases(steps, todNm),
     phase({
       name: "descent",
-      fromFt: topFt,
+      fromFt: lastFt,
       toFt: input.destinationElevationFt,
       distanceNm: descentNm,
       rate: descent,
     }),
   ];
-  return { phases, topFt, climbNm, descentNm, cruiseNm };
+  const cruiseNm = Math.max(0, todNm - climbNm);
+  const highestFt = Math.max(...steps.map((step) => step.altitudeFt));
+  return { phases, topFt, highestFt, climbNm, descentNm, cruiseNm, steps: steps.length };
 }
 
 /**
@@ -124,10 +186,18 @@ export function calculateFuelProfile(input: CalculateFuelProfileInput): FuelProf
     speedKt: p.descentSpeedKt,
     fuelFlowPph: p.descentFuelFlowPph,
   };
-  const { phases, topFt, climbNm, descentNm, cruiseNm } = phasesFor(input, climb, descent);
+  const { phases, topFt, highestFt, climbNm, descentNm, cruiseNm, steps } = phasesFor(
+    input,
+    climb,
+    descent,
+  );
   const totalFuelLbs = phases.reduce((sum, item) => sum + item.fuelLbs, 0);
   const totalTimeMin = phases.reduce((sum, item) => sum + item.timeMin, 0);
   const isReached = topFt >= input.cruiseAltitudeFt;
+  const stepNote =
+    steps > 1
+      ? `${String(steps)} cruise segments; each level change is taken as instant (its climb fuel is not planned). `
+      : "";
   const shortNote = isReached
     ? ""
     : `Route too short for ${String(input.cruiseAltitudeFt)} ft: tops out at ${String(round(topFt))} ft. `;
@@ -138,10 +208,11 @@ export function calculateFuelProfile(input: CalculateFuelProfileInput): FuelProf
     topOfClimbNm: round(climbNm, 1),
     topOfDescentNm: round(input.routeDistanceNm - descentNm, 1),
     cruiseDistanceNm: round(cruiseNm, 1),
-    topAltitudeFt: round(topFt),
+    topAltitudeFt: round(highestFt),
     isCruiseAltitudeReached: isReached,
     explanation:
       shortNote +
+      stepNote +
       `Climb ${String(round(climbNm))} NM, cruise ${String(round(cruiseNm))} NM, descent ${String(round(descentNm))} NM. ` +
       `Total ${String(totalFuelLbs)} lbs, ${String(totalTimeMin)} min.`,
   };

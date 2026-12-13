@@ -2,6 +2,20 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.5] - 2026-12-13
+
+### Added
+
+- Typical cruise fuel flow for 172 jet types from EUROCONTROL's climb-cruise-descent table in the EMEP/EEA Guidebook 2023 aviation calculator (© EUROCONTROL 2023), as fuel per hour flown over a 3,000 NM stage (B744 21,130 pph, B748 23,860, A388 28,040, MD11 19,400, B77W 17,780, A320 5,110). `get_aircraft_performance` and the briefing use it for jets, credited and labelled typical; props keep the original table. Built by `scripts/build-typical-fuel-flow.ts` into `src/data/typical-fuel-flow.ts`.
+- `calculate_weight_balance`: `B744` and `B748` profiles, weights only: limit weights, usable fuel and a specification empty weight from Boeing's Airplane Characteristics for Airport Planning (747-400 D6-58326-1 Rev F, 747-8 D6-58326-3 Rev E). A profile without a CG envelope checks the weights and not the CG: `isCgChecked` is false, CG values are `null`, and a note asks for the envelope and arms. A custom profile may leave them out too.
+- Step climbs: `cruiseSegments` in `calculate_fuel_profile` (`fromNm`), `generate_nav_log` (`fromWaypoint`) and the briefing's `performance`. Each later segment cruises at its own altitude, TAS and fuel flow; the level change is taken as instant (noted) and the descent starts from the last level. The briefing fetches winds at the step levels, and notes a level change in the route string when no segments are given.
+- `check_flight_compliance`: `operationType` `part121_flag` (14 CFR 121.645(b): 10 % of `enRouteTimeMin` at cruise flow, alternate, 30 minutes holding) and `icao` (ICAO Annex 6 Part I 4.3.6.3 / EASA CAT.OP.MPA.181 basic scheme: taxi, trip, contingency % with a 5-minute holding floor, alternate, 30 minutes final reserve). New optional inputs `holdingFuelFlowPph`, `taxiFuelLbs`, `enRouteTimeMin`, `contingencyPercent`; the result has `notes` and `fuel.taxiLbs`. The briefing's fuel section shows them when the compliance result is given.
+
+### Changed
+
+- `calculate_weight_balance`: `emptyWeightLbs` without `emptyArmIn` is accepted for a weights-only profile (B744, B748, or a custom one without `cgEnvelope`); a profile with an envelope still needs both. A new station in `profileOverrides` needs only a `name` (its `armIn` is needed only for a CG check).
+- `generate_nav_log`: the per-piece flying moved to `fly.ts` (no change in results without `cruiseSegments`).
+
 ## [3.1.4] - 2026-12-13
 
 ### Added

@@ -1,5 +1,5 @@
 import { round } from "../../../utils/geodesy";
-import { fuelBreakdown, fuelCheck, type FuelBreakdown } from "./fuel";
+import { fuelBreakdown, fuelCheck, fuelNotes, type FuelBreakdown } from "./fuel";
 import {
   alternateCheck,
   alternateRequiredReason,
@@ -18,6 +18,8 @@ export interface ComplianceResult {
   fuel: FuelBreakdown;
   recommendations: string[];
   warnings: string[];
+  /** How the fuel figures were found and what they leave out. */
+  notes: string[];
 }
 
 function recommendationsFor(
@@ -33,7 +35,7 @@ function recommendationsFor(
   return advice;
 }
 
-/** Checks fuel (91.151 / 91.167 and Part 121 / 135 counterparts) and the IFR alternate rule (91.169). */
+/** Checks fuel (91.151 / 91.167, Part 121 / 135, 121.645(b), ICAO / EASA) and the IFR alternate rule. */
 export function checkFlightCompliance(input: CheckFlightComplianceInput): ComplianceResult {
   const reason = alternateRequiredReason(input);
   const fuel = fuelBreakdown(input, reason !== null);
@@ -54,5 +56,6 @@ export function checkFlightCompliance(input: CheckFlightComplianceInput): Compli
     fuel,
     recommendations: recommendationsFor(input, deficitLbs, reason),
     warnings: checks.filter((check) => check.status === "warning").map((check) => check.details),
+    notes: fuelNotes(input),
   };
 }

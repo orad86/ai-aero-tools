@@ -59,6 +59,7 @@ function complianceFuel(compliance: BriefingCompliance): string {
       : `Final reserve (${String(fuel.reserveMin)} min)`;
   const rows = fuel
     ? [
+        fuel.taxiLbs === 0 ? "" : fuelRow("Taxi", fuel.taxiLbs),
         fuelRow("Trip", fuel.tripLbs),
         fuelRow("Contingency", fuel.contingencyLbs),
         fuelRow("Alternate", fuel.alternateLbs),
@@ -72,7 +73,8 @@ function complianceFuel(compliance: BriefingCompliance): string {
     : [];
   return `${complianceBanner(compliance)}
   ${rows.length > 0 ? table(rows) : ""}
-  ${generateAlert({ title: "Warnings", items: compliance.warnings, type: "warning" })}`;
+  ${generateAlert({ title: "Warnings", items: compliance.warnings, type: "warning" })}
+  ${generateAlert({ title: "Notes", items: compliance.notes, type: "info" })}`;
 }
 
 function navLogFuel(fuel: FuelFigures, flowPph: number | null): string {

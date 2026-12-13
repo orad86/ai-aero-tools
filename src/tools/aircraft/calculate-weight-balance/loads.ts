@@ -1,4 +1,5 @@
-// Station loads → weighed rows (weight × arm = moment), with the per-station checks.
+// Station loads → weighed rows (weight × arm = moment; no moment where the arm is unknown), with the
+// per-station checks.
 
 import type { AircraftProfile, Station, StationLoad } from "./schema";
 
@@ -6,8 +7,9 @@ export interface LoadRow {
   item: string;
   station?: string;
   weightLbs: number;
-  armIn: number;
-  momentLbIn: number;
+  /** null: the arm is not known (a weights-only profile), so neither is the moment. */
+  armIn: number | null;
+  momentLbIn: number | null;
 }
 
 export interface Check {
@@ -16,11 +18,11 @@ export interface Check {
   details: string;
 }
 
-export const row = (item: string, weightLbs: number, armIn: number): LoadRow => ({
+export const row = (item: string, weightLbs: number, armIn: number | undefined): LoadRow => ({
   item,
   weightLbs,
-  armIn,
-  momentLbIn: weightLbs * armIn,
+  armIn: armIn ?? null,
+  momentLbIn: armIn === undefined ? null : weightLbs * armIn,
 });
 
 function stationOf(profile: AircraftProfile, id: string): Station {
@@ -31,12 +33,12 @@ function stationOf(profile: AircraftProfile, id: string): Station {
 }
 
 /** The station arm, or the load's own arm where the station allows a range (adjustable seat, baggage area). */
-function armFor(station: Station, load: StationLoad): number {
+function armFor(station: Station, load: StationLoad): number | undefined {
   if (load.armIn === undefined) return station.armIn;
   const range = station.armRangeIn;
   if (!range)
     throw new Error(
-      `${station.name} has a fixed arm of ${String(station.armIn)} in; leave armIn out for this station.`,
+      `${station.name} has a fixed arm of ${String(station.armIn ?? "unknown")} in; leave armIn out for this station.`,
     );
   if (load.armIn < range[0] || load.armIn > range[1])
     throw new Error(
@@ -51,7 +53,12 @@ export function loadRows(profile: AircraftProfile, loads: readonly StationLoad[]
     .filter((load) => load.weightLbs > 0)
     .map((load) => {
       const station = stationOf(profile, load.station);
-      const weighed = row(load.label ?? station.name, load.weightLbs, armFor(station, load));
+      const armIn = armFor(station, load);
+      if (armIn === undefined && profile.cgEnvelope)
+        throw new Error(
+          `${station.name} has no arm: give its armIn (profileOverrides.stations); this profile has a CG envelope to check.`,
+        );
+      const weighed = row(load.label ?? station.name, load.weightLbs, armIn);
       return { ...weighed, station: station.id };
     });
 }

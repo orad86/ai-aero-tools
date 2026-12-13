@@ -335,7 +335,7 @@ Generate a complete flight briefing document for a flight given inline. From the
 | `fuelPlan.contingencyPercent` | number 0–20 |  |  | Contingency fuel, percent of trip fuel (e.g. 5) |
 | `fuelPlan.alternateCruiseLevel` | string `^(F\d{3}\|A\d{3}\|S\d{4}\|M\d{4})$` |  |  | Cruising level to the alternate, e.g. F200. Default: about 100 ft per nm of the alternate leg, not above cruiseLevel |
 | `fuelPlan.finalReserveMin` | number 0–120 |  |  | Final reserve, minutes at cruise fuel flow (e.g. 30 VFR day, 45 IFR) |
-| `performance` | object |  |  | Overrides for the computed nav log: cruise power setting (TAS, fuel flow), climb, descent, airport elevations; each field given replaces the default |
+| `performance` | object |  |  | Overrides for the computed nav log: cruise power setting (TAS, fuel flow), step climbs (cruiseSegments), climb, descent, airport elevations; each field given replaces the default |
 | `performance.cruise` | object |  |  |  |
 | `performance.cruise.powerSetting` | string 1–60 chars |  |  | Power setting these figures are for, e.g. 65 % / 2400 rpm, LRC, M0.78 |
 | `performance.cruise.tasKt` | number >0–700 |  |  | Cruise TAS at this power setting, knots. Default: flight.cruiseTasKt / cruiseMach |
@@ -349,11 +349,16 @@ Generate a complete flight briefing document for a flight given inline. From the
 | `performance.descent.rateFpm` | number >0–10000 |  |  | Descent rate, feet per minute, instead of angleDeg |
 | `performance.descent.angleDeg` | number 1–10 |  |  | Descent path angle. Default: 3 |
 | `performance.descent.fuelFlowPph` | number >0–50000 |  |  | Descent fuel flow, pph. Default: 0.5 × cruise |
+| `performance.cruiseSegments` | object[] 1–10 items |  |  | Step climbs, as generate_nav_log takes them: from fromWaypoint (a point of the expanded route) on, cruise at altitudeFt / tasKt / fuelFlowPph. Default: one cruise at cruiseLevel |
+| `performance.cruiseSegments[].fromWaypoint` | string 1–12 chars | yes |  | Route point where this segment starts (an identifier in routePoints), e.g. 50N030W |
+| `performance.cruiseSegments[].altitudeFt` | number 500–60000 |  |  | Cruise altitude from here on, feet. Default: the previous one |
+| `performance.cruiseSegments[].tasKt` | number >0–700 |  |  | Cruise TAS from here on, knots. Default: the previous one |
+| `performance.cruiseSegments[].fuelFlowPph` | number >0–50000 |  |  | Cruise fuel flow from here on, pounds per hour (lower as the aircraft gets lighter). Default: the previous one |
 | `performance.departureElevationFt` | number -1500–15000 |  |  | Default: aviationweather.gov |
 | `performance.destinationElevationFt` | number -1500–15000 |  |  | Default: aviationweather.gov |
 | `performance.alternateElevationFt` | number -1500–15000 |  |  | Default: aviationweather.gov |
 | `loading` | object |  |  | Weight and balance loading, as calculate_weight_balance takes it: stationLoads and fuelGal; aircraftModel or aircraft (default: the built-in profile of flight.aircraftType); empty weight and arm (default: the profile's typical empty weight) |
-| `loading.aircraftModel` | `"C152"` \| `"C152-LR"` \| `"C172S"` \| `"C182T"` \| `"PA-28-181"` \| `"C172"` \| `"C182"` \| `"P28A"` \| `"PA28"` \| `"DA40"` \| `"DA42"` \| `"PA44"` \| `"SR22"` \| `"C208"` \| `"BE58"` \| `"PC12"` \| `"C525"` \| `"C560"` \| `"C650"` \| `"C750"` \| `"CL35"` \| `"GL5T"` \| `"GLEX"` \| `"G550"` \| `"G650"` \| `"E55P"` \| `"B738"` \| `"A320"` \| `"A321"` \| `"B77W"` \| `"E190"` |  |  | Built-in profile: C152, C152-LR, C172S, C182T, PA-28-181 from handbook / type-certificate data; the other ICAO types carry typical values. Give this or aircraft |
+| `loading.aircraftModel` | `"C152"` \| `"C152-LR"` \| `"C172S"` \| `"C182T"` \| `"PA-28-181"` \| `"C172"` \| `"C182"` \| `"P28A"` \| `"PA28"` \| `"DA40"` \| `"DA42"` \| `"PA44"` \| `"SR22"` \| `"C208"` \| `"BE58"` \| `"PC12"` \| `"C525"` \| `"C560"` \| `"C650"` \| `"C750"` \| `"CL35"` \| `"GL5T"` \| `"GLEX"` \| `"G550"` \| `"G650"` \| `"E55P"` \| `"B738"` \| `"A320"` \| `"A321"` \| `"B77W"` \| `"B744"` \| `"B748"` \| `"E190"` |  |  | Built-in profile: C152, C152-LR, C172S, C182T, PA-28-181 from handbook / type-certificate data; the other ICAO types carry typical values. Give this or aircraft |
 | `loading.aircraft` | object |  |  | Your own profile, from the POH and the aircraft's W&B record |
 | `loading.aircraft.name` | string 1–80 chars | yes |  | Aircraft name, e.g. Cessna 172S |
 | `loading.aircraft.maxRampWeightLbs` | number 0–1500000 |  |  | Maximum ramp (taxi) weight, pounds |
@@ -362,14 +367,14 @@ Generate a complete flight briefing document for a flight given inline. From the
 | `loading.aircraft.maxZeroFuelWeightLbs` | number 0–1500000 |  |  | Maximum zero-fuel weight, pounds |
 | `loading.aircraft.stations` | object[] 1–30 items | yes |  | Loading stations |
 | `loading.aircraft.combinedLimits` | object[] ≤10 items |  | `[]` | Limits on the sum of several stations, e.g. baggage areas |
-| `loading.aircraft.fuelArmIn` | number -2000–5000 | yes |  | Fuel arm, inches aft of datum |
+| `loading.aircraft.fuelArmIn` | number -2000–5000 |  |  | Fuel arm, inches aft of datum (unknown only in a profile without cgEnvelope) |
 | `loading.aircraft.usableFuelGal` | number 0–100000 | yes |  | Usable fuel capacity, US gallons |
 | `loading.aircraft.fuelDensityLbsPerGal` | number >0–10 |  | `6` | Fuel weight per US gallon, pounds (6.0 avgas, 6.7 jet fuel) |
-| `loading.aircraft.cgEnvelope` | object[] 2–50 items | yes |  | CG limits by weight, linear between points; the lightest point's limits apply below it |
+| `loading.aircraft.cgEnvelope` | object[] 2–50 items |  |  | CG limits by weight, linear between points; the lightest point's limits apply below it. Without it (and the arms) only weights are checked |
 | `loading.aircraft.typicalEmpty` | object |  |  | Typical empty weight and CG, used when the loading gives none |
 | `loading.aircraft.source` | string ≤500 chars |  |  | Where these figures come from |
 | `loading.emptyWeightLbs` | number >0–1500000 |  |  | Basic empty weight from the aircraft's own W&B record, pounds. Default: the profile's typical empty weight |
-| `loading.emptyArmIn` | number -2000–5000 |  |  | Empty-weight CG from the aircraft's own W&B record, inches aft of datum (with emptyWeightLbs) |
+| `loading.emptyArmIn` | number -2000–5000 |  |  | Empty-weight CG from the aircraft's own W&B record, inches aft of datum (with emptyWeightLbs; without it the CG is not checked) |
 | `loading.profileOverrides` | object |  |  | Changes to the profile, e.g. arms and limits from the aircraft's own W&B report; the rest of the profile is kept |
 | `loading.profileOverrides.stations` | object[] ≤30 items |  |  | Stations changed by id (arm, arm range, maximum load) or added |
 | `loading.profileOverrides.maxRampWeightLbs` | number 0–1500000 |  |  | Maximum ramp weight, pounds |
@@ -411,6 +416,7 @@ Generate a complete flight briefing document for a flight given inline. From the
 | `navLog.cruise` | object |  |  |  |
 | `navLog.cruise.fuelFlowPph` | number,null |  |  |  |
 | `navLog.fuel` | object \| null |  |  |  |
+| `navLog.fuel.taxiLbs` | number,null |  |  |  |
 | `navLog.fuel.tripLbs` | number,null |  |  |  |
 | `navLog.fuel.contingencyLbs` | number,null |  |  |  |
 | `navLog.fuel.alternateLbs` | number,null |  |  |  |
@@ -428,6 +434,7 @@ Generate a complete flight briefing document for a flight given inline. From the
 | `compliance.checks[].status` | `"pass"` \| `"fail"` \| `"warning"` \| `"not_applicable"` | yes |  |  |
 | `compliance.checks[].details` | string ≤2000 chars |  |  |  |
 | `compliance.fuel` | object |  |  |  |
+| `compliance.fuel.taxiLbs` | number,null |  |  |  |
 | `compliance.fuel.tripLbs` | number,null |  |  |  |
 | `compliance.fuel.contingencyLbs` | number,null |  |  |  |
 | `compliance.fuel.alternateLbs` | number,null |  |  |  |
@@ -436,6 +443,7 @@ Generate a complete flight briefing document for a flight given inline. From the
 | `compliance.fuel.reserveMin` | number |  |  |  |
 | `compliance.fuel.totalLbs` | number,null |  |  |  |
 | `compliance.warnings` | string ≤2000 chars[] ≤100 items |  | `[]` |  |
+| `compliance.notes` | string ≤2000 chars[] ≤100 items |  | `[]` |  |
 | `weightBalance` | object |  |  | calculate_weight_balance output, embedded instead of the W&B computed from loading |
 | `weightBalance.formattedHtml` | string 1–8000000 chars | yes |  | formattedHtml from calculate_weight_balance |
 | `weightBalance.isWithinLimits` | boolean |  |  |  |
@@ -618,7 +626,7 @@ Example:
 
 ### `generate_nav_log`
 
-Navigation log (OFP style) for a route given as points, with the aircraft's own performance. Per leg: true and magnetic course (WMM2025), wind, wind component, true and magnetic heading, TAS, ground speed, OAT and ISA deviation, distance, time, ETO and fuel; top of climb and top of descent placed along the route with the wind. Inputs: routePoints (identifier, latitude, longitude, optional via airway or DCT, in order), cruiseAltitudeFt, cruise (tasKt, optional fuelFlowPph and powerSetting label), optional climb (tasKt, rateFpm, fuelFlowPph) and descent (tasKt, rateFpm or angleDeg, fuelFlowPph) with departureElevationFt / destinationElevationFt, winds by altitude, departureTimeUtc, fuelOnboardLbs, reserves (contingencyPercent, finalReserveMin) and alternate (routePoints after the destination, cruiseAltitudeFt). Nothing is assumed: a phase, wind or reserve left out is not planned and the notes say so. Returns cruise, legs, profile (topOfClimb, topOfDescent), totals, fuel (trip, reserves, required, extra), alternate and formattedHtml. Pure calculation, no network. Pairs well with: find_enroute_route, get_winds_aloft, get_aircraft_performance, get_airport.
+Navigation log (OFP style) for a route given as points, with the aircraft's own performance. Per leg: true and magnetic course (WMM2025), wind, wind component, true and magnetic heading, TAS, ground speed, OAT and ISA deviation, distance, time, ETO and fuel; top of climb and top of descent placed along the route with the wind. Inputs: routePoints (identifier, latitude, longitude, optional via airway or DCT, in order), cruiseAltitudeFt, cruise (tasKt, optional fuelFlowPph and powerSetting label), optional cruiseSegments for step climbs (fromWaypoint, altitudeFt, tasKt, fuelFlowPph; level changes taken as instant), optional climb (tasKt, rateFpm, fuelFlowPph) and descent (tasKt, rateFpm or angleDeg, fuelFlowPph) with departureElevationFt / destinationElevationFt, winds by altitude, departureTimeUtc, fuelOnboardLbs, reserves (contingencyPercent, finalReserveMin) and alternate (routePoints after the destination, cruiseAltitudeFt). Nothing is assumed: a phase, wind or reserve left out is not planned and the notes say so. Returns cruise, legs, profile (topOfClimb, topOfDescent), totals, fuel (trip, reserves, required, extra), alternate and formattedHtml. Pure calculation, no network. Pairs well with: find_enroute_route, get_winds_aloft, get_aircraft_performance, get_airport.
 
 - **Requires:** no key
 - **Calls:** no network (works offline)
@@ -635,6 +643,11 @@ Navigation log (OFP style) for a route given as points, with the aircraft's own 
 | `cruise.tasKt` | number >0–700 | yes |  | True airspeed, knots |
 | `cruise.fuelFlowPph` | number >0–50000 |  |  | Cruise fuel flow, pounds per hour |
 | `cruise.powerSetting` | string 1–60 chars |  |  | Power setting these figures are for, e.g. 65 % / 2400 rpm or LRC (shown in the header) |
+| `cruiseSegments` | object[] 1–10 items |  |  | Step climbs and later cruise conditions, in route order: from fromWaypoint on, cruise at these figures. Each must start between top of climb and top of descent. The level change is taken as instant (its climb fuel is not planned); the descent starts from the last altitude. Omit: one cruise all the way |
+| `cruiseSegments[].fromWaypoint` | string 1–12 chars | yes |  | Route point where this segment starts (an identifier in routePoints), e.g. 50N030W |
+| `cruiseSegments[].altitudeFt` | number 500–60000 |  |  | Cruise altitude from here on, feet. Default: the previous one |
+| `cruiseSegments[].tasKt` | number >0–700 |  |  | Cruise TAS from here on, knots. Default: the previous one |
+| `cruiseSegments[].fuelFlowPph` | number >0–50000 |  |  | Cruise fuel flow from here on, pounds per hour (lower as the aircraft gets lighter). Default: the previous one |
 | `climb` | object |  |  | Climb from departureElevationFt, from the POH or AFM. Omit: the log starts at cruise |
 | `climb.tasKt` | number >0–700 | yes |  | True airspeed, knots |
 | `climb.rateFpm` | number >0–10000 | yes |  | Average climb rate, feet per minute |
@@ -1016,14 +1029,14 @@ Example:
 
 ### `calculate_weight_balance`
 
-Weight and balance for one loading: ramp, takeoff, landing and zero-fuel weights and CG, checked against the CG envelope, maximum weights, station and baggage limits and usable fuel. Inputs: aircraftModel (built-in: C152, C152-LR (long-range tanks), C172S, C182T or PA-28-181 from the handbook or type-certificate data; DA40, DA42, PA44, SR22, C208, BE58, PC12, C525, C560, C650, C750, CL35, GL5T, GLEX, G550, G650, E55P, B738, A320, A321, B77W, E190 with typical values, flagged as unverified) or aircraft (your own profile: stations with arms, envelope, limits), optional profileOverrides (stations changed by id or added: armIn, armRangeIn, maxWeightLbs; maximum weights, fuel arm and capacity, envelope, combined limits; the rest of the profile kept), emptyWeightLbs and emptyArmIn from the aircraft's W&B record (default: the profile's typical empty weight, flagged in notes), stationLoads (station id, weightLbs, optional armIn), fuelGal, optional taxiFuelGal and tripFuelGal. Returns aircraft (isVerified, overrides), isWithinLimits, notes (typical values and overrides used), checks, conditions (weight, cgIn and limits at takeoff / landing / zero fuel), loads, stations, envelopeChartSvg and formattedHtml. Normal category only. Pairs well with: calculate_fuel_profile, get_aircraft_performance.
+Weight and balance for one loading: ramp, takeoff, landing and zero-fuel weights and CG, checked against the CG envelope, maximum weights, station and baggage limits and usable fuel. Inputs: aircraftModel (built-in: C152, C152-LR (long-range tanks), C172S, C182T or PA-28-181 from the handbook or type-certificate data; DA40, DA42, PA44, SR22, C208, BE58, PC12, C525, C560, C650, C750, CL35, GL5T, GLEX, G550, G650, E55P, B738, A320, A321, B77W, E190 with typical values, flagged as unverified; B744 and B748 with Boeing's published weights only: no CG envelope, so only weights are checked) or aircraft (your own profile: stations with arms, envelope, limits), optional profileOverrides (stations changed by id or added: armIn, armRangeIn, maxWeightLbs; maximum weights, fuel arm and capacity, envelope, combined limits; the rest of the profile kept), emptyWeightLbs and emptyArmIn from the aircraft's W&B record (default: the profile's typical empty weight, flagged in notes), stationLoads (station id, weightLbs, optional armIn), fuelGal, optional taxiFuelGal and tripFuelGal. Returns aircraft (isVerified, overrides), isWithinLimits, isCgChecked (false when the profile lacks an envelope or an arm: weights only, with a note), notes (typical values and overrides used), checks, conditions (weight, cgIn and limits at takeoff / landing / zero fuel), loads, stations, envelopeChartSvg and formattedHtml. Normal category only. Pairs well with: calculate_fuel_profile, get_aircraft_performance.
 
 - **Requires:** no key
 - **Calls:** no network (works offline)
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `aircraftModel` | `"C152"` \| `"C152-LR"` \| `"C172S"` \| `"C182T"` \| `"PA-28-181"` \| `"C172"` \| `"C182"` \| `"P28A"` \| `"PA28"` \| `"DA40"` \| `"DA42"` \| `"PA44"` \| `"SR22"` \| `"C208"` \| `"BE58"` \| `"PC12"` \| `"C525"` \| `"C560"` \| `"C650"` \| `"C750"` \| `"CL35"` \| `"GL5T"` \| `"GLEX"` \| `"G550"` \| `"G650"` \| `"E55P"` \| `"B738"` \| `"A320"` \| `"A321"` \| `"B77W"` \| `"E190"` |  |  | Built-in profile: C152, C152-LR, C172S, C182T, PA-28-181 from handbook / type-certificate data; the other ICAO types carry typical values. Give this or aircraft |
+| `aircraftModel` | `"C152"` \| `"C152-LR"` \| `"C172S"` \| `"C182T"` \| `"PA-28-181"` \| `"C172"` \| `"C182"` \| `"P28A"` \| `"PA28"` \| `"DA40"` \| `"DA42"` \| `"PA44"` \| `"SR22"` \| `"C208"` \| `"BE58"` \| `"PC12"` \| `"C525"` \| `"C560"` \| `"C650"` \| `"C750"` \| `"CL35"` \| `"GL5T"` \| `"GLEX"` \| `"G550"` \| `"G650"` \| `"E55P"` \| `"B738"` \| `"A320"` \| `"A321"` \| `"B77W"` \| `"B744"` \| `"B748"` \| `"E190"` |  |  | Built-in profile: C152, C152-LR, C172S, C182T, PA-28-181 from handbook / type-certificate data; the other ICAO types carry typical values. Give this or aircraft |
 | `aircraft` | object |  |  | Your own profile, from the POH and the aircraft's W&B record |
 | `aircraft.name` | string 1–80 chars | yes |  | Aircraft name, e.g. Cessna 172S |
 | `aircraft.maxRampWeightLbs` | number 0–1500000 |  |  | Maximum ramp (taxi) weight, pounds |
@@ -1033,25 +1046,25 @@ Weight and balance for one loading: ramp, takeoff, landing and zero-fuel weights
 | `aircraft.stations` | object[] 1–30 items | yes |  | Loading stations |
 | `aircraft.stations[].id` | string ≤40 chars `^[a-z][a-zA-Z0-9]*$` | yes |  | Station id, camelCase, e.g. rearSeats |
 | `aircraft.stations[].name` | string 1–60 chars | yes |  | Station name, e.g. Rear seats |
-| `aircraft.stations[].armIn` | number -2000–5000 | yes |  | Arm, inches aft of datum |
+| `aircraft.stations[].armIn` | number -2000–5000 |  |  | Arm, inches aft of datum (unknown only in a profile without cgEnvelope) |
 | `aircraft.stations[].armRangeIn` | number -2000–5000[] 2 items |  |  | Arms a load may use here (adjustable seat, baggage area), inches aft of datum: [forward end, aft end] |
 | `aircraft.stations[].maxWeightLbs` | number 0–1500000 |  |  | Maximum load at this station, pounds |
 | `aircraft.combinedLimits` | object[] ≤10 items |  | `[]` | Limits on the sum of several stations, e.g. baggage areas |
 | `aircraft.combinedLimits[].stationIds` | string ≤40 chars `^[a-z][a-zA-Z0-9]*$`[] 2–10 items | yes |  | Stations whose loads add up |
 | `aircraft.combinedLimits[].maxWeightLbs` | number 0–1500000 | yes |  | Maximum combined load, pounds |
-| `aircraft.fuelArmIn` | number -2000–5000 | yes |  | Fuel arm, inches aft of datum |
+| `aircraft.fuelArmIn` | number -2000–5000 |  |  | Fuel arm, inches aft of datum (unknown only in a profile without cgEnvelope) |
 | `aircraft.usableFuelGal` | number 0–100000 | yes |  | Usable fuel capacity, US gallons |
 | `aircraft.fuelDensityLbsPerGal` | number >0–10 |  | `6` | Fuel weight per US gallon, pounds (6.0 avgas, 6.7 jet fuel) |
-| `aircraft.cgEnvelope` | object[] 2–50 items | yes |  | CG limits by weight, linear between points; the lightest point's limits apply below it |
+| `aircraft.cgEnvelope` | object[] 2–50 items |  |  | CG limits by weight, linear between points; the lightest point's limits apply below it. Without it (and the arms) only weights are checked |
 | `aircraft.cgEnvelope[].weightLbs` | number 0–1500000 | yes |  | Gross weight, pounds |
 | `aircraft.cgEnvelope[].forwardLimitIn` | number -2000–5000 | yes |  | Forward CG limit at this weight, inches aft of datum |
 | `aircraft.cgEnvelope[].aftLimitIn` | number -2000–5000 | yes |  | Aft CG limit at this weight, inches aft of datum |
 | `aircraft.typicalEmpty` | object |  |  | Typical empty weight and CG, used when the loading gives none |
 | `aircraft.typicalEmpty.weightLbs` | number 0–1500000 | yes |  | Typical empty weight, pounds |
-| `aircraft.typicalEmpty.armIn` | number -2000–5000 | yes |  | Typical empty-weight CG, inches aft of datum |
+| `aircraft.typicalEmpty.armIn` | number -2000–5000 |  |  | Typical empty-weight CG, inches aft of datum |
 | `aircraft.source` | string ≤500 chars |  |  | Where these figures come from |
 | `emptyWeightLbs` | number >0–1500000 |  |  | Basic empty weight from the aircraft's own W&B record, pounds. Default: the profile's typical empty weight |
-| `emptyArmIn` | number -2000–5000 |  |  | Empty-weight CG from the aircraft's own W&B record, inches aft of datum (with emptyWeightLbs) |
+| `emptyArmIn` | number -2000–5000 |  |  | Empty-weight CG from the aircraft's own W&B record, inches aft of datum (with emptyWeightLbs; without it the CG is not checked) |
 | `profileOverrides` | object |  |  | Changes to the profile, e.g. arms and limits from the aircraft's own W&B report; the rest of the profile is kept |
 | `profileOverrides.stations` | object[] ≤30 items |  |  | Stations changed by id (arm, arm range, maximum load) or added |
 | `profileOverrides.stations[].id` | string ≤40 chars `^[a-z][a-zA-Z0-9]*$` | yes |  | Station id, camelCase, e.g. rearSeats |
@@ -1331,7 +1344,7 @@ Example:
 
 ### `check_flight_compliance`
 
-Checks a planned airplane flight against the US fuel and IFR-alternate rules: 14 CFR 91.151 / 91.167 (and 135.209 / 135.223 / 121.639) for fuel and 91.169 (1-2-3 rule, standard alternate minimums). Inputs: flightRules, operationType, destinationForecast (ceilingFt, visibilitySm), optional alternateIcao and alternateForecast, fuelOnboardLbs, tripFuelLbs, alternateFuelLbs, cruiseFuelFlowPph (sets the 30/45-minute reserve). Returns isCompliant, checks (regulation, status pass/fail/warning/not_applicable, details), isAlternateRequired, fuel breakdown and fuelDeficitLbs. Planning aid; the pilot in command decides. Pairs well with: get_metar_taf, calculate_fuel_profile.
+Checks a planned airplane flight against fuel and IFR-alternate rules: 14 CFR 91.151 / 91.167 (and 135.209 / 135.223 / 121.639) for fuel and 91.169 (1-2-3 rule, standard alternate minimums); operationType part121_flag applies 121.645(b) (10 % of en-route time, alternate, 30 min holding) and icao the ICAO Annex 6 / EASA CAT.OP.MPA.181 basic scheme (taxi, trip, contingency %, alternate, 30 min final reserve). Inputs: flightRules, operationType, destinationForecast (ceilingFt, visibilitySm), optional alternateIcao and alternateForecast, fuelOnboardLbs, tripFuelLbs, alternateFuelLbs, cruiseFuelFlowPph (sets the 30/45-minute reserve), optional holdingFuelFlowPph, taxiFuelLbs, enRouteTimeMin (part121_flag), contingencyPercent (icao). Returns isCompliant, checks (regulation, status pass/fail/warning/not_applicable, details), isAlternateRequired, fuel breakdown, fuelDeficitLbs and notes. Planning aid; the pilot in command decides. Pairs well with: get_metar_taf, calculate_fuel_profile.
 
 - **Requires:** no key
 - **Calls:** no network (works offline)
@@ -1339,7 +1352,7 @@ Checks a planned airplane flight against the US fuel and IFR-alternate rules: 14
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `flightRules` | `"IFR"` \| `"VFR"` | yes |  | IFR or VFR |
-| `operationType` | `"part91"` \| `"part121"` \| `"part135"` |  | `"part91"` | Operating rules: part91 (general aviation), part135 (commuter / on-demand), part121 (domestic airline) |
+| `operationType` | `"part91"` \| `"part121"` \| `"part135"` \| `"part121_flag"` \| `"icao"` |  | `"part91"` | Operating rules: part91 (general aviation), part135 (commuter / on-demand), part121 (domestic airline), part121_flag (flag / supplemental turbojet outside the 48 states, 121.645(b): needs enRouteTimeMin), icao (ICAO Annex 6 Part I 4.3.6.3 / EASA CAT.OP.MPA.181 basic fuel scheme, turbine aeroplanes) |
 | `isNight` | boolean |  | `false` | VFR at night (45-minute reserve instead of 30) |
 | `destinationForecast` | object |  | `{"hasInstrumentApproach":true}` | Destination forecast from 1 hour before to 1 hour after the ETA (IFR only) |
 | `destinationForecast.ceilingFt` | number 0–60000 |  |  | Forecast ceiling, feet above the airport |
@@ -1355,7 +1368,11 @@ Checks a planned airplane flight against the US fuel and IFR-alternate rules: 14
 | `alternateFuelLbs` | number 0–1000000 |  | `0` | Fuel from the destination to the alternate, pounds |
 | `cruiseFuelFlowPph` | number >0–50000 | yes |  | Fuel flow at normal cruise, pounds per hour (sets the reserve) |
 | `holdingFuelLbs` | number 0–1000000 |  | `0` | Extra holding fuel the operator requires, pounds |
-| `contingencyFuelLbs` | number 0–1000000 |  | `0` | Contingency fuel the operator requires, pounds |
+| `contingencyFuelLbs` | number 0–1000000 |  | `0` | Contingency fuel the operator requires, pounds (part121_flag and icao use it when it is more than the rule's) |
+| `holdingFuelFlowPph` | number >0–50000 |  |  | Fuel flow holding at 1,500 ft, pounds per hour: the 30-minute reserve under part121_flag and icao. Default: cruiseFuelFlowPph |
+| `taxiFuelLbs` | number 0–1000000 |  | `0` | Taxi fuel, pounds, when fuelOnboardLbs is the fuel at engine start (icao counts it) |
+| `enRouteTimeMin` | number >0–1440 |  |  | Time from departure to landing at the destination, minutes (part121_flag: 10 % of it at cruise fuel flow) |
+| `contingencyPercent` | number 0–20 |  | `5` | icao contingency, percent of trip fuel (5; some operators are approved for 3 with an en-route alternate), at least 5 minutes holding |
 
 Example:
 
@@ -1537,7 +1554,7 @@ Example:
 
 ### `calculate_fuel_profile`
 
-Climb, cruise and descent fuel and time for a route, with top-of-climb and top-of-descent distances; on a short route it finds the highest altitude the distance allows. Inputs: routeDistanceNm, cruiseAltitudeFt, departureElevationFt, destinationElevationFt, performance (climb / cruise / descent rates in fpm, speeds in kt, fuel flows in pph). Speeds are used as ground speeds. Returns phases (distanceNm, timeMin, fuelLbs), totalFuelLbs, totalTimeMin, topOfClimbNm, topOfDescentNm, topAltitudeFt, isCruiseAltitudeReached. Pairs well with: calculate_optimal_altitude, check_flight_compliance.
+Climb, cruise and descent fuel and time for a route, with top-of-climb and top-of-descent distances; on a short route it finds the highest altitude the distance allows. Inputs: routeDistanceNm, cruiseAltitudeFt, departureElevationFt, destinationElevationFt, performance (climb / cruise / descent rates in fpm, speeds in kt, fuel flows in pph), optional cruiseSegments for step climbs (fromNm, fuelFlowPph, speedKt, altitudeFt: each later segment at its own flow; level changes taken as instant). Speeds are used as ground speeds. Returns phases (distanceNm, timeMin, fuelLbs), totalFuelLbs, totalTimeMin, topOfClimbNm, topOfDescentNm, topAltitudeFt, isCruiseAltitudeReached. Pairs well with: calculate_optimal_altitude, check_flight_compliance.
 
 - **Requires:** no key
 - **Calls:** no network (works offline)
@@ -1557,6 +1574,11 @@ Climb, cruise and descent fuel and time for a route, with top-of-climb and top-o
 | `performance.descentRateFpm` | number >0–10000 | yes |  | Average descent rate, feet per minute |
 | `performance.descentSpeedKt` | number >0–1000 | yes |  | Average ground speed in the descent, knots (TAS in still air) |
 | `performance.descentFuelFlowPph` | number >0–50000 | yes |  | Descent fuel flow, pounds per hour |
+| `cruiseSegments` | object[] 1–10 items |  |  | Step climbs and later cruise conditions, in route order: from fromNm on, cruise at these figures. The level change is taken as instant (its climb fuel is not planned); the descent starts from the last altitude. Omit: one cruise at performance.cruise* |
+| `cruiseSegments[].fromNm` | number >0–20000 | yes |  | Where this segment starts, nautical miles from departure |
+| `cruiseSegments[].fuelFlowPph` | number >0–50000 | yes |  | Cruise fuel flow from here on, pounds per hour |
+| `cruiseSegments[].speedKt` | number >0–1000 |  |  | Cruise ground speed from here on, knots. Default: the previous one |
+| `cruiseSegments[].altitudeFt` | number 0–60000 |  |  | Cruise altitude from here on, feet MSL. Default: the previous one |
 
 Example:
 

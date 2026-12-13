@@ -1894,6 +1894,34 @@ export const TYPICAL_WB_PROFILES: Record<string, AircraftProfile> = {
     source:
       "Typical values from the original ai-aero-tools profile (Typical B777-300ER values. CG in % MAC. Use airline load sheet for operations.); not verified against an official document.",
   },
+  B744: {
+    name: "Boeing 747-400",
+    maxRampWeightLbs: 877000,
+    maxTakeoffWeightLbs: 875000,
+    maxLandingWeightLbs: 630000,
+    maxZeroFuelWeightLbs: 542500,
+    stations: [{ id: "payload", name: "Passengers, baggage and cargo" }],
+    combinedLimits: [],
+    usableFuelGal: 57065,
+    fuelDensityLbsPerGal: 6.7,
+    typicalEmpty: { weightLbs: 394088 },
+    source:
+      "Boeing 747-400 Airplane Characteristics for Airport Planning, D6-58326-1 Rev F (December 2024), 2.1.1: the 875,000 lb takeoff weight variant (CF6-80C2B1), with the optional 630,000 lb landing and 542,500 lb zero-fuel weights; spec OEW (400 seats, three classes); usable fuel with the optional tail tank. Weights only: Boeing publishes no CG envelope or station arms, so the CG is not checked. Other weight variants exist: check the AFM and the aircraft's weight certificate.",
+  },
+  B748: {
+    name: "Boeing 747-8",
+    maxRampWeightLbs: 990000,
+    maxTakeoffWeightLbs: 987000,
+    maxLandingWeightLbs: 688000,
+    maxZeroFuelWeightLbs: 651000,
+    stations: [{ id: "payload", name: "Passengers, baggage and cargo" }],
+    combinedLimits: [],
+    usableFuelGal: 63034,
+    fuelDensityLbsPerGal: 6.7,
+    typicalEmpty: { weightLbs: 485300 },
+    source:
+      "Boeing 747-8 Airplane Characteristics for Airport Planning, D6-58326-3 Rev E (January 2026), 2.1.2 (747-8 passenger): design weights, estimated OEW, usable fuel including the tail tank. Weights only: Boeing publishes no CG envelope or station arms, so the CG is not checked. Check the AFM and the aircraft's weight certificate.",
+  },
   E190: {
     name: "Embraer E190",
     maxRampWeightLbs: 114860,
@@ -1968,7 +1996,8 @@ export const TYPICAL_WB_PROFILES: Record<string, AircraftProfile> = {
 
 /**
  * Typical cruise fuel flow by ICAO type designator, pounds per hour: the middle of the range in the
- * original get_aircraft_performance reference table (total for multi-engine aircraft).
+ * original get_aircraft_performance reference table (total for multi-engine aircraft). Props, and the
+ * jets EUROCONTROL's table lacks; the jets it covers are in typical-fuel-flow.ts, which wins.
  */
 export const TYPICAL_CRUISE_FUEL_FLOW_PPH: Record<string, number> = {
   C172: 54,
@@ -1985,35 +2014,7 @@ export const TYPICAL_CRUISE_FUEL_FLOW_PPH: Record<string, number> = {
   AT45: 900,
   AT72: 900,
   AT76: 900,
-  C510: 750,
-  C525: 1000,
-  C25A: 1000,
-  E50P: 750,
-  C560: 1500,
-  C56X: 1500,
-  C650: 2000,
-  C680: 1750,
-  LJ45: 1500,
-  E55P: 1200,
-  GLF4: 2500,
-  G280: 2000,
-  CL30: 2200,
-  GLF5: 2500,
   G550: 2500,
-  A320: 4500,
-  A321: 4500,
-  B737: 5150,
-  B738: 5150,
-  B739: 5150,
-  E170: 3000,
-  E75L: 3000,
-  E190: 3500,
-  E195: 3500,
-  B772: 13500,
-  B77W: 13500,
-  B788: 11000,
-  B789: 11000,
-  A359: 11000,
 };
 
 export const TYPICAL_PROFILES_SOURCE =

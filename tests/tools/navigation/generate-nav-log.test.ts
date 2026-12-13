@@ -363,3 +363,88 @@ describe("nav log into generate_flight_briefing", () => {
     expect(briefing.data.formattedHtml).toContain("Required");
   }, 60_000);
 });
+
+describe("generate_nav_log cruise segments (step climbs)", () => {
+  // 20° of latitude along the meridian, a point every degree (about 60 nm)
+  const MERIDIAN = Array.from({ length: 21 }, (_, index) => ({
+    identifier: `P${String(index)}`,
+    latitude: index,
+    longitude: 0,
+  }));
+  const jet = {
+    routePoints: MERIDIAN,
+    cruiseAltitudeFt: 31000,
+    cruise: { tasKt: 480, fuelFlowPph: 20000 },
+    climb: { tasKt: 400, rateFpm: 2000, fuelFlowPph: 26000 },
+    descent: { tasKt: 440, rateFpm: 2000, fuelFlowPph: 8000 },
+    departureElevationFt: 0,
+    destinationElevationFt: 0,
+  };
+  const plan = (extra: Record<string, unknown>) =>
+    generateNavLog(parse({ ...jet, ...extra }), JULY_2026);
+
+  it("cruises each segment at its own level and flow, and descends from the last level", () => {
+    const flat = plan({});
+    const stepped = plan({
+      cruiseSegments: [{ fromWaypoint: "P10", altitudeFt: 35000, fuelFlowPph: 17000 }],
+    });
+    const cruise = stepped.legs.filter((leg) => leg.phase === "cruise");
+    const before = cruise.find((leg) => leg.to === "P10");
+    const after = cruise.find((leg) => leg.to === "P11");
+    expect(before?.altitudeFt).toBe(31000);
+    expect(after?.altitudeFt).toBe(35000);
+    expect(after?.tasKt).toBe(480); // carried forward
+    expect((before?.fuelBurnLbs ?? 0) / (before?.eteMin ?? 1)).toBeCloseTo(20000 / 60, 0);
+    expect((after?.fuelBurnLbs ?? 0) / (after?.eteMin ?? 1)).toBeCloseTo(17000 / 60, 0);
+    // descent from FL350: 17.5 min at 440 kt, about 128 nm, instead of 15.5 min from FL310
+    const todFlat = flat.profile.topOfDescent?.distanceFromDepartureNm ?? 0;
+    const todStepped = stepped.profile.topOfDescent?.distanceFromDepartureNm ?? 0;
+    expect(todFlat - todStepped).toBeCloseTo((2 * 440) / 60, 0);
+    expect(stepped.legs.find((leg) => leg.to === "TOD")?.altitudeFt).toBe(35000);
+    expect(stepped.fuel?.tripLbs ?? 0).toBeLessThan(flat.fuel?.tripLbs ?? 0);
+    expect(stepped.notes.join(" ")).toContain("taken as instant");
+  });
+
+  it("refuses a segment off the route, in the climb, past top of descent or without a cruise flow", async () => {
+    const fails = async (extra: Record<string, unknown>) => {
+      const result = await generateNavLogTool.execute({ ...jet, ...extra });
+      return result.success ? "" : result.error;
+    };
+    const at = (fromWaypoint: string) => ({
+      cruiseSegments: [{ fromWaypoint, altitudeFt: 35000 }],
+    });
+    expect(await fails(at("NOWHERE"))).toContain("not a route point");
+    expect(await fails(at("P20"))).toContain("not a route point");
+    expect(await fails(at("P1"))).toContain("is in the climb");
+    expect(await fails(at("P19"))).toContain("past top of descent");
+    expect(
+      await fails({
+        cruiseSegments: [
+          { fromWaypoint: "P12", altitudeFt: 35000 },
+          { fromWaypoint: "P10", altitudeFt: 37000 },
+        ],
+      }),
+    ).toContain("route order");
+    expect(
+      await fails({
+        cruise: { tasKt: 480 },
+        climb: { tasKt: 400, rateFpm: 2000 },
+        descent: { tasKt: 440, rateFpm: 2000 },
+        cruiseSegments: [{ fromWaypoint: "P10", fuelFlowPph: 17000 }],
+      }),
+    ).toContain("needs cruise.fuelFlowPph");
+  });
+
+  it("plans the alternate without the main route's segments", () => {
+    const stepped = plan({
+      cruiseSegments: [{ fromWaypoint: "P10", altitudeFt: 35000, fuelFlowPph: 17000 }],
+      alternate: {
+        routePoints: [{ identifier: "ALT", latitude: 23, longitude: 0 }],
+        cruiseAltitudeFt: 20000,
+        elevationFt: 0,
+      },
+    });
+    const alternateCruise = stepped.alternate?.legs.filter((leg) => leg.phase === "cruise") ?? [];
+    for (const leg of alternateCruise) expect(leg.altitudeFt).toBe(20000);
+  });
+});

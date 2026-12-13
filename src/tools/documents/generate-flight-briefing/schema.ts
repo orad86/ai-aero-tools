@@ -5,6 +5,7 @@
 import { z } from "zod";
 
 import { calculateWeightBalanceInput } from "../../aircraft/calculate-weight-balance/schema";
+import { cruiseSegment } from "../../navigation/generate-nav-log/schema";
 import { EXAMPLE_FLIGHT, flightSchema } from "../shared/flight-schema";
 
 /** Sections in document order. Every section is in the briefing unless excluded. */
@@ -68,6 +69,7 @@ const navLog = z.looseObject({
   cruise: z.looseObject({ fuelFlowPph: z.number().nullable().optional() }).optional(),
   fuel: z
     .looseObject({
+      taxiLbs: lbs,
       tripLbs: lbs,
       contingencyLbs: lbs,
       alternateLbs: lbs,
@@ -97,6 +99,7 @@ const compliance = z.looseObject({
     .default([]),
   fuel: z
     .looseObject({
+      taxiLbs: lbs,
       tripLbs: lbs,
       contingencyLbs: lbs,
       alternateLbs: lbs,
@@ -107,6 +110,7 @@ const compliance = z.looseObject({
     })
     .optional(),
   warnings: z.array(z.string().max(2000)).max(100).default([]),
+  notes: z.array(z.string().max(2000)).max(100).default([]),
 });
 
 const weightBalance = z.looseObject({
@@ -197,12 +201,20 @@ const performance = z
         path: ["rateFpm"],
       })
       .optional(),
+    cruiseSegments: z
+      .array(cruiseSegment)
+      .min(1)
+      .max(10)
+      .optional()
+      .describe(
+        "Step climbs, as generate_nav_log takes them: from fromWaypoint (a point of the expanded route) on, cruise at altitudeFt / tasKt / fuelFlowPph. Default: one cruise at cruiseLevel",
+      ),
     departureElevationFt: elevation.optional().describe("Default: aviationweather.gov"),
     destinationElevationFt: elevation.optional().describe("Default: aviationweather.gov"),
     alternateElevationFt: elevation.optional().describe("Default: aviationweather.gov"),
   })
   .describe(
-    "Overrides for the computed nav log: cruise power setting (TAS, fuel flow), climb, descent, airport elevations; each field given replaces the default",
+    "Overrides for the computed nav log: cruise power setting (TAS, fuel flow), step climbs (cruiseSegments), climb, descent, airport elevations; each field given replaces the default",
   );
 
 /** calculate_weight_balance's input, its profile optional: the flight's aircraft type fills it in. */

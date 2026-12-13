@@ -1,0 +1,133 @@
+// Builds src/data/typical-fuel-flow.ts: a typical fuel flow for every jet type in EUROCONTROL's
+// climb-cruise-descent (CCD) fuel table, as shipped in the EMEP/EEA air pollutant emission inventory
+// guidebook 2023, chapter 1.A.3.a Aviation, master emissions calculator ("database" sheet, © EUROCONTROL
+// 2023, computed with EUROCONTROL's Advanced Emission Model from BADA).
+//
+// For each jet type (ICAO designator = the table's aircraft id without "-A") the figure is the CCD fuel
+// burnt divided by the CCD duration for a 3,000 NM stage, or for the type's longest stage when it has
+// none that long: an average over climb above 3,000 ft, cruise and descent. Typical, not an AFM figure.
+//
+// Usage (the workbook is a zip; `unzip` reads it):
+//   npx tsx scripts/build-typical-fuel-flow.ts "<1.A.3.a Aviation … master emissions calculator.xlsx>"
+// Download: https://www.eea.europa.eu/en/analysis/publications/emep-eea-guidebook-2023/part-b-sectoral-guidance-chapters/1-energy/1-a-combustion/1-a-3-a-aviation.3/@@download/file
+
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const OUTPUT = resolve(__dirname, "../src/data/typical-fuel-flow.ts");
+const STAGE_NM = 3000;
+const LBS_PER_KG = 2.20462;
+/** Columns of the "database" sheet. */
+const COLUMN = {
+  id: "B",
+  model: "E",
+  engine: "G",
+  phase: "J",
+  stageNm: "L",
+  durationDays: "M",
+  fuelKg: "N",
+} as const;
+
+const entry = (workbook: string, path: string) =>
+  execFileSync("unzip", ["-p", workbook, path], { encoding: "utf8", maxBuffer: 1 << 28 });
+
+const decode = (text: string) =>
+  text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+
+function sharedStrings(workbook: string): string[] {
+  return [...entry(workbook, "xl/sharedStrings.xml").matchAll(/<si>(.*?)<\/si>/gs)].map(
+    ([, item = ""]) =>
+      decode([...item.matchAll(/<t[^>]*>(.*?)<\/t>/gs)].map(([, t = ""]) => t).join("")),
+  );
+}
+
+/** The sheet file of a named sheet, through the workbook relations. */
+function sheetPath(workbook: string, name: string): string {
+  const relation = new RegExp(`<sheet [^>]*name="${name}"[^>]*r:id="(rId\\d+)"`).exec(
+    entry(workbook, "xl/workbook.xml"),
+  )?.[1];
+  const target = new RegExp(`Id="${relation ?? "?"}"[^>]*Target="([^"]+)"`).exec(
+    entry(workbook, "xl/_rels/workbook.xml.rels"),
+  )?.[1];
+  if (!target) throw new Error(`No sheet "${name}" in ${workbook}`);
+  return `xl/${target}`;
+}
+
+/** Rows of a sheet as { column letter: value }. */
+function rows(workbook: string, path: string, strings: string[]): Record<string, string>[] {
+  return [...entry(workbook, path).matchAll(/<row [^>]*>(.*?)<\/row>/gs)].map(([, row = ""]) => {
+    const cells: Record<string, string> = {};
+    for (const [, column = "", attributes = "", body = ""] of row.matchAll(
+      /<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>(.*?)<\/c>)/gs,
+    )) {
+      const value = /<v>(.*?)<\/v>/s.exec(body)?.[1];
+      if (value === undefined) continue;
+      cells[column] = attributes.includes('t="s"') ? (strings[Number(value)] ?? "") : value;
+    }
+    return cells;
+  });
+}
+
+interface Stage {
+  stageNm: number;
+  hours: number;
+  fuelKg: number;
+}
+
+function main(): void {
+  const workbook = process.argv[2];
+  if (!workbook) throw new Error("Give the path of the EEA master emissions calculator workbook.");
+  const strings = sharedStrings(workbook);
+  const stages = new Map<string, { model: string; stages: Stage[] }>();
+  for (const cells of rows(workbook, sheetPath(workbook, "database"), strings)) {
+    const id = cells[COLUMN.id] ?? "";
+    if (cells[COLUMN.phase] !== "CCD" || cells[COLUMN.engine] !== "JET" || !id.endsWith("-A"))
+      continue;
+    const stage = {
+      stageNm: Number(cells[COLUMN.stageNm]),
+      hours: Number(cells[COLUMN.durationDays]) * 24,
+      fuelKg: Number(cells[COLUMN.fuelKg]),
+    };
+    if (!Object.values(stage).every((value) => Number.isFinite(value) && value > 0)) continue;
+    const type = id.slice(0, -2);
+    const known = stages.get(type) ?? { model: cells[COLUMN.model] ?? "", stages: [] };
+    known.stages.push(stage);
+    stages.set(type, known);
+  }
+  const lines = [...stages.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([type, { model, stages: list }]) => {
+      const longest = list.reduce((a, b) => (b.stageNm > a.stageNm ? b : a));
+      const stage = list.find((item) => item.stageNm === STAGE_NM) ?? longest;
+      const pph = Math.round(((stage.fuelKg / stage.hours) * LBS_PER_KG) / 10) * 10;
+      return `  ${type}: ${String(pph)}, // ${model.replace(/\s+/g, " ").trim()}${stage.stageNm === STAGE_NM ? "" : `, ${String(stage.stageNm)} NM stage`}`;
+    });
+  if (lines.length < 100)
+    throw new Error(`Only ${String(lines.length)} jet types found: layout changed?`);
+  writeFileSync(
+    OUTPUT,
+    `// Generated by scripts/build-typical-fuel-flow.ts; do not edit by hand.
+// Typical fuel flow, pounds per hour, by ICAO type designator: EUROCONTROL's climb-cruise-descent fuel
+// divided by its duration for a ${String(STAGE_NM)} NM stage (or the longest stage the type has, as noted),
+// from the EMEP/EEA air pollutant emission inventory guidebook 2023, 1.A.3.a Aviation master emissions
+// calculator (© EUROCONTROL 2023). Typical values, not the aircraft's AFM figures.
+
+export const EUROCONTROL_FUEL_FLOW_SOURCE =
+  "EUROCONTROL climb-cruise-descent fuel for a ${String(STAGE_NM)} NM stage, EMEP/EEA Guidebook 2023 aviation calculator (© EUROCONTROL 2023); typical, not the AFM figure";
+
+/** Jets only; props and pistons are in TYPICAL_CRUISE_FUEL_FLOW_PPH (aircraft-profiles.ts). */
+export const EUROCONTROL_FUEL_FLOW_PPH: Record<string, number> = {
+${lines.join("\n")}
+};
+`,
+  );
+  console.log(`typical-fuel-flow.ts: ${String(lines.length)} jet types`);
+}
+
+main();

@@ -14,19 +14,17 @@ function summary(result: WeightBalanceResult): string {
   const takeoff = result.conditions.find((item) => item.condition === "takeoff");
   const landing = result.conditions.find((item) => item.condition === "landing");
   const limits = (item: typeof takeoff) =>
-    item
+    item?.forwardLimitIn != null
       ? `Limits ${formatNumber(item.forwardLimitIn, 2)}-${formatNumber(item.aftLimitIn, 2)} in`
       : "";
+  const cg = (value: number | null) =>
+    !result.isCgChecked ? "Not checked" : value === null ? "N/A" : `${formatNumber(value, 2)} in`;
   return `
   <div class="summary-grid">
     ${generateSummaryCard({ label: "Ramp weight", value: `${formatNumber(result.rampWeightLbs)} lbs` })}
     ${generateSummaryCard({ label: "Takeoff weight", value: `${formatNumber(result.takeoffWeightLbs)} lbs` })}
-    ${generateSummaryCard({ label: "Takeoff CG", value: `${formatNumber(result.takeoffCgIn, 2)} in`, subtext: limits(takeoff) })}
-    ${generateSummaryCard({
-      label: "Landing CG",
-      value: result.landingCgIn === null ? "N/A" : `${formatNumber(result.landingCgIn, 2)} in`,
-      subtext: limits(landing),
-    })}
+    ${generateSummaryCard({ label: "Takeoff CG", value: cg(result.takeoffCgIn), subtext: limits(takeoff) })}
+    ${generateSummaryCard({ label: "Landing CG", value: cg(result.landingCgIn), subtext: limits(landing) })}
   </div>`;
 }
 
@@ -63,16 +61,24 @@ function checkTable(result: WeightBalanceResult): string {
 
 /** The report: status, summary, loading table, checks, envelope chart and the data source. */
 export function weightBalanceHtml(result: WeightBalanceResult, chartSvg: string): string {
-  const status = result.isWithinLimits ? "WITHIN LIMITS" : "OUT OF LIMITS";
+  const status = !result.isWithinLimits
+    ? "OUT OF LIMITS"
+    : result.isCgChecked
+      ? "WITHIN LIMITS"
+      : "WEIGHTS WITHIN LIMITS, CG NOT CHECKED";
   const content = `
-  ${generateStatusBadge(status, result.isWithinLimits ? "success" : "danger")}
+  ${generateStatusBadge(status, !result.isWithinLimits ? "danger" : result.isCgChecked ? "success" : "warning")}
   ${summary(result)}
   ${generateAlert({ title: "Limits exceeded", items: result.warnings, type: "danger" })}
   ${generateAlert({ title: "Check", items: result.notes, type: "warning" })}
   ${loadTable(result)}
   ${checkTable(result)}
-  <h2>CG envelope</h2>
-  <div class="chart">${chartSvg}</div>
+  ${
+    chartSvg
+      ? `<h2>CG envelope</h2>
+  <div class="chart">${chartSvg}</div>`
+      : ""
+  }
   ${result.aircraft.source ? `<p class="source"><strong>Data:</strong> ${escapeHtml(result.aircraft.source)}</p>` : ""}`;
   return generateHtmlDocument({
     title: "Weight & Balance",

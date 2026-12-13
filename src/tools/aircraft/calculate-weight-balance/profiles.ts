@@ -41,6 +41,8 @@ const TYPICAL_MODELS = [
   "A320",
   "A321",
   "B77W",
+  "B744",
+  "B748",
   "E190",
 ] as const;
 

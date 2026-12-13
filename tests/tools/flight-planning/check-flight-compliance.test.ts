@@ -112,3 +112,63 @@ describe("check_flight_compliance", () => {
     expect(result.error).toContain("tripFuelLbs");
   });
 });
+
+describe("check_flight_compliance long-haul fuel policies", () => {
+  const longHaul = {
+    flightRules: "IFR",
+    destinationForecast: { ceilingFt: 1000, visibilitySm: 2 },
+    alternateIcao: "KEWR",
+    fuelOnboardLbs: 190000,
+    tripFuelLbs: 150000,
+    alternateFuelLbs: 12000,
+    cruiseFuelFlowPph: 21000,
+    holdingFuelFlowPph: 18000,
+  };
+
+  it("part121_flag: 10 % of the en-route time at cruise flow and 30 minutes holding (121.645(b))", async () => {
+    const data = await ok({ ...longHaul, operationType: "part121_flag", enRouteTimeMin: 420 });
+    expect(data.fuel.contingencyLbs).toBe(14700); // 42 min at 21,000 pph
+    expect(data.fuel.reserveLbs).toBe(9000); // 30 min at 18,000 pph
+    expect(data.fuel.totalLbs).toBe(185700);
+    expect(data.isFuelCompliant).toBe(true);
+    expect(data.checks.find((check) => check.regulation === "121.645(b)")?.details).toContain(
+      "30-minute holding reserve",
+    );
+    expect(data.notes.join(" ")).toContain("121.645(c)");
+  });
+
+  it("part121_flag needs enRouteTimeMin", async () => {
+    const result = await checkFlightComplianceTool.execute({
+      ...longHaul,
+      operationType: "part121_flag",
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error).toContain("enRouteTimeMin");
+  });
+
+  it("icao: taxi, 5 % contingency (at least 5 min holding), alternate and 30 min final reserve", async () => {
+    const data = await ok({ ...longHaul, operationType: "icao", taxiFuelLbs: 1000 });
+    expect(data.fuel.contingencyLbs).toBe(7500);
+    expect(data.fuel.totalLbs).toBe(1000 + 150000 + 7500 + 12000 + 9000);
+    expect(data.checks.at(-1)?.regulation).toContain("CAT.OP.MPA.181");
+    const short = await ok({ ...longHaul, operationType: "icao", tripFuelLbs: 10000 });
+    expect(short.fuel.contingencyLbs).toBe(1500); // 5 min at 18,000 pph beats 5 % of 10,000
+    const reduced = await ok({ ...longHaul, operationType: "icao", contingencyPercent: 3 });
+    expect(reduced.fuel.contingencyLbs).toBe(4500);
+  });
+
+  it("asks for the holding fuel flow when it falls back to the cruise flow", async () => {
+    const { holdingFuelFlowPph: _unused, ...withoutHolding } = longHaul;
+    const data = await ok({ ...withoutHolding, operationType: "icao" });
+    expect(data.fuel.reserveLbs).toBe(10500); // 30 min at the 21,000 pph cruise flow
+    expect(data.notes.join(" ")).toContain("give holdingFuelFlowPph");
+  });
+
+  it("warns that the 1-2-3 rule is not the whole alternate rule for flag and ICAO operations", async () => {
+    const clear = { ...longHaul, destinationForecast: { ceilingFt: 5000, visibilitySm: 10 } };
+    const flag = await ok({ ...clear, operationType: "part121_flag", enRouteTimeMin: 420 });
+    expect(flag.warnings.join(" ")).toContain("at most 6 hours");
+    const icao = await ok({ ...clear, operationType: "icao" });
+    expect(icao.warnings.join(" ")).toContain("planning minima");
+  });
+});

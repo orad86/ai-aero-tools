@@ -5,13 +5,14 @@ import { applyOverrides, overriddenFields } from "./overrides";
 import { BUILT_IN_PROFILES, isVerifiedModel } from "./profiles";
 import type { AircraftProfile, CalculateWeightBalanceInput } from "./schema";
 
+/** CG figures are null when the CG is not checked (no envelope or an unknown arm). */
 export interface LoadingCondition {
   condition: "takeoff" | "landing" | "zero_fuel";
   weightLbs: number;
-  cgIn: number;
-  forwardLimitIn: number;
-  aftLimitIn: number;
-  isWithinEnvelope: boolean;
+  cgIn: number | null;
+  forwardLimitIn: number | null;
+  aftLimitIn: number | null;
+  isWithinEnvelope: boolean | null;
 }
 
 export interface WeightBalanceResult {
@@ -31,15 +32,17 @@ export interface WeightBalanceResult {
   fuelWeightLbs: number;
   rampWeightLbs: number;
   takeoffWeightLbs: number;
-  takeoffCgIn: number;
+  takeoffCgIn: number | null;
   landingWeightLbs: number | null;
   landingCgIn: number | null;
   conditions: LoadingCondition[];
-  totalMomentLbIn: number;
+  totalMomentLbIn: number | null;
+  /** False when the profile has no CG envelope or an arm is unknown: only weights were checked. */
+  isCgChecked: boolean;
   isWithinLimits: boolean;
   checks: Check[];
   warnings: string[];
-  stations: { id: string; name: string; armIn: number; maxWeightLbs?: number }[];
+  stations: { id: string; name: string; armIn?: number; maxWeightLbs?: number }[];
   /** The profile's weight and fuel limits the checks used. */
   limits: {
     maxRampWeightLbs?: number;
@@ -57,8 +60,17 @@ export function profileFor(input: CalculateWeightBalanceInput): AircraftProfile 
   return applyOverrides(base, input.profileOverrides);
 }
 
-const sum = (rows: readonly LoadRow[], key: "weightLbs" | "momentLbIn") =>
-  rows.reduce((total, item) => total + item[key], 0);
+const sum = (rows: readonly LoadRow[]) => rows.reduce((total, item) => total + item.weightLbs, 0);
+
+/** Σ moment, or null when an arm is unknown. */
+function momentOf(rows: readonly LoadRow[]): number | null {
+  let total = 0;
+  for (const item of rows) {
+    if (item.momentLbIn === null) return null;
+    total += item.momentLbIn;
+  }
+  return total;
+}
 
 /** CG = Σ moment / Σ weight (FAA-H-8083-1B ch. 2), checked against the envelope at that weight. */
 function conditionOf(
@@ -66,8 +78,18 @@ function conditionOf(
   condition: LoadingCondition["condition"],
   rows: readonly LoadRow[],
 ): LoadingCondition {
-  const weightLbs = sum(rows, "weightLbs");
-  const cgIn = sum(rows, "momentLbIn") / weightLbs;
+  const weightLbs = sum(rows);
+  const moment = momentOf(rows);
+  if (moment === null || !profile.cgEnvelope)
+    return {
+      condition,
+      weightLbs: round(weightLbs, 1),
+      cgIn: null,
+      forwardLimitIn: null,
+      aftLimitIn: null,
+      isWithinEnvelope: null,
+    };
+  const cgIn = moment / weightLbs;
   const limits = cgLimitsAt(profile.cgEnvelope, weightLbs);
   return {
     condition,
@@ -80,17 +102,20 @@ function conditionOf(
   };
 }
 
-function envelopeCheck(item: LoadingCondition): Check {
+function envelopeCheck(item: LoadingCondition): Check[] {
+  if (item.cgIn === null || item.forwardLimitIn === null || item.aftLimitIn === null) return [];
   const name = `CG at ${item.condition.replace("_", " ")}`;
   const where = `${String(item.cgIn)} in at ${String(item.weightLbs)} lbs`;
   const limits = `${String(item.forwardLimitIn)}-${String(item.aftLimitIn)} in`;
-  return {
-    name,
-    status: item.isWithinEnvelope ? "pass" : "fail",
-    details: item.isWithinEnvelope
-      ? `${name}: ${where}, inside ${limits}`
-      : `${name}: ${where} is outside the envelope (${limits} at that weight, or above its heaviest point)`,
-  };
+  return [
+    {
+      name,
+      status: item.isWithinEnvelope ? "pass" : "fail",
+      details: item.isWithinEnvelope
+        ? `${name}: ${where}, inside ${limits}`
+        : `${name}: ${where} is outside the envelope (${limits} at that weight, or above its heaviest point)`,
+    },
+  ];
 }
 
 function maximumCheck(name: string, weightLbs: number, maxLbs: number | undefined): Check[] {
@@ -130,12 +155,26 @@ interface Loading {
 
 /** Empty weight and CG: the aircraft's own when given, else the profile's typical values. */
 function emptyRow(input: CalculateWeightBalanceInput, profile: AircraftProfile): LoadRow {
-  if (input.emptyWeightLbs !== undefined && input.emptyArmIn !== undefined)
+  if (input.emptyWeightLbs !== undefined) {
+    if (profile.cgEnvelope && input.emptyArmIn === undefined)
+      throw new Error(
+        "emptyWeightLbs needs emptyArmIn (from the aircraft's W&B record): this profile has a CG envelope to check.",
+      );
     return row("Basic empty weight", input.emptyWeightLbs, input.emptyArmIn);
+  }
   const typical = profile.typicalEmpty;
   if (!typical)
     throw new Error("Give emptyWeightLbs and emptyArmIn from the aircraft's W&B record.");
   return row("Basic empty weight (typical)", typical.weightLbs, typical.armIn);
+}
+
+/** Why the CG was not checked, or null when it was. */
+function cgNote(profile: AircraftProfile, takeoff: LoadingCondition): string | null {
+  if (takeoff.cgIn !== null) return null;
+  const missing = profile.cgEnvelope
+    ? "an arm is unknown (emptyArmIn, or a station's or the fuel's armIn)"
+    : "the profile has no CG envelope or station arms";
+  return `CG not checked, weights only: ${missing}. Give them from the aircraft's load sheet or AFM (profileOverrides: cgEnvelope, fuelArmIn, stations[].armIn; emptyArmIn).`;
 }
 
 function notesOf(input: CalculateWeightBalanceInput, profile: AircraftProfile): string[] {
@@ -146,9 +185,10 @@ function notesOf(input: CalculateWeightBalanceInput, profile: AircraftProfile): 
     );
   const changed = overriddenFields(input.profileOverrides);
   if (changed.length > 0) notes.push(`Profile changed by profileOverrides: ${changed.join(", ")}.`);
-  if (input.emptyWeightLbs === undefined && profile.typicalEmpty)
+  const typical = profile.typicalEmpty;
+  if (input.emptyWeightLbs === undefined && typical)
     notes.push(
-      `Empty weight ${String(profile.typicalEmpty.weightLbs)} lbs at ${String(profile.typicalEmpty.armIn)} in is a typical value: use the aircraft's own W&B record (emptyWeightLbs, emptyArmIn).`,
+      `Empty weight ${String(typical.weightLbs)} lbs${typical.armIn === undefined ? "" : ` at ${String(typical.armIn)} in`} is a typical value: use the aircraft's own W&B record (emptyWeightLbs, emptyArmIn).`,
     );
   return notes;
 }
@@ -195,12 +235,8 @@ function checksOf(input: CalculateWeightBalanceInput, loading: Loading): Check[]
     ...(landing
       ? maximumCheck("Landing weight", landing.weightLbs, profile.maxLandingWeightLbs)
       : []),
-    ...maximumCheck(
-      "Zero-fuel weight",
-      sum(loading.zeroFuel, "weightLbs"),
-      profile.maxZeroFuelWeightLbs,
-    ),
-    ...loading.conditions.map(envelopeCheck),
+    ...maximumCheck("Zero-fuel weight", sum(loading.zeroFuel), profile.maxZeroFuelWeightLbs),
+    ...loading.conditions.flatMap(envelopeCheck),
   ];
 }
 
@@ -215,7 +251,7 @@ const limitsOf = (profile: AircraftProfile): WeightBalanceResult["limits"] => ({
 const roundedRow = (item: LoadRow): LoadRow => ({
   ...item,
   weightLbs: round(item.weightLbs, 1),
-  momentLbIn: round(item.momentLbIn),
+  momentLbIn: item.momentLbIn === null ? null : round(item.momentLbIn),
 });
 
 /** Weights, CG at takeoff, landing and zero fuel, and every limit check, for one loading. */
@@ -223,6 +259,8 @@ export function calculateWeightBalance(input: CalculateWeightBalanceInput): Weig
   const loading = loadingOf(input);
   const { profile, takeoff, landing } = loading;
   const checks = checksOf(input, loading);
+  const moment = momentOf(loading.takeoffRows);
+  const cgNotChecked = cgNote(profile, takeoff);
   return {
     aircraft: {
       name: profile.name,
@@ -231,9 +269,9 @@ export function calculateWeightBalance(input: CalculateWeightBalanceInput): Weig
       isVerified: input.aircraftModel ? isVerifiedModel(input.aircraftModel) : null,
       overrides: overriddenFields(input.profileOverrides),
     },
-    notes: notesOf(input, profile),
+    notes: [...notesOf(input, profile), ...(cgNotChecked ? [cgNotChecked] : [])],
     loads: loading.takeoffRows.map(roundedRow),
-    payloadWeightLbs: round(sum(loading.payload, "weightLbs"), 1),
+    payloadWeightLbs: round(sum(loading.payload), 1),
     fuelWeightLbs: round(loading.fuel.weightLbs, 1),
     rampWeightLbs: round(loading.rampWeightLbs, 1),
     takeoffWeightLbs: takeoff.weightLbs,
@@ -241,7 +279,8 @@ export function calculateWeightBalance(input: CalculateWeightBalanceInput): Weig
     landingWeightLbs: landing?.weightLbs ?? null,
     landingCgIn: landing?.cgIn ?? null,
     conditions: loading.conditions,
-    totalMomentLbIn: round(sum(loading.takeoffRows, "momentLbIn")),
+    totalMomentLbIn: moment === null ? null : round(moment),
+    isCgChecked: cgNotChecked === null,
     isWithinLimits: checks.every((check) => check.status === "pass"),
     checks,
     warnings: checks.filter((check) => check.status === "fail").map((check) => check.details),

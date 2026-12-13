@@ -26,6 +26,8 @@ const LOWER_WIND_LEVELS_FL = [50, 100, 180, 240, 300];
 interface RouteContext {
   points: readonly RoutePoint[];
   altitudeFt: number;
+  /** Step-climb levels (performance.cruiseSegments), feet. */
+  stepAltitudesFt?: readonly number[];
   /** The alternate leg: its airport is a wind position and its level is fetched. */
   alternate: { latitude: number; longitude: number; altitudeFt: number } | undefined;
   time: string | undefined;
@@ -34,10 +36,11 @@ interface RouteContext {
 export const toFlightLevel = (altitudeFt: number) =>
   Math.min(530, Math.max(10, Math.round(altitudeFt / 100)));
 
-/** The levels to fetch: standard levels below cruise, the cruise level and the alternate's. */
-function windLevelsFl({ altitudeFt, alternate }: RouteContext): number[] {
+/** The levels to fetch: standard levels below cruise, the cruise and step levels and the alternate's. */
+function windLevelsFl({ altitudeFt, stepAltitudesFt = [], alternate }: RouteContext): number[] {
   const cruise = toFlightLevel(altitudeFt);
   const levels = [...LOWER_WIND_LEVELS_FL.filter((level) => level < cruise), cruise];
+  levels.push(...stepAltitudesFt.map(toFlightLevel));
   if (alternate) levels.push(toFlightLevel(alternate.altitudeFt));
   return [...new Set(levels)].sort((first, second) => first - second);
 }
