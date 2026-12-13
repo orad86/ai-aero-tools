@@ -72,7 +72,9 @@ ${body}
 };
 `;
   writeFileSync(join(__dirname, "../src/data/runway-lengths.ts"), output);
-  console.log(`${String(entries.length)} airports; ${String(covered)}/${String(large.length)} large`);
+  console.log(
+    `${String(entries.length)} airports; ${String(covered)}/${String(large.length)} large`,
+  );
 }
 
 main();

@@ -8,6 +8,7 @@ export type DatasetId =
   | "airwaySupplement"
   | "waypoints"
   | "airports"
+  | "runwayLengths"
   | "cvfr"
   | "landPolygons"
   | "countries"
@@ -57,6 +58,15 @@ export const DATASETS: Record<DatasetId, DatasetMeta> = {
     source: "OurAirports (https://ourairports.com/data/)",
     license: "Public domain",
     builtAt: "2026-02-15T22:15:29.861Z",
+    followsAirac: false,
+    frozen: false,
+  },
+  runwayLengths: {
+    dataSource: "ourairports_runways",
+    source:
+      "OurAirports runways.csv, longest open runway per airport (https://ourairports.com/data/); scripts/build-runway-lengths.ts",
+    license: "Public domain",
+    builtAt: "2026-12-13T00:00:00.000Z",
     followsAirac: false,
     frozen: false,
   },

@@ -108,7 +108,7 @@ export async function findNearbyAirports(
     )
     .filter((airport) => airport.distanceNm <= input.radiusNm)
     .sort((first, second) => first.distanceNm - second.distanceNm);
-  const metadata = navigationMetadata(["airports"]);
+  const metadata = navigationMetadata(["airports", "runwayLengths"]);
   const notes = [
     "Positions, types and runway lengths are from the bundled OurAirports snapshot; get_airport gives runways and frequencies.",
     ...(input.minRunwayLengthFt === undefined
