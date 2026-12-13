@@ -2,6 +2,19 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.6] - 2026-12-13
+
+### Added
+
+- `find_nearby_airports`: `minRunwayLengthFt` keeps airports whose longest open runway is at least that long (an airport with none listed is left out), and each result has `longestRunwayFt`. Lengths come from OurAirports `runways.csv` (public domain), built by `scripts/build-runway-lengths.ts` into `src/data/runway-lengths.ts` (7,523 airports, loaded lazily); a note says they are not declared distances.
+- `calculate_pet`: `alternates` (2–12, in route order) gives an equal-time point between each consecutive pair, diverting direct; `scenarios` (1–6: name, ground speeds onward and back, optional fuel flow) gives one per scenario, the fuel to divert, and `criticalScenario`. The result keeps its fields and adds `etps`. Ground speeds alone work as before.
+- SIGWX for long-haul routes: `chartArea` in `analyze_sigwx_charts` and `get_weather_chart` takes `nat` (AWC North Atlantic, FL100–450), any WAFS area letter (`a` `b1` `c` `d` `e` `f` `g` `h` `i` `j` `m`: AWC's high-level chart, FL250 and up) and `auto` (the smallest high-level area holding every route point; the call fails when none does). The briefing uses the WAFS area of a flight outside Europe and the Middle East for both its SIGWX and wind charts (area H for EGLL–KJFK).
+
+### Changed
+
+- Briefing winds: a route whose points are more than 150 NM apart on average is sampled about every 150 NM (at most 59 positions plus the alternate), fetched 20 at a time; before, at most 19 route points were used, so an oceanic DCT had two.
+- Open-Meteo (`get_winds_aloft`, `get_weather_forecast`, the briefing): a request answered HTTP 429 or 503 is retried once, after `Retry-After` (at most 5 s) or 1 s, before failing.
+
 ## [3.1.5] - 2026-12-13
 
 ### Added

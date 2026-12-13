@@ -122,6 +122,14 @@ export async function loadAirports(): Promise<Airport[]> {
   return airports;
 }
 
+let runwayLengths: Readonly<Record<string, number>> | undefined;
+
+/** Longest open runway of each bundled airport, feet (OurAirports runways, ~100 KB). */
+export async function loadRunwayLengths(): Promise<Readonly<Record<string, number>>> {
+  runwayLengths ??= (await import("./runway-lengths")).LONGEST_RUNWAY_FT;
+  return runwayLengths;
+}
+
 /**
  * The waypoint database (~5 MB). Entries at exactly 0°N 0°E are left out: they are placeholders for
  * a missing position (550 VHF navaids in the snapshot), not real points.

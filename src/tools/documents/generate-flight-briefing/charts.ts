@@ -1,21 +1,30 @@
 // The briefing's weather charts, when the caller passed none: the SIGWX chart for each area the flight
 // touches (EUR, Middle East) and the WAFS wind/temperature chart nearest the cruise level (WAFC London
-// for Europe, NOAA AWC area C when the flight touches the Middle East), fetched from
-// the allowlisted chart hosts and embedded. A stale or unreachable chart is shown as a link with why.
+// for Europe, NOAA AWC area C when the flight touches the Middle East). A flight with an airport
+// elsewhere gets the high-level SIGWX and wind charts of the smallest WAFS area holding its airports.
+// Fetched from the allowlisted chart hosts and embedded; a stale or unreachable chart is shown as a
+// link with why.
 
 import { fetchChartImage } from "../../../utils/weather/chart-image";
+import { findBundledAirport } from "../../airspace/shared/airport-lookup";
 import {
   sigwxCandidates,
   staleChartReason,
   type SigwxChart,
+  type SigwxChartArea,
 } from "../../weather/shared/sigwx-charts";
 import { chartsHtml, type RenderedChart } from "../../weather/generate-weather-charts/html";
 import { AWC_WIND_FLIGHT_LEVELS, expectedAwcWindChart } from "../../weather/shared/awc-wind-charts";
 import { windsAloftChart } from "../../weather/shared/ippc-wind-charts";
-import { nearestLevel } from "../../weather/shared/wind-chart-areas";
+import {
+  AWC_WIND_AREAS,
+  nearestLevel,
+  smallestAwcArea,
+  type AwcWindArea,
+} from "../../weather/shared/wind-chart-areas";
 import type { FlightInput } from "../shared/flight-schema";
 
-type ChartArea = "eur" | "middle_east";
+type ChartArea = SigwxChartArea;
 
 export interface BriefingCharts {
   formattedHtml: string;
@@ -23,16 +32,32 @@ export interface BriefingCharts {
   notes: string[];
 }
 
-/** SIGWX areas for the flight's airports by ICAO region: Europe (B, E, L, U), Middle East (H, O, LL, LC). */
-export function chartAreas(flight: FlightInput): ChartArea[] {
+/** Regional charts for an airport: EUR (B, E, L, U) and Middle East (H, O, LL, LC); LL and LC get both. */
+const regionalAreas = (icao: string): ChartArea[] => [
+  ...(/^[BELU]/.test(icao) ? (["eur"] as const) : []),
+  ...(/^(H|O|LL|LC)/.test(icao) ? (["middle_east"] as const) : []),
+];
+
+/**
+ * SIGWX areas for the flight's airports: by ICAO region when every one is in Europe (B, E, L, U) or the
+ * Middle East (H, O, LL, LC); otherwise the smallest WAFS high-level area holding them all (none when
+ * an airport is not in the bundled data or no area holds them).
+ */
+export async function chartAreas(flight: FlightInput): Promise<ChartArea[]> {
   const icaos = [flight.departureIcao, flight.destinationIcao].filter((icao) => icao !== "ZZZZ");
-  const areas = new Set<ChartArea>();
-  for (const icao of icaos) {
-    if (/^[BELU]/.test(icao)) areas.add("eur");
-    if (/^(H|O|LL|LC)/.test(icao)) areas.add("middle_east");
-  }
-  return [...areas];
+  const regional = icaos.map(regionalAreas);
+  if (regional.every((areas) => areas.length > 0)) return [...new Set(regional.flat())];
+  const airports = await Promise.all(
+    [...icaos, flight.alternateIcao ?? "ZZZZ"].map((icao) => findBundledAirport(icao)),
+  );
+  const isEachFound = airports.slice(0, icaos.length).every((airport) => airport !== undefined);
+  const found = airports.filter((airport) => airport !== undefined);
+  const area = isEachFound ? smallestAwcArea(found) : null;
+  return area ? [area] : [];
 }
+
+const isWafsArea = (area: ChartArea): area is AwcWindArea =>
+  (AWC_WIND_AREAS as readonly string[]).includes(area);
 
 async function rendered(
   chart: { title: string; url: string; validTime?: string; source: string; description?: string },
@@ -67,18 +92,22 @@ async function sigwxChart(area: ChartArea, time: Date, now: Date): Promise<Rende
 
 const levelText = (level: number) => `FL${String(level).padStart(3, "0")}`;
 
-/** WAFC London's EUR/NAT chart for Europe; NOAA AWC area C when the flight touches the Middle East. */
+/**
+ * WAFC London's EUR/NAT chart for Europe; NOAA AWC area C when the flight touches the Middle East, or
+ * the flight's own WAFS area elsewhere.
+ */
 async function windChart(
   flightLevel: number,
   areas: ChartArea[],
   times: { time: Date; now: Date },
 ) {
-  if (areas.includes("middle_east")) {
+  const wafs = areas.find(isWafsArea) ?? (areas.includes("middle_east") ? "c" : null);
+  if (wafs) {
     const level = nearestLevel(AWC_WIND_FLIGHT_LEVELS, flightLevel);
-    const { url, validUtc } = expectedAwcWindChart("c", level, times);
+    const { url, validUtc } = expectedAwcWindChart(wafs, level, times);
     return rendered(
       {
-        title: `Wind and temperature ${levelText(level)}, WAFS area C`,
+        title: `Wind and temperature ${levelText(level)}, WAFS area ${wafs.toUpperCase()}`,
         url,
         validTime: validUtc.toISOString().replace(".000Z", "Z"),
         source: "WAFC Washington via NOAA AWC",
@@ -107,9 +136,11 @@ export async function briefingCharts(
   options: { time: Date; flightLevel: number | null; now: Date },
 ): Promise<BriefingCharts> {
   const { time, flightLevel, now } = options;
-  const areas = chartAreas(flight);
+  const areas = await chartAreas(flight);
   if (areas.length === 0)
-    throw new Error("charts are published for Europe and the Middle East only");
+    throw new Error(
+      "no single WAFS chart area holds the departure and destination, or one is not in the bundled airports; pass weatherCharts from get_weather_chart",
+    );
   const wanted = [
     ...areas.map((area) => sigwxChart(area, time, now)),
     flightLevel === null ? Promise.resolve(null) : windChart(flightLevel, areas, { time, now }),

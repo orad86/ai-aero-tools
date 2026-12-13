@@ -8,9 +8,12 @@ export const calculatePetTool = defineTool({
   name: "calculate_pet",
   description:
     "Point of equal time (PET): where continuing to the destination and returning to the departure take the same time. " +
-    "Inputs: routePoints (departure to destination) and the outbound and inbound ground speeds (wind-corrected). " +
-    "Returns position, nearestIdentifier, distanceFromDepartureNm, distanceToDestinationNm, timeToDestinationMin, timeToDepartureMin, percentAlongRoute, totalDistanceNm. " +
-    "Pairs well with: calculate_pnr, calculate_e6b (ground speeds).",
+    "Inputs: routePoints (departure to destination) and the outbound and inbound ground speeds (wind-corrected), or scenarios " +
+    "(name, groundSpeedOnwardKt, groundSpeedBackKt, optional fuelFlowPph: e.g. engine out, depressurised); optional alternates " +
+    "(identifier, latitude, longitude, in route order) for an equal-time point (ETP) between each consecutive pair, diverting direct. " +
+    "Returns position, nearestIdentifier, distanceFromDepartureNm, distanceToDestinationNm, timeToDestinationMin, timeToDepartureMin, percentAlongRoute, totalDistanceNm, " +
+    "and etps (from, to, per scenario position, distances, timeMin and critical fuelLbs, and the criticalScenario). " +
+    "Pairs well with: calculate_pnr, calculate_e6b (ground speeds), find_nearby_airports (alternates by runway length).",
   input: calculatePetInput,
   example: {
     routePoints: [

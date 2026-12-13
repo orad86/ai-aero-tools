@@ -159,7 +159,7 @@ Example:
 
 ### `analyze_sigwx_charts`
 
-Returns the WAFS significant weather (SIGWX) chart for a route as an image for you to read, with a reading guide naming the route, plus the official SIGMETs in force near it. Inputs: routePoints, optional chartArea (eur = EUR FL100-450 from NOAA AWC, falling back to WAFC London via en.vedur.is; middle_east = NOAA AWC Middle East), validTimeUtc, sigmetRadiusNm, includeImage (false: URL and metadata only). A chart file not updated for over 30 hours is skipped as stale. Returns chart (url, area, levels, issuer, lastModifiedUtc), images, readingGuide, sigmets and notes. Read the chart's printed valid time. Pairs well with: get_weather_chart, detect_weather_hazards, generate_weather_charts.
+Returns the WAFS significant weather (SIGWX) chart for a route as an image for you to read, with a reading guide naming the route, plus the official SIGMETs in force near it. Inputs: routePoints, optional chartArea (eur = EUR FL100-450 from NOAA AWC, falling back to WAFC London via en.vedur.is; middle_east = NOAA AWC Middle East; nat = North Atlantic FL100-450; a-m = a WAFS high-level area, FL250 and up; auto = the smallest high-level area holding the route, for long-haul), validTimeUtc, sigmetRadiusNm, includeImage (false: URL and metadata only). A chart file not updated for over 30 hours is skipped as stale. Returns chart (url, area, levels, issuer, lastModifiedUtc), images, readingGuide, sigmets and notes. Read the chart's printed valid time. Pairs well with: get_weather_chart, detect_weather_hazards, generate_weather_charts.
 
 - **Requires:** no key
 - **Calls:** `aviationweather.gov`, `en.vedur.is`
@@ -170,7 +170,7 @@ Returns the WAFS significant weather (SIGWX) chart for a route as an image for y
 | `routePoints[].latitude` | number -90–90 | yes |  | Latitude, decimal degrees (-90 to 90) |
 | `routePoints[].longitude` | number -180–180 | yes |  | Longitude, decimal degrees (-180 to 180) |
 | `routePoints[].identifier` | string 1–12 chars |  |  | Waypoint or airport identifier, e.g. LLBG |
-| `chartArea` | `"eur"` \| `"middle_east"` |  | `"eur"` | SIGWX chart: eur = ICAO area EUR (FL100-450; NOAA AWC, then WAFC London via en.vedur.is); middle_east = NOAA AWC Middle East mid-level |
+| `chartArea` | `"eur"` \| `"middle_east"` \| `"nat"` \| `"a"` \| `"b1"` \| `"c"` \| `"d"` \| `"e"` \| `"f"` \| `"g"` \| `"h"` \| `"i"` \| `"j"` \| `"m"` \| `"auto"` |  | `"eur"` | SIGWX chart: eur = ICAO area EUR (FL100-450; NOAA AWC, then WAFC London via en.vedur.is); middle_east = NOAA AWC Middle East (FL100-450); nat = North Atlantic (FL100-450); a, b1, c, d, e, f, g, h, i, j, m = the WAFS high-level chart of that ICAO area (FL250 and up; h = North Atlantic, i = North Pacific, m = Pacific, d = Asia, e = Asia-Australia); auto = the smallest high-level area holding every route point (long-haul routes) |
 | `validTimeUtc` | string (date-time) |  |  | Time of interest, ISO-8601 UTC (default: the current time); picks the en.vedur.is EUR slot when the AWC chart is unavailable. Compare it with reading.validTime |
 | `includeImage` | boolean |  | `true` | Return the chart image (default true). false returns its URL and metadata only, for clients that cannot show images |
 | `sigmetRadiusNm` | number 0–200 |  | `50` | Include SIGMETs whose area comes within this distance of a route point, nautical miles (default 50) |
@@ -196,7 +196,7 @@ Example:
 
 ### `get_weather_chart`
 
-Fetches official WAFS charts and returns them as images for you to read, with a reading guide. chart sigwx: the significant weather chart FL100-450 (chartArea eur or middle_east; NOAA AWC, then WAFC London). chart winds_aloft: wind/temperature charts for 1-3 flightLevels (nearest published level) along routePoints: WAFC London EUR/NAT (ippc.no) when every point is on it, otherwise the smallest NOAA AWC WAFS area holding them (or give area); FL050-FL630. Picks the chart valid nearest validTimeUtc (default: the current time). Returns charts (title, url, source, area, flightLevel, runUtc, validUtc, lastModifiedUtc), images (PNG/GIF), readingGuide and notes. includeImage false returns URLs and metadata only. Read the valid time printed on each chart. Pairs well with: get_winds_aloft, analyze_sigwx_charts, generate_weather_charts.
+Fetches official WAFS charts and returns them as images for you to read, with a reading guide. chart sigwx: the significant weather chart (chartArea eur, middle_east or nat: FL100-450, NOAA AWC, then WAFC London for eur; a-m: a WAFS high-level area, FL250 and up; auto: the smallest high-level area holding routePoints, for long-haul). chart winds_aloft: wind/temperature charts for 1-3 flightLevels (nearest published level) along routePoints: WAFC London EUR/NAT (ippc.no) when every point is on it, otherwise the smallest NOAA AWC WAFS area holding them (or give area); FL050-FL630. Picks the chart valid nearest validTimeUtc (default: the current time). Returns charts (title, url, source, area, flightLevel, runUtc, validUtc, lastModifiedUtc), images (PNG/GIF), readingGuide and notes. includeImage false returns URLs and metadata only. Read the valid time printed on each chart. Pairs well with: get_winds_aloft, analyze_sigwx_charts, generate_weather_charts.
 
 - **Requires:** no key
 - **Calls:** `ippc.no`, `vedur.is`, `aviationweather.gov`
@@ -210,7 +210,7 @@ Fetches official WAFS charts and returns them as images for you to read, with a 
 | `routePoints[].identifier` | string 1–12 chars |  |  | Waypoint or airport identifier, e.g. LLBG |
 | `area` | `"a"` \| `"b1"` \| `"c"` \| `"d"` \| `"e"` \| `"f"` \| `"g"` \| `"h"` \| `"i"` \| `"j"` \| `"m"` |  |  | winds_aloft only: NOAA AWC WAFS area instead of choosing from routePoints (c = Europe-Africa and the Middle East; h = North Atlantic; a = Americas; d, g = Asia) |
 | `flightLevels` | integer 10–630[] 1–3 items |  |  | winds_aloft only, required: 1-3 flight levels, e.g. [100, 340]; each uses the nearest published chart level |
-| `chartArea` | `"eur"` \| `"middle_east"` |  | `"eur"` | sigwx only: eur = ICAO area EUR; middle_east = NOAA AWC Middle East |
+| `chartArea` | `"eur"` \| `"middle_east"` \| `"nat"` \| `"a"` \| `"b1"` \| `"c"` \| `"d"` \| `"e"` \| `"f"` \| `"g"` \| `"h"` \| `"i"` \| `"j"` \| `"m"` \| `"auto"` |  | `"eur"` | sigwx only. SIGWX chart: eur = ICAO area EUR (FL100-450; NOAA AWC, then WAFC London via en.vedur.is); middle_east = NOAA AWC Middle East (FL100-450); nat = North Atlantic (FL100-450); a, b1, c, d, e, f, g, h, i, j, m = the WAFS high-level chart of that ICAO area (FL250 and up; h = North Atlantic, i = North Pacific, m = Pacific, d = Asia, e = Asia-Australia); auto = the smallest high-level area holding every route point (long-haul routes) |
 | `validTimeUtc` | string (date-time) |  |  | Time of interest, ISO-8601 UTC (default: the current time); picks the chart valid nearest it |
 | `includeImage` | boolean |  | `true` | Return the chart images (default true). false returns URLs and metadata only, for clients that cannot show images |
 
@@ -867,7 +867,7 @@ Example:
 
 ### `find_nearby_airports`
 
-Find airports within a radius of an airport (icao) or a point (latitude + longitude), from the bundled OurAirports data, with no network. Optional radiusNm (default 50), maxResults, minType and requireScheduledService. Returns airports[] nearest first with type, position, distanceNm, trueBearingDeg and magneticBearingDeg, plus totalFound. Useful for alternates and diversions. Pairs well with: get_airport, get_metar_taf, compare_diversions.
+Find airports within a radius of an airport (icao) or a point (latitude + longitude), from the bundled OurAirports data, with no network. Optional radiusNm (default 50), maxResults, minType, minRunwayLengthFt (longest open runway) and requireScheduledService. Returns airports[] nearest first with type, position, distanceNm, trueBearingDeg, magneticBearingDeg and longestRunwayFt, plus totalFound. Useful for alternates, en-route alternates and diversions. Pairs well with: get_airport, get_metar_taf, compare_diversions.
 
 - **Requires:** no key
 - **Calls:** no network (works offline)
@@ -880,6 +880,7 @@ Find airports within a radius of an airport (icao) or a point (latitude + longit
 | `radiusNm` | number 1–500 |  | `50` | Search radius, nautical miles |
 | `maxResults` | integer 1–50 |  | `10` | Most airports to return |
 | `minType` | `"large_airport"` \| `"medium_airport"` \| `"small_airport"` |  |  | Smallest OurAirports size to include: large_airport, medium_airport or small_airport (heliports and seaplane bases are then left out). Default: every type |
+| `minRunwayLengthFt` | number 1–20000 |  |  | Only airports whose longest open runway is at least this long, feet (OurAirports lengths, not declared distances), e.g. 8000 for a B747 en-route alternate |
 | `requireScheduledService` | boolean |  | `false` | Only airports with scheduled airline service (OurAirports flag) |
 
 Example:
@@ -1176,7 +1177,7 @@ Example:
 
 ### `calculate_pet`
 
-Point of equal time (PET): where continuing to the destination and returning to the departure take the same time. Inputs: routePoints (departure to destination) and the outbound and inbound ground speeds (wind-corrected). Returns position, nearestIdentifier, distanceFromDepartureNm, distanceToDestinationNm, timeToDestinationMin, timeToDepartureMin, percentAlongRoute, totalDistanceNm. Pairs well with: calculate_pnr, calculate_e6b (ground speeds).
+Point of equal time (PET): where continuing to the destination and returning to the departure take the same time. Inputs: routePoints (departure to destination) and the outbound and inbound ground speeds (wind-corrected), or scenarios (name, groundSpeedOnwardKt, groundSpeedBackKt, optional fuelFlowPph: e.g. engine out, depressurised); optional alternates (identifier, latitude, longitude, in route order) for an equal-time point (ETP) between each consecutive pair, diverting direct. Returns position, nearestIdentifier, distanceFromDepartureNm, distanceToDestinationNm, timeToDestinationMin, timeToDepartureMin, percentAlongRoute, totalDistanceNm, and etps (from, to, per scenario position, distances, timeMin and critical fuelLbs, and the criticalScenario). Pairs well with: calculate_pnr, calculate_e6b (ground speeds), find_nearby_airports (alternates by runway length).
 
 - **Requires:** no key
 - **Calls:** no network (works offline)
@@ -1187,8 +1188,17 @@ Point of equal time (PET): where continuing to the destination and returning to 
 | `routePoints[].latitude` | number -90–90 | yes |  | Latitude, decimal degrees (-90 to 90) |
 | `routePoints[].longitude` | number -180–180 | yes |  | Longitude, decimal degrees (-180 to 180) |
 | `routePoints[].identifier` | string 1–12 chars |  |  | Waypoint or airport identifier, e.g. LLBG |
-| `groundSpeedOutboundKt` | number >0–1000 | yes |  | Ground speed toward the destination, knots (TAS corrected for wind) |
-| `groundSpeedInboundKt` | number >0–1000 | yes |  | Ground speed back toward the departure, knots (TAS corrected for wind) |
+| `groundSpeedOutboundKt` | number >0–1000 |  |  | Ground speed toward the destination, knots (TAS corrected for wind) |
+| `groundSpeedInboundKt` | number >0–1000 |  |  | Ground speed back toward the departure, knots (TAS corrected for wind) |
+| `alternates` | object[] 2–12 items |  |  | Diversion airports in route order (e.g. EINN, BIKF, CYQX): an equal-time point between each consecutive pair, diverting direct. Omit: departure and destination, along the route |
+| `alternates[].identifier` | string 1–12 chars | yes |  | Waypoint or airport identifier, e.g. LLBG |
+| `alternates[].latitude` | number -90–90 | yes |  | Latitude, decimal degrees (-90 to 90) |
+| `alternates[].longitude` | number -180–180 | yes |  | Longitude, decimal degrees (-180 to 180) |
+| `scenarios` | object[] 1–6 items |  |  | Failure scenarios (e.g. all engines, engine out, depressurised), each with its ground speeds and fuel flow: one ETP each, and the critical one |
+| `scenarios[].name` | string 1–40 chars | yes |  | Scenario name, e.g. engine out or depressurised |
+| `scenarios[].groundSpeedOnwardKt` | number >0–1000 | yes |  | Ground speed toward the next airport (the destination by default), knots, in this scenario |
+| `scenarios[].groundSpeedBackKt` | number >0–1000 | yes |  | Ground speed toward the previous airport (the departure by default), knots, in this scenario |
+| `scenarios[].fuelFlowPph` | number >0–50000 |  |  | Fuel flow in this scenario, pounds per hour (gives the critical fuel) |
 
 Example:
 

@@ -112,6 +112,43 @@ describe("get_winds_aloft", () => {
     if (!result.success) expect(result.error).toContain("HTTP 400");
   });
 
+  it("retries once after HTTP 503, then answers", async () => {
+    vi.useFakeTimers({ now });
+    let replies = 0;
+    const calls = stubFetch({
+      "/v1/gfs": () =>
+        replies++ === 0
+          ? { status: 503 }
+          : {
+              status: 200,
+              body: [location({ ...level(250, 50, 270, -50), ...level(225, 60, 270, -55) })],
+            },
+    });
+    const pending = getWindsAloft(
+      { points: [{ latitude: 32, longitude: 34.9 }], flightLevel: 340 },
+      now,
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    const data = await pending;
+    vi.useRealTimers();
+    expect(calls).toHaveLength(2);
+    expect(data.points[0]?.windSpeedKt).toBe(50);
+  });
+
+  it("gives up after a second HTTP 429", async () => {
+    vi.useFakeTimers({ now });
+    const calls = stubFetch({ "/v1/gfs": { status: 429 } });
+    const pending = getWindsAloft(
+      { points: [{ latitude: 32, longitude: 34.9 }], flightLevel: 340 },
+      now,
+    );
+    const outcome = expect(pending).rejects.toThrow("HTTP 429");
+    await vi.advanceTimersByTimeAsync(1_000);
+    await outcome;
+    vi.useRealTimers();
+    expect(calls).toHaveLength(2);
+  });
+
   it("refuses times outside the GFS forecast range", async () => {
     const calls = stubFetch({});
     await expect(

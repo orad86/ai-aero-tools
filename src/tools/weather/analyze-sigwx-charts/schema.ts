@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { identifier, latitude, longitude } from "../../flight-planning/shared/schemas";
+import { SIGWX_AREA_DESCRIPTION, SIGWX_AREA_OPTIONS } from "../shared/sigwx-charts";
 
 export const analyzeSigwxChartsInput = z.object({
   routePoints: z
@@ -8,12 +9,7 @@ export const analyzeSigwxChartsInput = z.object({
     .min(1)
     .max(50)
     .describe("Route or area of interest, in order (1-50 points)"),
-  chartArea: z
-    .enum(["eur", "middle_east"])
-    .default("eur")
-    .describe(
-      "SIGWX chart: eur = ICAO area EUR (FL100-450; NOAA AWC, then WAFC London via en.vedur.is); middle_east = NOAA AWC Middle East mid-level",
-    ),
+  chartArea: z.enum(SIGWX_AREA_OPTIONS).default("eur").describe(SIGWX_AREA_DESCRIPTION),
   validTimeUtc: z.iso
     .datetime({ offset: true })
     .optional()

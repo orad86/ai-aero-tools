@@ -83,18 +83,24 @@ Result (`data`):
 
 ## calculate_pet
 
-Point of equal time (PET): where continuing to the destination and returning to the departure take the same time. Inputs: routePoints (departure to destination) and the outbound and inbound ground speeds (wind-corrected). Returns position, nearestIdentifier, distanceFromDepartureNm, distanceToDestinationNm, timeToDestinationMin, timeToDepartureMin, percentAlongRoute, totalDistanceNm. Pairs well with: calculate_pnr, calculate_e6b (ground speeds).
+Point of equal time (PET): where continuing to the destination and returning to the departure take the same time. Inputs: routePoints (departure to destination) and the outbound and inbound ground speeds (wind-corrected), or scenarios (name, groundSpeedOnwardKt, groundSpeedBackKt, optional fuelFlowPph: e.g. engine out, depressurised); optional alternates (identifier, latitude, longitude, in route order) for an equal-time point (ETP) between each consecutive pair, diverting direct. Returns position, nearestIdentifier, distanceFromDepartureNm, distanceToDestinationNm, timeToDestinationMin, timeToDepartureMin, percentAlongRoute, totalDistanceNm, and etps (from, to, per scenario position, distances, timeMin and critical fuelLbs, and the criticalScenario). Pairs well with: calculate_pnr, calculate_e6b (ground speeds), find_nearby_airports (alternates by runway length).
 
 **Method and limits.** PET distance from departure = D × GS_home / (GS_out + GS_home). The position is interpolated along the great circle of the leg it falls on. Ground speeds are taken as given: work them out with `calculate_e6b` (wind_correction) first.
 
-| Parameter                  | Type              | Required | Description                                                            |
-| -------------------------- | ----------------- | -------- | ---------------------------------------------------------------------- |
-| `routePoints`              | array of objects  | yes      | Route from departure to destination, in order (at least 2 points)      |
-| `routePoints[].latitude`   | number (-90–90)   | yes      | Latitude, decimal degrees (-90 to 90)                                  |
-| `routePoints[].longitude`  | number (-180–180) | yes      | Longitude, decimal degrees (-180 to 180)                               |
-| `routePoints[].identifier` | string            |          | Waypoint or airport identifier, e.g. LLBG                              |
-| `groundSpeedOutboundKt`    | number (>0–1000)  | yes      | Ground speed toward the destination, knots (TAS corrected for wind)    |
-| `groundSpeedInboundKt`     | number (>0–1000)  | yes      | Ground speed back toward the departure, knots (TAS corrected for wind) |
+**ETPs between alternates.** With `alternates`, each consecutive pair (back, onward) gets an ETP per scenario: the point along the route where the direct distance to the back airport at `groundSpeedBackKt` and to the onward airport at `groundSpeedOnwardKt` take the same time. It is found by stepping 400 times along the route for a change of sign in the time difference, then bisecting 40 times; when there is none (alternates out of route order, or one nearer everywhere), the call fails and says so. `fuelLbs` is the time × the scenario's `fuelFlowPph` (null without one). `criticalScenario` is the one needing the most fuel, or the most time when a flow is missing. Without `alternates`, `etps` has one entry: departure ↔ destination along the route. The top-level PET uses the given ground speeds, or the first scenario. No wind, fuel flow or reserve is assumed: diversion profiles, descent and approach fuel, and icing allowances are the caller's.
+
+| Parameter                  | Type                                                                    | Required | Description                                                                                    |
+| -------------------------- | ----------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `routePoints`              | array of objects                                                        | yes      | Route from departure to destination, in order (at least 2 points)                              |
+| `routePoints[].latitude`   | number (-90–90)                                                         | yes      | Latitude, decimal degrees (-90 to 90)                                                          |
+| `routePoints[].longitude`  | number (-180–180)                                                       | yes      | Longitude, decimal degrees (-180 to 180)                                                       |
+| `routePoints[].identifier` | string                                                                  |          | Waypoint or airport identifier, e.g. LLBG                                                      |
+| `groundSpeedOutboundKt`    | number (>0–1000)                                                        | \*       | Ground speed toward the destination, knots (TAS corrected for wind)                            |
+| `groundSpeedInboundKt`     | number (>0–1000)                                                        | \*       | Ground speed back toward the departure, knots (TAS corrected for wind)                         |
+| `alternates`               | 2–12 of `{ identifier, latitude, longitude }`                           |          | Diversion airports in route order: an ETP between each consecutive pair                        |
+| `scenarios`                | 1–6 of `{ name, groundSpeedOnwardKt, groundSpeedBackKt, fuelFlowPph? }` |          | Failure scenarios (all engines, engine out, depressurised): one ETP each, and the critical one |
+
+\* Give both ground speeds, or `scenarios`.
 
 Example:
 

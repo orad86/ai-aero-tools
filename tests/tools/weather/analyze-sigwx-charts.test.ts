@@ -4,7 +4,7 @@ const { safeFetchBuffer } = vi.hoisted(() => ({ safeFetchBuffer: vi.fn() }));
 vi.mock("../../../src/utils/safe-fetch", () => ({ safeFetchBuffer }));
 
 import { analyzeSigwxChartsTool } from "../../../src/tools/weather";
-import { sigwxCandidates } from "../../../src/tools/weather/shared/sigwx-charts";
+import { sigwxAreaFor, sigwxCandidates } from "../../../src/tools/weather/shared/sigwx-charts";
 import { clearChartImageCache } from "../../../src/utils/weather/chart-image";
 import { stubFetch } from "../../helpers/stub-fetch";
 import { NOW_S } from "./fixtures";
@@ -121,6 +121,47 @@ describe("analyze_sigwx_charts", () => {
     expect(sigwxCandidates("middle_east", new Date())).toEqual([
       expect.objectContaining({ area: "Middle East", slotUtc: null }),
     ]);
+  });
+
+  it("serves the North Atlantic and the WAFS high-level areas, and picks one for a long-haul route", async () => {
+    expect(sigwxCandidates("nat", new Date())[0]?.url).toMatch(/F24_sigwx_mid_nat\.gif$/);
+    expect(sigwxCandidates("h", new Date())[0]).toMatchObject({
+      url: expect.stringMatching(/F24_sigwx_hi_h\.gif$/),
+      levels: "high level (FL250 and up)",
+    });
+    const egllKjfk = [
+      { latitude: 51.47, longitude: -0.4543 },
+      { latitude: 55, longitude: -30 },
+      { latitude: 40.6398, longitude: -73.7789 },
+    ];
+    expect(sigwxAreaFor("auto", egllKjfk).area).toBe("h");
+    const klaxRjtt = [
+      { latitude: 33.9425, longitude: -118.408 },
+      { latitude: 35.5523, longitude: 139.78 },
+    ];
+    expect(sigwxAreaFor("auto", klaxRjtt).note).toContain("smallest high-level chart");
+    expect(sigwxAreaFor("eur", egllKjfk)).toEqual({ area: "eur", note: null });
+    expect(() => sigwxAreaFor("auto", [])).toThrow("needs routePoints");
+    const aroundTheWorld = [
+      { latitude: 51, longitude: 0 },
+      { latitude: -33, longitude: 151 },
+      { latitude: 40, longitude: -74 },
+    ];
+    expect(() => sigwxAreaFor("auto", aroundTheWorld)).toThrow("No single SIGWX area");
+  });
+
+  it("reads the high-level chart of the route's area with chartArea auto", async () => {
+    const result = await analyzeSigwxChartsTool.execute({
+      routePoints: [
+        { latitude: 51.47, longitude: -0.4543, identifier: "EGLL" },
+        { latitude: 40.6398, longitude: -73.7789, identifier: "KJFK" },
+      ],
+      chartArea: "auto",
+    });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.chart.url).toMatch(/F24_sigwx_hi_h\.gif$/);
+    expect(result.data.notes[0]).toContain("SIGWX area H");
   });
 
   it("fails when no chart loads", async () => {

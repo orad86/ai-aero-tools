@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { identifier, latitude, longitude } from "../../flight-planning/shared/schemas";
+import { SIGWX_AREA_DESCRIPTION, SIGWX_AREA_OPTIONS } from "../shared/sigwx-charts";
 import { AWC_WIND_AREAS } from "../shared/wind-chart-areas";
 
 export const chartPoint = z.object({ latitude, longitude, identifier: identifier.optional() });
@@ -34,9 +35,9 @@ export const getWeatherChartInput = z
         "winds_aloft only, required: 1-3 flight levels, e.g. [100, 340]; each uses the nearest published chart level",
       ),
     chartArea: z
-      .enum(["eur", "middle_east"])
+      .enum(SIGWX_AREA_OPTIONS)
       .default("eur")
-      .describe("sigwx only: eur = ICAO area EUR; middle_east = NOAA AWC Middle East"),
+      .describe(`sigwx only. ${SIGWX_AREA_DESCRIPTION}`),
     validTimeUtc: z.iso
       .datetime({ offset: true })
       .optional()
