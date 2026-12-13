@@ -28,6 +28,10 @@ export const airwaySchema = z
   .regex(/^[A-Za-z]{1,3}[0-9]{1,4}[A-Za-z]?$/, "an airway designator such as UL53")
   .transform((value) => value.toUpperCase());
 
+/** Note for a route through UK or Irish free-route airspace. */
+export const FREE_ROUTE_NOTE =
+  "Free-route airspace: the DCT legs through UK and Irish free-route airspace join published FRA points (entry, intermediate, exit, arrival and departure connecting) inside each area's levels (UK FL245/FL255 and up, Ireland FL075 and up, the oceanic transition areas FL055 and up). Route Availability Document (RAD) restrictions, cross-border directs and other states' free-route airspace are not checked: validate the route with the flight planning system (IFPS).";
+
 /** Note shared by the airway tools: which altitude limits the graph has. */
 export const AIRWAY_LIMITS_NOTE =
   "Altitude limits: US airways (FAA NASR) carry their minimum enroute and maximum authorised altitudes; elsewhere the bundled airway graph has upper limits only. Check the AIP.";

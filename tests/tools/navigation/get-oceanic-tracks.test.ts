@@ -137,12 +137,14 @@ describe("get_oceanic_tracks", () => {
     expect(notes).toMatch(/North American Routes not in the bundled data: N999Z\./);
   });
 
-  // The North American side; the European side joins free-route airspace (see the tools guide).
-  it("routes every track of the day to and from New York on the published routes", async () => {
+  // North American Routes on one side, UK and Irish free-route airspace on the other.
+  it("routes every track of the day between London and New York without a long detour", async () => {
     const data = await ok({});
     for (const track of data.messages.flatMap((message) => message.tracks)) {
       const waypoints =
-        track.direction === "west" ? [...track.waypoints, "KJFK"] : ["KJFK", ...track.waypoints];
+        track.direction === "west"
+          ? ["EGLL", ...track.waypoints, "KJFK"]
+          : ["KJFK", ...track.waypoints, "EGLL"];
       const result = await findEnrouteRouteTool.execute({ waypoints, cruiseLevel: "F350" });
       expect(result.success, track.id).toBe(true);
       if (result.success)

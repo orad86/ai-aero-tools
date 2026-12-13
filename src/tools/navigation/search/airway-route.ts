@@ -41,6 +41,8 @@ export interface RouteLeg {
   to: RouteEndpoint;
   /** Airway flown, or null for a direct leg. */
   airway: string | null;
+  /** A direct leg of UK or Irish free-route airspace (airway "DCT"). */
+  isFreeRoute?: boolean;
 }
 
 export interface AirwayRouteResult {
@@ -61,7 +63,8 @@ function reconstruct(cameFrom: Map<string, { from: string; edge: Edge }>, end: s
   for (let link = cameFrom.get(cursor); link; link = cameFrom.get(cursor)) {
     const from = graphEndpoint(link.from);
     const to = graphEndpoint(cursor);
-    if (from && to) legs.unshift({ from, to, airway: link.edge.awy });
+    const freeRoute = link.edge.type === "fra" ? { isFreeRoute: true } : {};
+    if (from && to) legs.unshift({ from, to, airway: link.edge.awy, ...freeRoute });
     cursor = link.from;
   }
   return legs;

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { identifierSchema } from "../shared/schema";
 
-export const AIRWAY_TYPES = ["jet", "victor", "tango", "rnav", "nar", "other"] as const;
+export const AIRWAY_TYPES = ["jet", "victor", "tango", "rnav", "nar", "fra", "other"] as const;
 
 export const findEnrouteRouteInput = z.object({
   waypoints: z
@@ -59,7 +59,7 @@ export const findEnrouteRouteInput = z.object({
     .min(1)
     .optional()
     .describe(
-      "Only these airway types, as the source classified them (segments of unknown type are kept)",
+      "Only these airway types, as the source classified them (fra: UK and Irish free-route direct legs; segments of unknown type are kept)",
     ),
 });
 

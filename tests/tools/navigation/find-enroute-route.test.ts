@@ -50,11 +50,12 @@ describe("find_enroute_route", () => {
   });
 
   it("falls back to a direct leg, with a note, where no airway is near either end", async () => {
-    const result = await findEnrouteRouteTool.execute({ waypoints: ["BEDRA", "NASBA"] });
+    // Two points in the North Pacific, west of Midway: no airway within 200 nm.
+    const result = await findEnrouteRouteTool.execute({ waypoints: ["DEWOP", "EMNAK"] });
     expect(result.success).toBe(true);
     if (!result.success) return;
     expect(result.data.isDirectFallback).toBe(true);
-    expect(result.data.routeString).toBe("BEDRA DCT NASBA");
+    expect(result.data.routeString).toBe("DEWOP DCT EMNAK");
     expect(result.data.notes.join(" ")).toMatch(/flown direct \(DCT\): No airway fix/);
   });
 

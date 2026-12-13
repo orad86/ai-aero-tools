@@ -11,13 +11,16 @@
 //       FIX_BASE.csv, NAV_BASE.csv     positions
 //     https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/
 //   - UK AIP ENR 4.4 and Irish AIP ENR 4.4 (eAIP HTML): the North Atlantic oceanic entry, exit and
-//     landfall points of the Shanwick, Shannon and Scottish boundaries.
+//     landfall points of the Shanwick, Shannon and Scottish boundaries, and every free-route point.
+//   - UK AIP ENR 2.2 and Irish AIP ENR 2.2: the free-route areas (scripts/free-route-airspace.ts).
 //
 // Usage:
 //   npx tsx scripts/build-airway-supplement.ts --nasr <dir with the FIX, NAV, AWY and PFR CSV files> \
-//     --uk <EG-ENR-4.4-en-GB.html> --ie <EI-ENR-4.4-en-IE.html> --cycle 2026-11-26
+//     --uk <EG-ENR-4.4-en-GB.html> --ie <EI-ENR-4.4-en-IE.html> \
+//     --uk-enr22 <EG-ENR-2.2-en-GB.html> --ie-enr22 <EI-ENR-2.2-en-IE.html> --cycle 2026-11-26
 //
-// Output: { meta, points: { key: [lat, lon] }, segments: [from, to, airway, nm, type, minFL, maxFL, oneWay][] }.
+// Output: { meta, points: { key: [lat, lon] }, segments: [from, to, airway, nm, type, minFL, maxFL, oneWay][],
+//   fra: [{ name, minFL, maxFL, links: { from: "to to …" } }] }: each free-route link is a one-way DCT.
 // The graph is keyed by bare identifier. A point keeps its name as key unless the snapshot already
 // uses the name for another place on its airways: then its key is "<name>~2" (shown as <name>).
 // A name the snapshot has only off its airways, somewhere else, takes the position given here.
@@ -27,6 +30,7 @@ import { join, resolve } from "node:path";
 
 import { AIRWAY_GRAPH } from "../src/data/airway-graph";
 import { distanceNm } from "../src/utils/geodesy";
+import { fraLinks, fraRoles, irishFra, ukFra, type FraPoint } from "./free-route-airspace";
 
 const OUTPUT = resolve(__dirname, "../src/data/airway-supplement.json");
 /** An AIP point is a North Atlantic boundary point when its remarks say so, or it lies this far west. */
@@ -231,6 +235,24 @@ function addNatPoints(paths: string[], keys: Keys): void {
   }
 }
 
+/** Every point with a free-route role in the AIP pages (the first page wins a name), keyed into the graph. */
+function fraPoints(paths: string[], keys: Keys): FraPoint[] {
+  const byName = new Map<string, { position: Position; roles: string }>();
+  for (const path of paths) {
+    for (const [name, { position, remarks }] of aipPoints(path)) {
+      const roles = fraRoles(remarks);
+      const known = byName.get(name);
+      if (known && apartNm(known.position, position) <= SAME_POINT_NM)
+        known.roles = [...new Set([...known.roles, ...roles])].sort().join("");
+      else if (!known && roles) byName.set(name, { position, roles });
+    }
+  }
+  return [...byName].map(([name, { position, roles }]) => {
+    const key = keys.keyOf(name, position, true) ?? name;
+    return { key, position: keys.positionOf(key), roles };
+  });
+}
+
 function main(): void {
   const nasrDir = argument("nasr");
   const nasr = nasrPositions(nasrDir);
@@ -238,23 +260,31 @@ function main(): void {
   const airways = airwaySegments(nasrDir, nasr, keys);
   const nars = narSegments(nasrDir, nasr, keys);
   addNatPoints([argument("uk"), argument("ie")], keys);
+  const uk = ukFra(argument("uk-enr22"));
+  const fra = fraLinks(
+    [...uk.areas, ...irishFra(argument("ie-enr22"))],
+    uk.zones,
+    fraPoints([argument("uk"), argument("ie")], keys),
+  );
   const output = {
     meta: {
       builtAt: new Date().toISOString(),
       cycle: argument("cycle"),
       sources: [
         "FAA NASR 28-day subscription (public domain): airways (AWY) and North American Routes (PFR)",
-        "UK AIP ENR 4.4 and Irish AIP ENR 4.4: North Atlantic entry, exit and landfall points",
+        "UK AIP ENR 4.4 and Irish AIP ENR 4.4: North Atlantic entry, exit and landfall points, free-route points",
+        "UK AIP ENR 2.2 and Irish AIP ENR 2.2: free-route areas and Planning Zones",
       ],
       format:
-        "segments: [from, to, airway, nm, type, minFL, maxFL, oneWay]; a key name~2 is shown as name",
+        "segments: [from, to, airway, nm, type, minFL, maxFL, oneWay]; fra links: one-way DCT legs; a key name~2 is shown as name",
     },
     points: Object.fromEntries(Object.entries(keys.points).sort(([a], [b]) => a.localeCompare(b))),
     segments: [...airways, ...nars],
+    fra,
   };
   writeFileSync(OUTPUT, `${JSON.stringify(output)}\n`);
   console.log(
-    `airway-supplement.json: ${String(Object.keys(keys.points).length)} points (${String(keys.renamed())} as name~2), ${String(airways.length)} airway and ${String(nars.length)} NAR segments`,
+    `airway-supplement.json: ${String(Object.keys(keys.points).length)} points (${String(keys.renamed())} as name~2), ${String(airways.length)} airway and ${String(nars.length)} NAR segments; free-route links: ${fra.map((area) => `${area.name} ${String(Object.values(area.links).reduce((sum, to) => sum + to.split(" ").length, 0))}`).join(", ")}`,
   );
 }
 

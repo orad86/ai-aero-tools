@@ -2,7 +2,7 @@
 
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { loadAirwayGraph, loadWaypoints } from "../../../src/data/loaders";
+import { getAirwayGraph, loadAirwayGraph, loadWaypoints } from "../../../src/data/loaders";
 import { findAirwayRoute } from "../../../src/tools/navigation/search/airway-route";
 import { findCvfrPath } from "../../../src/tools/navigation/search/cvfr-route";
 import { resolvePoint, resolveRoute } from "../../../src/tools/navigation/shared/resolve-point";
@@ -241,5 +241,31 @@ describe("MinHeap", () => {
       undefined,
     ]);
     expect(heap.isEmpty()).toBe(true);
+  });
+});
+
+describe("free-route airspace in the graph (UK and Irish AIP ENR 2.2 / ENR 4.4)", () => {
+  const freeRouteEdges = (from: string) =>
+    (getAirwayGraph().edges[from] ?? []).filter((edge) => edge.type === "fra");
+  const incoming = (to: string) =>
+    Object.values(getAirwayGraph().edges).filter((edges) =>
+      edges.some((edge) => edge.type === "fra" && edge.to === to),
+    ).length;
+
+  it("links points one way by their FRA roles: from E, D or I to I, X or A", () => {
+    // ABBEW is an arrival connecting point (A), BUCGO a departure connecting point (D).
+    expect(freeRouteEdges("ABBEW")).toEqual([]);
+    expect(incoming("ABBEW")).toBeGreaterThan(0);
+    expect(freeRouteEdges("BUCGO").length).toBeGreaterThan(0);
+    expect(incoming("BUCGO")).toBe(0);
+  });
+
+  it("limits each link to its area's levels, as DCT", () => {
+    // ABEVI is in the Scottish FRA (FL255-FL660), DOGAL on the Irish oceanic boundary.
+    expect(freeRouteEdges("ABEVI").every((edge) => edge.minFL === 255 && edge.maxFL === 660)).toBe(
+      true,
+    );
+    expect(new Set(freeRouteEdges("DOGAL").map((edge) => edge.minFL))).toEqual(new Set([55, 75]));
+    expect(freeRouteEdges("DOGAL").every((edge) => edge.awy === "DCT" && edge.dist > 0)).toBe(true);
   });
 });

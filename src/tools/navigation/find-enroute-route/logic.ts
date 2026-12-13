@@ -15,7 +15,7 @@ import {
   type RoutePoint,
 } from "../shared/route-legs";
 import { cruiseLevelFt } from "../shared/flight-levels";
-import { AIRWAY_LIMITS_NOTE } from "../shared/schema";
+import { AIRWAY_LIMITS_NOTE, FREE_ROUTE_NOTE } from "../shared/schema";
 import { avoidanceFor, checkLegs, checkPoints } from "./avoid";
 import type { FindEnrouteRouteInput } from "./schema";
 
@@ -123,6 +123,7 @@ export async function findEnrouteRoute(
     notes: [
       ...notes,
       ...(avoidance ? [avoidance.note] : []),
+      ...(legs.some((leg) => leg.isFreeRoute) ? [FREE_ROUTE_NOTE] : []),
       AIRWAY_LIMITS_NOTE,
       ...magneticNotes(date, output),
       ...staleDataNotes(metadata),
