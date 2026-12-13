@@ -263,11 +263,11 @@ const { data } = await handlers.generate_flight_briefing({
 
 ## Navigation & Routing
 
-**Bundled data, no network** (except the terrain tiles of `calculate_minimum_safe_altitude`; `generate_nav_log` uses no data at all). The airway graph and the waypoint database are frozen snapshots: their source, airac.net, is discontinued. The graph has fixes and airways worldwide but is most complete for Europe, the Middle East and North Africa; elsewhere (the US, for example) airways can be missing or disconnected, and a route leg then falls back to direct. It has upper limits only, no lower limits or minimum enroute altitudes. Entries at exactly 0°N 0°E (placeholders for a missing position) are dropped on load.
+**Bundled data, no network** (except the terrain tiles of `calculate_minimum_safe_altitude`; `generate_nav_log` uses no data at all). The airway graph and the waypoint database are frozen snapshots: their source, airac.net, is discontinued. The graph has fixes and airways worldwide but is most complete for Europe, the Middle East, North Africa and Asia; elsewhere (the US, for example) airways can be missing or disconnected, so a route can be longer than the one ATC would give (a note says so when it is more than 25 % longer than the great circle). The oceanic routes and North Atlantic entry points the snapshot lacks come from `oceanic.json` (FAA NASR, UK and Irish AIP). It has upper limits only, no lower limits or minimum enroute altitudes. Entries at exactly 0°N 0°E (placeholders for a missing position) are dropped on load.
 
 **Point kinds.** The waypoint database's own type labels are unreliable, so each entry's `kind` follows the ICAO naming rules: five-letter name-codes are fixes (Annex 11, Appendix 2), two- or three-letter identifiers are navaids (`ndb` or `vhf_navaid`; the data does not tell VOR, DME and TACAN apart), and a four-character identifier in the airport database is an `airport`. Israeli CVFR points have kind `cvfr`. Many identifiers exist in several places: a radius search or a `latitude`/`longitude` ranks them, and a route takes the copy nearest the neighbouring point (and says so in `notes`).
 
-**Magnetic values** come from the World Magnetic Model WMM2025 (NOAA NCEI / BGS, public domain), valid 2025.0–2030.0; outside that window they are `null`. Magnetic = true − variation (east positive). A leg's variation is taken at its midpoint.
+**Magnetic values** come from the World Magnetic Model WMM2025 (NOAA NCEI / BGS, public domain), valid 2025.0–2030.0; outside that window, and in the WMM blackout zone near the magnetic poles (horizontal field below 2,000 nT), they are `null`. Magnetic = true − variation (east positive). A leg's variation is taken at its midpoint.
 
 **Metadata.** Every result has `notes` and `metadata: { sources: DataProvenance[], magneticModel }`; staleness warnings are repeated in `notes`.
 
@@ -282,20 +282,23 @@ type DataProvenance = {
 
 ### `find_enroute_route`
 
-Shortest airway route through two or more points: A\* over the bundled airway graph, leg by leg. An endpoint that is not on the graph (an airport, usually), or whose same-named graph fix is more than 5 nm away (the graph is keyed by bare identifier), joins the nearest usable airway fix within 200 nm by a direct leg. No SIDs or STARs.
+Shortest airway route through two or more points: A\* over the bundled airway graph, leg by leg. An endpoint that is not on the graph (an airport, usually), or whose same-named graph fix is more than 5 nm away (the graph is keyed by bare identifier), joins an airway fix within 200 nm by a direct leg: of the eight nearest, the pair at the two ends that share a connected piece of the graph and give the shortest route. Where no airway connects the two sides (an ocean), each side is flown on its airways toward the other and the gap is flown direct. No SIDs or STARs.
 
-| Parameter          | Type                                                | Notes                                                                                                                            |
-| ------------------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `waypoints`        | 2–20 identifiers                                    | Airport ICAO codes, fixes or navaids, in order; not the same point twice in a row                                                |
-| `cruiseAltitudeFt` | 1,000–60,000?                                       | Leaves out segments whose published upper limit is lower. If that leaves no path, the leg ignores the limits and `notes` says so |
-| `airwayTypes`      | array of `jet`, `victor`, `tango`, `rnav`, `other`? | Segments of unknown type are kept                                                                                                |
+Oceanic tracks: pass the track's points as waypoints, by name or as coordinates, e.g. a NAT track `["EGLL", "DOGAL", "54N020W", "54N030W", "53N040W", "51N050W", "PORTI", "KJFK"]`. The oceanic legs are flown direct; the airways take over at each coast. The North Pacific fixed routes (R220, R580, A590 …) are in the graph.
+
+| Parameter          | Type                                                | Notes                                                                                                                                    |
+| ------------------ | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `waypoints`        | 2–20 identifiers                                    | Airport ICAO codes, fixes, navaids or coordinates (`55N020W`, `5530N02000W`, ARINC `5520N`), in order; not the same point twice in a row |
+| `cruiseAltitudeFt` | 1,000–60,000?                                       | Leaves out segments whose published upper limit is lower. If that leaves no path, the leg ignores the limits and `notes` says so         |
+| `cruiseLevel`      | `F350`, `A045`, `S1130`, `M0840`?                   | Instead of `cruiseAltitudeFt`. China metric levels are flown at their published flight levels (AIP China ENR 1.7: `S1130` = FL371)       |
+| `airwayTypes`      | array of `jet`, `victor`, `tango`, `rnav`, `other`? | Segments of unknown type are kept                                                                                                        |
 
 Returns `{ routeString, legs, waypoints, totalDistanceNm, isDirectFallback, notes, metadata }`.
 
 - `routeString`: ICAO flight-plan form (Doc 4444, Appendix 2, Item 15): point, airway or `DCT`, point, listing a point only where the airway changes; it starts and ends with the given ends (drop airport codes when filing).
 - `legs[]`: `from`, `to`, `via` (airway or `DCT`), `distanceNm` (great circle), `trueCourseDeg` (initial, 001–360), `magneticVariationDeg`, `magneticCourseDeg`.
 - `waypoints[]`: every point in order, airway fixes included, as `{ identifier, latitude, longitude }`.
-- `isDirectFallback`: a leg had no airway path and is flown direct. An unknown identifier is an error.
+- `isDirectFallback`: part of the route had no airway and is flown direct (an ocean, or no airway near a point). An unknown identifier is an error.
 
 ```ts
 await handlers.find_enroute_route({ waypoints: ["LCLK", "LGAV"], cruiseAltitudeFt: 35000 });
@@ -364,15 +367,15 @@ await handlers.calculate_minimum_safe_altitude({ latitude: 32.81, longitude: 35.
 
 Exact identifier lookup, or a radius search, over the waypoint database, the airport database and (with `includeCvfr`) the Israeli CVFR points.
 
-| Parameter               | Type                                           | Notes                                                                                       |
-| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `identifier`            | 2–7 letters/digits?                            | Exact match only                                                                            |
-| `latitude`, `longitude` | decimal degrees?                               | Without `identifier`: radius search centre. With it: rank same-named points by distance     |
-| `radiusNm`              | 1–100, default 25                              | Radius search                                                                               |
-| `maxResults`            | 1–50, default 10                               | Radius search                                                                               |
-| `kind`                  | `airport`, `fix`, `ndb`, `vhf_navaid`, `cvfr`? |                                                                                             |
-| `region`                | database region?                               | `EUROPE`, `MIDDLE_EAST`, `AFRICA`, `ASIA`, `CENTRAL_ASIA`, `NORTH_AMERICA`, `SOUTH_AMERICA` |
-| `includeCvfr`           | boolean, default false                         |                                                                                             |
+| Parameter               | Type                                           | Notes                                                                                                          |
+| ----------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `identifier`            | 2–11 letters/digits?                           | Exact match only; coordinates (`55N020W`, `5530N02000W`, ARINC `5520N`) return one point of kind `coordinates` |
+| `latitude`, `longitude` | decimal degrees?                               | Without `identifier`: radius search centre. With it: rank same-named points by distance                        |
+| `radiusNm`              | 1–100, default 25                              | Radius search                                                                                                  |
+| `maxResults`            | 1–50, default 10                               | Radius search                                                                                                  |
+| `kind`                  | `airport`, `fix`, `ndb`, `vhf_navaid`, `cvfr`? |                                                                                                                |
+| `region`                | database region?                               | `EUROPE`, `MIDDLE_EAST`, `AFRICA`, `ASIA`, `CENTRAL_ASIA`, `NORTH_AMERICA`, `SOUTH_AMERICA`                    |
+| `includeCvfr`           | boolean, default false                         |                                                                                                                |
 
 Returns `{ searchType, count, waypoints, notes, metadata }`; each point has `identifier`, `name`, `kind`, `latitude`, `longitude`, `region`, `country`, `magneticVariationDeg`, and `distanceNm` / `bearingDeg` when a position was given. An unknown identifier is an error; an empty radius search is not.
 

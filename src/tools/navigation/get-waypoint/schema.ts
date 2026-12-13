@@ -15,7 +15,7 @@ export const getWaypointInput = z
     identifier: identifierSchema
       .optional()
       .describe(
-        "Identifier to look up, e.g. BALMA (fix), BGN (navaid), LLBG (airport), EVLYM (Israeli CVFR point with includeCvfr)",
+        "Identifier to look up, e.g. BALMA (fix), BGN (navaid), LLBG (airport), EVLYM (Israeli CVFR point with includeCvfr), or coordinates: 55N020W, 5530N02000W (ICAO) or 5520N (ARINC 424)",
       ),
     latitude: latitudeSchema
       .optional()

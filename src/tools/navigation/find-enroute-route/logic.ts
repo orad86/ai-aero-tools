@@ -12,6 +12,7 @@ import {
   type RouteLegOutput,
   type RoutePoint,
 } from "../shared/route-legs";
+import { cruiseLevelFt } from "../shared/flight-levels";
 import { AIRWAY_LIMITS_NOTE } from "../shared/schema";
 import type { FindEnrouteRouteInput } from "./schema";
 
@@ -35,9 +36,13 @@ async function legsBetween(
   notes: string[],
 ): Promise<{ legs: RouteLeg[]; isDirect: boolean }> {
   const result = await findAirwayRoute(ends.from, ends.to, filters);
-  notes.push(...result.notes);
-  if (result.legs) return { legs: result.legs, isDirect: false };
-  notes.push(`${ends.from.identifier} to ${ends.to.identifier} is flown direct (DCT).`);
+  if (result.legs) {
+    notes.push(...result.notes);
+    return { legs: result.legs, isDirect: result.hasDirectGap };
+  }
+  notes.push(
+    `${ends.from.identifier} to ${ends.to.identifier} is flown direct (DCT): ${result.notes.join(" ")}`,
+  );
   return { legs: [{ ...ends, airway: null }], isDirect: true };
 }
 
@@ -54,7 +59,7 @@ export async function findEnrouteRoute(
 ): Promise<EnrouteRouteResult> {
   const { points, notes } = await resolveRoute(input.waypoints, { includeAirwayGraph: true });
   const filters: AirwayFilters = {
-    cruiseAltitudeFt: input.cruiseAltitudeFt,
+    cruiseAltitudeFt: input.cruiseAltitudeFt ?? cruiseLevelFt(input.cruiseLevel) ?? undefined,
     airwayTypes: input.airwayTypes,
   };
   const legs: RouteLeg[] = [];
@@ -67,14 +72,19 @@ export async function findEnrouteRoute(
     isDirectFallback ||= between.isDirect;
   }
   const output = legs.map((leg) => routeLeg(leg, { name: leg.airway ?? "DCT" }, date));
-  const metadata = navigationMetadata(["airwayGraph", "waypoints", "airports"]);
+  const metadata = navigationMetadata(["airwayGraph", "oceanic", "waypoints", "airports"]);
   return {
     routeString: icaoRouteString(output),
     legs: output,
     waypoints: waypointsOf(legs),
     totalDistanceNm: totalDistanceNm(output),
     isDirectFallback,
-    notes: [...notes, AIRWAY_LIMITS_NOTE, ...magneticNotes(date), ...staleDataNotes(metadata)],
+    notes: [
+      ...notes,
+      AIRWAY_LIMITS_NOTE,
+      ...magneticNotes(date, output),
+      ...staleDataNotes(metadata),
+    ],
     metadata,
   };
 }

@@ -8,10 +8,14 @@ export const findEnrouteRouteTool = defineTool({
   name: "find_enroute_route",
   description:
     "Find the shortest airway route through two or more points (A* over the bundled airway graph, " +
-    "most complete for Europe, the Middle East and North Africa; airways elsewhere can be missing). Airports join the nearest airway fix by a direct leg; a leg " +
-    "the graph cannot connect is flown direct (isDirectFallback). No SIDs or STARs. Inputs: waypoints " +
-    "(airport ICAO codes, fixes or navaids, in order); optional cruiseAltitudeFt (drops segments whose " +
-    "upper limit is lower) and airwayTypes. Returns routeString (ICAO Item 15 style), legs[] with via " +
+    "most complete for Europe, the Middle East, North Africa and Asia; airways elsewhere can be missing, " +
+    "and a note says when a route is much longer than the great circle). Airports join a nearby " +
+    "airway fix by a direct leg. Where no airway connects the two sides (an ocean), each side is flown " +
+    "on airways and the gap direct (isDirectFallback); oceanic tracks are given as waypoints (NAT " +
+    "entry points by name, track points as coordinates such as 54N020W). No SIDs or STARs. Inputs: " +
+    "waypoints (airport ICAO codes, fixes, navaids or coordinates, in order); optional " +
+    "cruiseAltitudeFt or cruiseLevel (F350, or China metric S1130; drops segments whose upper limit " +
+    "is lower) and airwayTypes. Returns routeString (ICAO Item 15 style), legs[] with via " +
     "(airway or DCT), distanceNm, trueCourseDeg, magneticCourseDeg (WMM2025), waypoints[], " +
     "totalDistanceNm and notes. Navigation data is a frozen snapshot: metadata.sources gives build " +
     "dates. Pairs well with: find_airway_exit_fixes, find_airway_entry_fixes, generate_nav_log.",

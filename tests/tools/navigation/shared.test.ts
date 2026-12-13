@@ -152,13 +152,33 @@ describe("airway search", () => {
     expect(result.legs?.at(-1)).toMatchObject({ to: { identifier: "LGAV" }, airway: null });
   });
 
-  it("explains when an endpoint is outside the graph's coverage", async () => {
+  it("flies direct from an endpoint outside the graph's coverage, then airways", async () => {
     const result = await findAirwayRoute(
       { identifier: "SOUTHPOLE", latitude: -85, longitude: 0 },
       LGAV,
     );
+    expect(result.legs?.[0]).toMatchObject({ from: { identifier: "SOUTHPOLE" }, airway: null });
+    expect(result.legs?.some((leg) => leg.airway !== null)).toBe(true);
+    expect(result.notes.join(" ")).toMatch(/No airway connects SOUTHPOLE and LGAV/);
+  });
+
+  it("explains when both endpoints are outside the graph's coverage", async () => {
+    const result = await findAirwayRoute(
+      { identifier: "SOUTHPOLE", latitude: -85, longitude: 0 },
+      { identifier: "MIDOCEAN", latitude: -60, longitude: -120 },
+    );
     expect(result.legs).toBeNull();
     expect(result.notes.join(" ")).toMatch(/outside the bundled graph's coverage/);
+  });
+
+  it("anchors in a component that connects both ends, not the nearest fragment", async () => {
+    // The fixes nearest KJFK (DIALS) and KORD (LISKE) sit in fragments of a few fixes.
+    const result = await findAirwayRoute(
+      { identifier: "KJFK", latitude: 40.6398, longitude: -73.7789 },
+      { identifier: "KORD", latitude: 41.9786, longitude: -87.9048 },
+    );
+    expect(result.legs?.some((leg) => leg.airway !== null)).toBe(true);
+    expect("hasDirectGap" in result && result.hasDirectGap).toBe(false);
   });
 
   it("does not anchor to a same-named graph fix on another continent", async () => {

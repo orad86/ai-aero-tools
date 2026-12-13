@@ -12,9 +12,12 @@ import {
 import {
   MAGNETIC_MODEL,
   isModelValidAt,
-  magneticVariationDeg,
+  magneticField,
   toMagneticDeg,
 } from "../../../utils/magnetic/wmm";
+
+/** NOAA's WMM blackout zone: below this horizontal field strength a compass is unreliable. */
+const BLACKOUT_HORIZONTAL_NT = 2000;
 
 export interface RoutePoint extends GeoPoint {
   identifier: string;
@@ -34,9 +37,16 @@ export interface RouteLegOutput {
   magneticCourseDeg: number | null;
 }
 
-/** Variation at a point (east positive, 0.1°), or null when WMM2025 does not cover the date. */
+/**
+ * Variation at a point (east positive, 0.1°), or null when WMM2025 does not cover the date or the
+ * point is in the WMM blackout zone near a magnetic pole.
+ */
 export function variationAt(point: GeoPoint, date: Date): number | null {
-  return isModelValidAt(date) ? magneticVariationDeg(point, date) : null;
+  if (!isModelValidAt(date)) return null;
+  const field = magneticField({ ...point, date });
+  return field.horizontalNt < BLACKOUT_HORIZONTAL_NT
+    ? null
+    : Math.round(field.declinationDeg * 10) / 10;
 }
 
 /** A true course as pilots write it: whole degrees, 001-360. */
@@ -73,10 +83,14 @@ export const totalDistanceNm = (legs: readonly RouteLegOutput[]): number =>
   );
 
 /** Notes about magnetic values, for a route's `notes`. */
-export function magneticNotes(date: Date): string[] {
-  return isModelValidAt(date)
-    ? []
-    : [`Magnetic values are null: ${MAGNETIC_MODEL} covers 2025.0-2030.0 only.`];
+export function magneticNotes(date: Date, legs: readonly RouteLegOutput[] = []): string[] {
+  if (!isModelValidAt(date))
+    return [`Magnetic values are null: ${MAGNETIC_MODEL} covers 2025.0-2030.0 only.`];
+  return legs.some((leg) => leg.magneticVariationDeg === null)
+    ? [
+        "Magnetic values are null on legs near a magnetic pole (WMM blackout zone: horizontal field below 2,000 nT, compass unreliable). Use true courses there.",
+      ]
+    : [];
 }
 
 export { MAGNETIC_MODEL };

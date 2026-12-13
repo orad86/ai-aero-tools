@@ -505,15 +505,16 @@ Enroute airway search, airway exit/entry fixes near airports, nav logs, terrain 
 
 ### `find_enroute_route`
 
-Find the shortest airway route through two or more points (A* over the bundled airway graph, most complete for Europe, the Middle East and North Africa; airways elsewhere can be missing). Airports join the nearest airway fix by a direct leg; a leg the graph cannot connect is flown direct (isDirectFallback). No SIDs or STARs. Inputs: waypoints (airport ICAO codes, fixes or navaids, in order); optional cruiseAltitudeFt (drops segments whose upper limit is lower) and airwayTypes. Returns routeString (ICAO Item 15 style), legs[] with via (airway or DCT), distanceNm, trueCourseDeg, magneticCourseDeg (WMM2025), waypoints[], totalDistanceNm and notes. Navigation data is a frozen snapshot: metadata.sources gives build dates. Pairs well with: find_airway_exit_fixes, find_airway_entry_fixes, generate_nav_log.
+Find the shortest airway route through two or more points (A* over the bundled airway graph, most complete for Europe, the Middle East, North Africa and Asia; airways elsewhere can be missing, and a note says when a route is much longer than the great circle). Airports join a nearby airway fix by a direct leg. Where no airway connects the two sides (an ocean), each side is flown on airways and the gap direct (isDirectFallback); oceanic tracks are given as waypoints (NAT entry points by name, track points as coordinates such as 54N020W). No SIDs or STARs. Inputs: waypoints (airport ICAO codes, fixes, navaids or coordinates, in order); optional cruiseAltitudeFt or cruiseLevel (F350, or China metric S1130; drops segments whose upper limit is lower) and airwayTypes. Returns routeString (ICAO Item 15 style), legs[] with via (airway or DCT), distanceNm, trueCourseDeg, magneticCourseDeg (WMM2025), waypoints[], totalDistanceNm and notes. Navigation data is a frozen snapshot: metadata.sources gives build dates. Pairs well with: find_airway_exit_fixes, find_airway_entry_fixes, generate_nav_log.
 
 - **Requires:** no key
 - **Calls:** no network (works offline)
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `waypoints` | string `^[A-Za-z0-9]{2,7}$`[] 2–20 items | yes |  | Points to route through, in order: airport ICAO codes, fixes or navaids, e.g. ["LCLK", "LGAV"] or ["LCLK", "BALMA", "LGAV"] |
+| `waypoints` | string `^[A-Za-z0-9]{2,11}$`[] 2–20 items | yes |  | Points to route through, in order: airport ICAO codes, fixes, navaids or coordinates (55N020W, 5530N02000W, ARINC 5520N), e.g. ["LCLK", "LGAV"] or ["EGLL", "DOGAL", "54N020W", "53N030W", "KJFK"]. Legs with no airway between them (an ocean) are flown direct |
 | `cruiseAltitudeFt` | integer 1000–60000 |  |  | Cruise altitude, feet: leave out airway segments whose published upper limit is lower |
+| `cruiseLevel` | string `^[FASMfasm]\d{3,4}$` |  |  | Cruise level as the flight plan writes it, instead of cruiseAltitudeFt: F350, or a China metric level such as S1130 (flown at FL371) |
 | `airwayTypes` | (`"jet"` \| `"victor"` \| `"tango"` \| `"rnav"` \| `"other"`)[] ≥1 items |  |  | Only these airway types, as the source classified them (segments of unknown type are kept) |
 
 Example:
@@ -537,7 +538,7 @@ Find the shortest Israeli domestic VFR route through the published CVFR corridor
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `waypoints` | string `^[A-Za-z0-9]{2,7}$`[] 2–20 items | yes |  | Points inside the Israeli FIR (LLLL), in order: airport ICAO codes or CVFR reporting points, e.g. ["LLHZ", "LLHA"] or ["LLHZ", "TAVOR", "LLIB"] |
+| `waypoints` | string `^[A-Za-z0-9]{2,11}$`[] 2–20 items | yes |  | Points inside the Israeli FIR (LLLL), in order: airport ICAO codes or CVFR reporting points, e.g. ["LLHZ", "LLHA"] or ["LLHZ", "TAVOR", "LLIB"] |
 
 Example:
 
@@ -728,7 +729,7 @@ Look up a waypoint, fix, navaid or airport by exact identifier, or list the poin
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `identifier` | string `^[A-Za-z0-9]{2,7}$` |  |  | Identifier to look up, e.g. BALMA (fix), BGN (navaid), LLBG (airport), EVLYM (Israeli CVFR point with includeCvfr) |
+| `identifier` | string `^[A-Za-z0-9]{2,11}$` |  |  | Identifier to look up, e.g. BALMA (fix), BGN (navaid), LLBG (airport), EVLYM (Israeli CVFR point with includeCvfr), or coordinates: 55N020W, 5530N02000W (ICAO) or 5520N (ARINC 424) |
 | `latitude` | number -90–90 |  |  | Decimal degrees. Without identifier: centre of a radius search. With identifier: ranks same-named points by distance |
 | `longitude` | number -180–180 |  |  | Decimal degrees; goes with latitude |
 | `radiusNm` | number 1–100 |  | `25` | Radius search only: nautical miles (1-100, default 25) |
@@ -754,7 +755,7 @@ Look up a radio navigation aid by identifier in the bundled waypoint database. I
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `identifier` | string `^[A-Za-z0-9]{2,7}$` | yes |  | Navaid identifier, 2-3 letters, e.g. BGN, LCA, KEA |
+| `identifier` | string `^[A-Za-z0-9]{2,11}$` | yes |  | Navaid identifier, 2-3 letters, e.g. BGN, LCA, KEA |
 | `kind` | `"ndb"` \| `"vhf_navaid"` |  |  | Only NDBs, or only VHF navaids (VOR, VOR/DME, DME, TACAN: the database does not tell them apart) |
 | `region` | `"EUROPE"` \| `"MIDDLE_EAST"` \| `"AFRICA"` \| `"ASIA"` \| `"CENTRAL_ASIA"` \| `"NORTH_AMERICA"` \| `"SOUTH_AMERICA"` |  |  | Only navaids the database files under this region |
 | `latitude` | number -90–90 |  |  | Decimal degrees: rank same-named navaids by distance from here |
@@ -778,7 +779,7 @@ Get an airway's fixes in order from the bundled airway graph (most complete for 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `identifier` | string `^[A-Za-z]{1,3}[0-9]{1,4}[A-Za-z]?$` | yes |  | Airway designator, e.g. UL53, M10, L617 |
-| `throughFix` | string `^[A-Za-z0-9]{2,7}$` |  |  | Fail unless the airway passes through this fix, e.g. BALMA |
+| `throughFix` | string `^[A-Za-z0-9]{2,11}$` |  |  | Fail unless the airway passes through this fix, e.g. BALMA |
 
 Example:
 
@@ -797,7 +798,7 @@ List the airways that pass a fix or navaid, from the bundled airway graph (most 
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `identifier` | string `^[A-Za-z0-9]{2,7}$` | yes |  | Fix or navaid identifier, e.g. BALMA, KEA |
+| `identifier` | string `^[A-Za-z0-9]{2,11}$` | yes |  | Fix or navaid identifier, e.g. BALMA, KEA |
 
 Example:
 

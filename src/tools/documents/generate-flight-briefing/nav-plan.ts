@@ -9,14 +9,13 @@ import { distanceNm } from "../../../utils/geodesy";
 import { fetchAwcAirport } from "../../airspace/get-airport/awc-airport";
 import { generateNavLog, type NavLogResult } from "../../navigation/generate-nav-log/logic";
 import type { GenerateNavLogInput, WindLevel } from "../../navigation/generate-nav-log/schema";
+import { cruiseLevelFt } from "../../navigation/shared/flight-levels";
 import { expandRouteString, type RoutePoint } from "../../navigation/shared/route-string";
 import { resolvePoint } from "../../navigation/shared/resolve-point";
 import type { FlightInput } from "../shared/flight-schema";
 import type { MissingData } from "./missing";
 import { performanceFor, type Performance, type PlanOptions } from "./nav-performance";
 import { toFlightLevel, windsOrNote } from "./nav-winds";
-
-const FEET_PER_METRE = 3.28084;
 
 export interface PlannedNavLog {
   result: NavLogResult;
@@ -25,14 +24,7 @@ export interface PlannedNavLog {
 }
 
 /** Cruise altitude, feet, from Item 15's level (F350, A045, S1130, M0840); null for VFR. */
-export function cruiseAltitudeFt(level: string | undefined): number | null {
-  const match = /^([FASM])(\d{3,4})$/.exec(level ?? "");
-  if (!match) return null;
-  const value = Number(match[2]);
-  return match[1] === "F" || match[1] === "A"
-    ? value * 100
-    : Math.round(value * 10 * FEET_PER_METRE);
-}
+export const cruiseAltitudeFt = cruiseLevelFt;
 
 /** Departure time from the flight's date and off-block time, or undefined when either is missing. */
 export function departureTimeUtc(flight: FlightInput): string | undefined {

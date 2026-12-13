@@ -1,6 +1,7 @@
 // Expands an ICAO route string (flight plan Item 15) into every point flown, from the bundled data:
-// airways become the fixes along them, coordinates become points, and speed/level changes, DCT and
-// procedure names are skipped. Each token that cannot be placed is skipped with a note.
+// airways become the fixes along them, coordinates become points (resolvePoint reads them), and
+// speed/level changes, DCT and procedure names are skipped. Each token that cannot be placed is
+// skipped with a note.
 
 import { loadAirwayGraph } from "../../../data/loaders";
 import type { GeoPoint } from "../../../utils/geodesy";
@@ -24,19 +25,7 @@ const AIRWAY = /^[KUS]?[ABGHJLMNPQRTVWYZ]\d{1,3}[A-Z]?$/;
 const SPEED_LEVEL = /^(?:[NK]\d{4}|M\d{3})(?:[FS]\d{3,4}|[AM]\d{3,4}|VFR)$/;
 /** A SID or STAR designator (ICAO Annex 11, Appendix 3), e.g. SUVOX1A. Not in the bundled data. */
 const PROCEDURE = /^[A-Z]{2,5}\d[A-Z]$/;
-/** Coordinates (Item 15 c): 46N078W or 4620N07805W. */
-const COORDINATES = /^(\d{2})(\d{2})?([NS])(\d{3})(\d{2})?([EW])$/;
 const SKIPPED = new Set(["DCT", "IFR", "VFR", "OAT", "GAT"]);
-
-/** A coordinates token as a point, or null. */
-export function coordinatesPoint(token: string): GeoPoint | null {
-  const match = COORDINATES.exec(token);
-  if (!match) return null;
-  const [, latDeg = "0", latMin = "0", ns, lonDeg = "0", lonMin = "0", ew] = match;
-  const latitude = (Number(latDeg) + Number(latMin) / 60) * (ns === "S" ? -1 : 1);
-  const longitude = (Number(lonDeg) + Number(lonMin) / 60) * (ew === "W" ? -1 : 1);
-  return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
-}
 
 /** The route's tokens, upper-cased, without the speed/level part of "POINT/N0450F350". */
 function tokensOf(route: string): string[] {
@@ -66,8 +55,6 @@ async function airwayFixes(airway: string, from: string, to: string): Promise<Ro
 }
 
 async function pointOf(token: string, previous: GeoPoint | undefined): Promise<RoutePoint | null> {
-  const coordinates = coordinatesPoint(token);
-  if (coordinates) return { identifier: token, ...coordinates, via: "DCT" };
   const resolved = await resolvePoint(token, { includeAirwayGraph: true, near: previous });
   return resolved
     ? { identifier: token, latitude: resolved.latitude, longitude: resolved.longitude, via: "DCT" }
