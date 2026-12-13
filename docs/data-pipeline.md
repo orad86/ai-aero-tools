@@ -15,6 +15,7 @@ Where the bundled data comes from, how the tools load it, how they report its ag
 | `vfr-waypoints-il.ts`        | small   | 173 Israeli CVFR reporting points                                                       | `scripts/build-vfr-waypoints.ts` from the IAA AIP catalogue (edition 02 Oct 2025)           | Yes                                                                 |
 | `cvfr-graph-il.ts`           | small   | The CVFR corridor graph: 159 points, 241 corridors                                      | `scripts/build-cvfr-graph.ts` from the IAA VFR routes KML plus `cvfr-edge-corrections.json` | Yes                                                                 |
 | `land-polygons.ts`           | ~820 KB | Natural Earth 1:50m land, rounded to about 1 km                                         | `scripts/build-land-polygons.ts`                                                            | Yes                                                                 |
+| `countries.ts`               | ~1.3 MB | Natural Earth 1:50m admin-0 countries (237, de facto boundaries), rounded to about 1 km | `scripts/build-countries.ts`                                                                | Yes                                                                 |
 | `aircraft-profiles.ts`       | ~60 KB  | Typical W&B profiles for 26 types and typical cruise fuel flows (unverified)            | Carried over from the original ai-aero-tools reference values                               | No source to rebuild from; correct by hand against a cited document |
 | `faa-aircraft-database.json` | small   | FAA aircraft characteristics: dimensions, MTOW, approach speed and category, wake class | From the FAA database, 2026-02-24                                                           | Yes, from the FAA download (no script in the repo)                  |
 
@@ -88,6 +89,17 @@ The inputs are large and not in the repository: put them in `src/data/.tmp/` (gi
 curl -LO https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_land.geojson
 npx tsx scripts/build-land-polygons.ts ne_50m_land.geojson
 ```
+
+### Countries
+
+Used by `find_enroute_route` for `avoidCountries` and `countriesCrossed`. Loaded on first use by `loadCountries()` (`src/utils/countries.ts`).
+
+```bash
+curl -LO https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson
+npx tsx scripts/build-countries.ts ne_50m_admin_0_countries.geojson
+```
+
+Each country is keyed by its ISO 3166-1 alpha-2 code (`ISO_A2_EH`). Natural Earth gives no code to Somaliland, Northern Cyprus and the Siachen Glacier; the script gives them the code of their de jure state (SO, CY, IN). Update `builtAt` for `countries` in `src/data/data-meta.ts` after a rebuild.
 
 ### Oceanic points and routes
 

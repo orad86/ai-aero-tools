@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { loadAirwayGraph } from "../../../src/data/loaders";
 import { findEnrouteRouteTool } from "../../../src/tools/navigation";
+import { avoidanceFor, checkLegs } from "../../../src/tools/navigation/find-enroute-route/avoid";
+import { loadCountries } from "../../../src/utils/countries";
 
 beforeAll(() => loadAirwayGraph(), 60_000);
 
@@ -121,5 +123,75 @@ describe("find_enroute_route", () => {
       (await findEnrouteRouteTool.execute({ waypoints: ["LCLK", "LGAV"], airwayTypes: ["magic"] }))
         .success,
     ).toBe(false);
+  });
+});
+
+describe("find_enroute_route: countries", () => {
+  it("lists the countries crossed", async () => {
+    const result = await findEnrouteRouteTool.execute({ waypoints: ["EGLL", "LLBG"] });
+    if (!result.success) throw new Error(result.error);
+    const crossed = result.data.countriesCrossed.map((country) => country.code);
+    expect(crossed[0]).toBe("GB");
+    expect(crossed.at(-1)).toBe("IL");
+    expect(result.data.metadata.sources.map((source) => source.dataSource)).toContain(
+      "natural_earth_admin0_50m",
+    );
+  });
+
+  it("routes around avoided countries and says so", async () => {
+    const plain = await findEnrouteRouteTool.execute({ waypoints: ["EDDF", "RKSI"] });
+    const avoiding = await findEnrouteRouteTool.execute({
+      waypoints: ["EDDF", "RKSI"],
+      avoidCountries: ["ru", "BY"],
+    });
+    if (!plain.success) throw new Error(plain.error);
+    if (!avoiding.success) throw new Error(avoiding.error);
+    expect(plain.data.countriesCrossed.map((country) => country.code)).toContain("RU");
+    const crossed = avoiding.data.countriesCrossed.map((country) => country.code);
+    expect(crossed).not.toContain("RU");
+    expect(crossed).not.toContain("BY");
+    expect(avoiding.data.totalDistanceNm).toBeGreaterThan(plain.data.totalDistanceNm);
+    expect(avoiding.data.notes.join(" ")).toMatch(/Avoided: Russia \(RU\), Belarus \(BY\).*12 NM/);
+    expect(avoiding.data.notes.join(" ")).toMatch(/Conflict Zone Information Bulletins/);
+  });
+
+  it("fails when an end lies in an avoided country, or a code is unknown", async () => {
+    const inside = await findEnrouteRouteTool.execute({
+      waypoints: ["UUEE", "EDDF"],
+      avoidCountries: ["RU"],
+    });
+    expect(inside.success).toBe(false);
+    if (!inside.success) expect(inside.error).toMatch(/UUEE lies within the avoided airspace/);
+    const unknown = await findEnrouteRouteTool.execute({
+      waypoints: ["EDDF", "RKSI"],
+      avoidCountries: ["QQ"],
+    });
+    expect(unknown.success).toBe(false);
+    if (!unknown.success) expect(unknown.error).toMatch(/Unknown country code QQ/);
+  });
+
+  it("fails rather than fly a direct leg through an avoided country", async () => {
+    await loadCountries();
+    const avoidance = avoidanceFor(["BY"], 12);
+    if (!avoidance) throw new Error("no avoidance");
+    const vilnius = { identifier: "EYVI", latitude: 54.64, longitude: 25.29 };
+    const kyiv = { identifier: "UKBB", latitude: 50.35, longitude: 30.89 };
+    expect(() => checkLegs([{ from: vilnius, to: kyiv, airway: null }], avoidance)).toThrow(
+      /stays out of Belarus \(BY\): the direct leg EYVI-UKBB crosses it/,
+    );
+    const warsaw = { identifier: "EPWA", latitude: 52.17, longitude: 20.97 };
+    const gdansk = { identifier: "EPGD", latitude: 54.38, longitude: 18.47 };
+    expect(() =>
+      checkLegs([{ from: warsaw, to: gdansk, airway: "L999" }], avoidance),
+    ).not.toThrow();
+  });
+
+  it("rejects a malformed country code and a margin over 50 NM", async () => {
+    for (const args of [
+      { waypoints: ["EDDF", "RKSI"], avoidCountries: ["RUS"] },
+      { waypoints: ["EDDF", "RKSI"], avoidCountries: ["RU"], avoidBufferNm: 80 },
+    ]) {
+      expect((await findEnrouteRouteTool.execute(args)).success).toBe(false);
+    }
   });
 });

@@ -15,9 +15,11 @@ export const findEnrouteRouteTool = defineTool({
     "entry points by name, track points as coordinates such as 54N020W). No SIDs or STARs. Inputs: " +
     "waypoints (airport ICAO codes, fixes, navaids or coordinates, in order); optional " +
     "cruiseAltitudeFt or cruiseLevel (F350, or China metric S1130; drops segments whose upper limit " +
-    "is lower) and airwayTypes. Returns routeString (ICAO Item 15 style), legs[] with via " +
-    "(airway or DCT), distanceNm, trueCourseDeg, magneticCourseDeg (WMM2025), waypoints[], " +
-    "totalDistanceNm and notes. Navigation data is a frozen snapshot: metadata.sources gives build " +
+    "is lower), airwayTypes, and avoidCountries (ISO alpha-2 codes such as RU: their land plus " +
+    "avoidBufferNm, default 12; countries, not FIRs; no closure is assumed, so check EASA CZIBs and " +
+    "FAA NOTAMs/SFARs). Returns routeString (ICAO Item 15 style), legs[] with via (airway or DCT), " +
+    "distanceNm, trueCourseDeg, magneticCourseDeg (WMM2025), waypoints[], totalDistanceNm, " +
+    "countriesCrossed[] (each country overflown with its entry point and distance) and notes. Navigation data is a frozen snapshot: metadata.sources gives build " +
     "dates. Pairs well with: find_airway_exit_fixes, find_airway_entry_fixes, generate_nav_log.",
   input: findEnrouteRouteInput,
   example: { waypoints: ["LCLK", "LGAV"], cruiseAltitudeFt: 35_000 },
