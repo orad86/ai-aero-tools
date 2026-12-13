@@ -80,7 +80,7 @@ stateless and opens no SSE stream.
 
 ## Security notes
 
-- **The host's API keys pay for every caller.** `NOTAMIFY_API_KEY`, `API_NINJAS_KEY` and any other
+- **The host's API keys pay for every caller.** `SKYLINK_NOTAM_API_KEY`, `NOTAMIFY_API_KEY`, `API_NINJAS_KEY` and any other
   vendor keys set on the server are used for every client's calls. Share the token only with people
   you would lend those keys to, or leave the keys unset (every tool works without them; the two
   above then use their free source or leave out the extra figures).

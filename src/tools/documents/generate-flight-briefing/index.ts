@@ -3,6 +3,7 @@
 import { defineTool } from "../../define-tool";
 import { CHART_ALLOWED_DOMAINS } from "../../../utils/weather/chart-image";
 import { NOTAMIFY_HOST } from "../../../utils/notam-api";
+import { SKYLINK_HOST, SKYLINK_KEY_ENV } from "../../../utils/notam/skylink";
 import { OPEN_METEO_HOST } from "../../../utils/weather/open-meteo";
 import { briefingHtml } from "./html";
 import { buildBriefing } from "./logic";
@@ -29,12 +30,12 @@ export const generateFlightBriefingTool = defineTool({
     "with: get_metar_taf, get_notams, check_flight_compliance, calculate_weight_balance, generate_nav_log.",
   input: generateFlightBriefingInput,
   example: GENERATE_FLIGHT_BRIEFING_EXAMPLE,
-  optionalEnv: ["NOTAMIFY_API_KEY", "AERO_CACHE_DYNAMODB_TABLE"],
+  optionalEnv: [SKYLINK_KEY_ENV, "NOTAMIFY_API_KEY", "AERO_CACHE_DYNAMODB_TABLE"],
   network: [
     ...new Set([
       "aviationweather.gov",
+      SKYLINK_HOST,
       NOTAMIFY_HOST,
-      "notams.online",
       OPEN_METEO_HOST,
       ...CHART_ALLOWED_DOMAINS,
     ]),

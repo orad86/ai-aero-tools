@@ -49,7 +49,7 @@ beforeEach(() => {
   }));
   getNotamsMock.mockReset().mockImplementation(async ({ icao }: { icao: string }) => ({
     icao,
-    source: "notams.online",
+    source: "SkyLink",
     count: 1,
     notams: [notam("A0001/26", "QMRLC", `A0001/26 NOTAMN A) ${icao} E) RWY 16/34 CLSD`)],
     isPossiblyIncomplete: false,
@@ -395,16 +395,14 @@ describe("generate_flight_briefing", () => {
   it("says on the page when an empty NOTAM list may be incomplete", async () => {
     getNotamsMock.mockImplementation(async ({ icao }: { icao: string }) => ({
       icao,
-      source: "notams.online",
+      source: "SkyLink",
       count: 0,
       notams: [],
       isPossiblyIncomplete: true,
       notes: [],
     }));
     const data = await brief({ excludeSections: ["weather"] });
-    expect(data.formattedHtml).toContain(
-      "No NOTAMs found (notams.online); the list may be incomplete.",
-    );
+    expect(data.formattedHtml).toContain("No NOTAMs found (SkyLink); the list may be incomplete.");
     expect(data.formattedHtml).toContain("The NOTAM list may be incomplete");
     expect(data.formattedHtml).not.toContain("No NOTAMs in force");
   });

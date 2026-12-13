@@ -87,7 +87,8 @@ export function filterToolDomains(
   const env = options.env ?? process.env;
   const excluded = new Set(options.exclude ?? []);
   const isConfigured = (registration: ToolRegistration): boolean =>
-    !options.hideUnconfigured || requiredEnv(registration).every((name) => Boolean(env[name]));
+    !options.hideUnconfigured ||
+    requiredEnv(registration).every((entry) => entry.split("|").some((name) => Boolean(env[name])));
   return domains
     .filter((domain) => !options.domains || options.domains.includes(domain.id))
     .map((domain) => ({

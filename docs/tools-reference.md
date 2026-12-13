@@ -293,8 +293,8 @@ Example:
 Generate a complete flight briefing document for a flight given inline. From the aircraft type, date/time and route alone it computes: the navigation log (route string expanded from the bundled airway data, GFS winds and temperatures per leg at each altitude, times), fuel (contingency, alternate and final reserve from fuelPlan or defaults), with the type's typical cruise fuel flow and the original climb and descent defaults unless performance gives the cruise power setting (powerSetting, tasKt, fuelFlowPph), climb, descent or airport elevations, weight and balance (the type's built-in profile, verified or typical, changed by loading.profileOverrides, with the takeoff and landing condition, from loading), METAR/TAF and NOTAMs per airport, SIGWX and wind/temperature charts (Europe and the Middle East), crew notes and the ICAO flight plan form. Every section is in it unless excludeSections leaves it out. Outputs of other tools passed in (metarTaf, notams, navLog, compliance, weightBalance, weatherCharts) are used instead of fetching or computing. missingData lists what the user could supply, each with an ask phrase: isRequired items left a section incomplete (also in incompleteSections), the others replaced a typical or default value; ask the user for them and generate the briefing again with the answers. Returns airports, sections, incompleteSections, missingData, navLog, fuel, weightBalance, notes and formattedHtml. Pairs well with: get_metar_taf, get_notams, check_flight_compliance, calculate_weight_balance, generate_nav_log.
 
 - **Requires:** no key
-- **Optional:** `NOTAMIFY_API_KEY`, `AERO_CACHE_DYNAMODB_TABLE`
-- **Calls:** `aviationweather.gov`, `api.notamify.com`, `notams.online`, `api.open-meteo.com`, `ippc.no`, `vedur.is`
+- **Optional:** `SKYLINK_NOTAM_API_KEY`, `NOTAMIFY_API_KEY`, `AERO_CACHE_DYNAMODB_TABLE`
+- **Calls:** `aviationweather.gov`, `data.skylinkapi.com`, `api.notamify.com`, `api.open-meteo.com`, `ippc.no`, `vedur.is`
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -860,16 +860,16 @@ Example:
 
 ### `get_notams`
 
-Get the NOTAMs in force for an airport or FIR/UIR by ICAO code (e.g. LLBG, LLLL). Uses Notamify when NOTAMIFY_API_KEY is set, else notams.online, each falling back to the other. Returns notams[] with id, location, qcode, startUtc, endUtc, isPermanent, text, summary (Notamify only) and geo (centre, radius, polygon and altitude bounds parsed from the Q-line and text), plus the source and isPossiblyIncomplete. Pairs well with: get_airport, render_notam_map.
+Get the NOTAMs in force for an airport or FIR/UIR by ICAO code (e.g. LLBG, LLLL). Needs SKYLINK_NOTAM_API_KEY (SkyLink, FAA SWIM feed: worldwide where the FAA receives them, strongest in the US) or NOTAMIFY_API_KEY; with both, the second is the fallback. An airport answer from SkyLink includes its FIR's NOTAMs (see each NOTAM's location). Returns notams[] with id, location, qcode, startUtc, endUtc, isPermanent, text, summary (Notamify only) and geo (centre, radius, polygon and altitude bounds parsed from the Q-line and text), plus the source and isPossiblyIncomplete. Pairs well with: get_airport, render_notam_map.
 
-- **Requires:** no key
-- **Optional:** `NOTAMIFY_API_KEY`, `AERO_CACHE_DYNAMODB_TABLE`
-- **Calls:** `api.notamify.com`, `notams.online`
+- **Requires:** `SKYLINK_NOTAM_API_KEY` or `NOTAMIFY_API_KEY`
+- **Optional:** `AERO_CACHE_DYNAMODB_TABLE`
+- **Calls:** `data.skylinkapi.com`, `api.notamify.com`
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `icao` | string `^[A-Za-z0-9]{4}$` | yes |  | ICAO location: an airport (e.g. LLBG, KJFK) or an FIR/UIR (e.g. LLLL, EHAA, EDUU) |
-| `preferredSource` | `"auto"` \| `"notamify"` \| `"notams_online"` |  | `"auto"` | Source to try first; the other is tried if it fails. auto = notamify when NOTAMIFY_API_KEY is set, else notams_online |
+| `preferredSource` | `"auto"` \| `"skylink"` \| `"notamify"` |  | `"auto"` | Source to try first when both have a key; the other is tried if it fails. auto = skylink first. A source without its key is skipped |
 
 Example:
 

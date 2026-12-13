@@ -1,8 +1,8 @@
 // NOTAMs from either source in one shape.
 
 import type { NotamifyNotam } from "../../../utils/notam-api";
-import type { NotamGeo } from "../../../utils/notam/notam-parser";
-import type { ScrapedNotam } from "../../../utils/notam/notam-scraper";
+import { parseNotamGeo, type NotamGeo } from "../../../utils/notam/notam-parser";
+import type { SkylinkNotam } from "../../../utils/notam/skylink";
 
 export interface Notam {
   /** Series, number and year, e.g. "A1234/26". */
@@ -20,7 +20,7 @@ export interface Notam {
   isEndEstimated: boolean;
   /** Full ICAO text. */
   text: string;
-  /** Notamify's plain-language summary; null from notams.online. */
+  /** Notamify's plain-language summary; null from SkyLink. */
   summary: string | null;
   /** Position, radius, polygon and altitude bounds parsed from the Q-line and E) text. */
   geo: NotamGeo | null;
@@ -62,17 +62,35 @@ export function fromNotamify(notam: NotamifyNotam): Notam {
   };
 }
 
-export function fromNotamsOnline(notam: ScrapedNotam): Notam {
+// SkyLink times are YYYYMMDDHHMM UTC; an end may carry EST or be PERM.
+const skylinkTime = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/;
+function isoFromSkylink(value: string | null | undefined): string | null {
+  const match = value ? skylinkTime.exec(value) : null;
+  if (!match) return null;
+  const [, year, month, day, hour, minute] = match;
+  return `${year ?? ""}-${month ?? ""}-${day ?? ""}T${hour ?? ""}:${minute ?? ""}:00Z`;
+}
+
+/** The ICAO series/number/year from the raw text (A0701/26); else SkyLink's own id. */
+function skylinkId(notam: SkylinkNotam): string {
+  const first = notam.raw.trim().split(/\s+/)[0] ?? "";
+  if (/^[A-Z]\d{4}\/\d{2}$/.test(first)) return first;
+  return notam.notam_id ?? first;
+}
+
+export function fromSkylink(notam: SkylinkNotam): Notam {
+  const text = notam.raw;
+  const isPermanent = notam.expiration?.trim() === "PERM";
   return {
-    id: notam.id,
-    location: locationOf(notam.text),
-    qcode: qcodeOf(notam.text),
-    startUtc: isoOrNull(notam.effectiveStart),
-    endUtc: isoOrNull(notam.effectiveEnd),
-    isPermanent: notam.effectiveEnd === "PERM",
-    isEndEstimated: notam.effectiveEnd === "EST" || hasEstimatedEnd(notam.text),
-    text: notam.text,
+    id: skylinkId(notam),
+    location: notam.location ?? locationOf(text),
+    qcode: notam.q_code ?? qcodeOf(text),
+    startUtc: isoFromSkylink(notam.effective),
+    endUtc: isPermanent ? null : isoFromSkylink(notam.expiration),
+    isPermanent,
+    isEndEstimated: (notam.expiration?.trim() ?? "").endsWith("EST") || hasEstimatedEnd(text),
+    text,
     summary: null,
-    geo: notam.geo,
+    geo: parseNotamGeo(text, notam.body ?? undefined),
   };
 }

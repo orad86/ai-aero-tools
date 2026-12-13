@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { icaoSchema } from "../shared/schema";
 
-export const NOTAM_SOURCES = ["auto", "notamify", "notams_online"] as const;
+export const NOTAM_SOURCES = ["auto", "skylink", "notamify"] as const;
 
 export const getNotamsInput = z.object({
   icao: icaoSchema.describe(
@@ -12,7 +12,7 @@ export const getNotamsInput = z.object({
     .enum(NOTAM_SOURCES)
     .default("auto")
     .describe(
-      "Source to try first; the other is tried if it fails. auto = notamify when NOTAMIFY_API_KEY is set, else notams_online",
+      "Source to try first when both have a key; the other is tried if it fails. auto = skylink first. A source without its key is skipped",
     ),
 });
 

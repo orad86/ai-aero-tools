@@ -22,7 +22,6 @@ import {
   getBundledAirway,
   getBundledAirwayLeg,
 } from "../../src/tools/navigation/graph/bundled-airways";
-import { toScrapedNotam } from "../../src/utils/notam/notam-scraper";
 
 describe("bundled airway graph", () => {
   it("returns an airway leg in flying order, in either direction", () => {
@@ -33,18 +32,5 @@ describe("bundled airway graph", () => {
       fixes[1],
       fixes[0],
     ]);
-  });
-});
-
-describe("NOTAM scraper geometry", () => {
-  it("parses the Q-line position so scraped NOTAMs can be mapped", () => {
-    const notam = toScrapedNotam({
-      id: "A1234/26",
-      icaoMessage:
-        "A1234/26 NOTAMN\nQ) LLLL/QRDCA/IV/BO/W/000/080/3201N03453E005\nA) LLLL B) 2612070800 C) 2612071800\nE) DANGER AREA ACTIVE",
-    });
-    expect(notam.geo).not.toBeNull();
-    expect(notam.geo!.center.lat).toBeCloseTo(32.017, 2);
-    expect(notam.geo!.radiusNm).toBe(5);
   });
 });

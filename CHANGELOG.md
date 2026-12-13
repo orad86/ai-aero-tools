@@ -2,7 +2,9 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
-## [3.1.1] - Unreleased
+## [3.1.2] - 2026-12-13
+
+3.1.1 was not published; its changes ship here.
 
 ### Added
 
@@ -11,11 +13,21 @@ All notable changes to `ai-aero-tools` are documented here. The project follows 
 - `src/data/oceanic.json` (`scripts/build-oceanic.ts`, AIRAC 2026-11-26): 322 Pacific and Atlantic ATS route segments from FAA NASR (public domain), including the North Pacific routes R220, R580 and A590, and the North Atlantic entry, exit and landfall points of the UK and Irish AIP ENR 4.4 (DOGAL, MALOT, ERAKA …). The snapshot's build had dropped every edge over 200 NM.
 - A note when an airway route is more than 25 % longer than the great circle.
 
+### Changed
+
+- `get_notams` and the briefing read NOTAMs from [SkyLink](https://skylinkapi.com) (`SKYLINK_NOTAM_API_KEY`), with Notamify (`NOTAMIFY_API_KEY`) as the optional second source. Only sources with a key are tried. SkyLink answers for airports and FIRs; an airport's answer also carries its FIR's NOTAMs, and a note names them.
+- `get_notams` now needs one of the two keys. Without one it fails and names both, and `AERO_TOOLS_HIDE_UNCONFIGURED=1` hides it. A `requiresEnv` entry `A|B` is met by either variable.
+- `preferredSource` takes `auto`, `skylink` or `notamify`; `notams_online` is gone.
+
 ### Fixed
 
 - US and Canadian airport pairs were always flown direct (KJFK–KORD, KBOS–KIAD, CYQX–CYUL): the US graph is split into 965 pieces and each end was anchored at its nearest fix, often a fragment of a few fixes. Routing now tries the eight nearest fixes at each end and anchors in a piece both ends share.
 - An oceanic leg was one direct leg from departure to destination. Each side is now flown on its airways toward the other, and only the gap is direct.
 - Magnetic courses are `null`, with a note, in the WMM blackout zone near the magnetic poles.
+
+### Removed
+
+- The notams.online scraper. The site now protects its API from bots with a page token, and its terms forbid automated scraping.
 
 ## [3.1.0] - 2026-12-10
 
