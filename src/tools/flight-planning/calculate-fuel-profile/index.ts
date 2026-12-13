@@ -10,7 +10,9 @@ export const calculateFuelProfileTool = defineTool({
     "Climb, cruise and descent fuel and time for a route, with top-of-climb and top-of-descent distances; " +
     "on a short route it finds the highest altitude the distance allows. " +
     "Inputs: routeDistanceNm, cruiseAltitudeFt, departureElevationFt, destinationElevationFt, performance " +
-    "(climb / cruise / descent rates in fpm, speeds in kt, fuel flows in pph). Speeds are used as ground speeds. " +
+    "(climb / cruise / descent rates in fpm, speeds in kt, fuel flows in pph), optional cruiseSegments for step climbs " +
+    "(fromNm, fuelFlowPph, speedKt, altitudeFt: each later segment at its own flow; level changes taken as instant). " +
+    "Speeds are used as ground speeds. " +
     "Returns phases (distanceNm, timeMin, fuelLbs), totalFuelLbs, totalTimeMin, topOfClimbNm, topOfDescentNm, " +
     "topAltitudeFt, isCruiseAltitudeReached. Pairs well with: calculate_optimal_altitude, check_flight_compliance.",
   input: calculateFuelProfileInput,

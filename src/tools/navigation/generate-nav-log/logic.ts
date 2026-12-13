@@ -12,6 +12,7 @@ import {
   type RouteTotals,
 } from "./plan";
 import type { GenerateNavLogInput } from "./schema";
+import type { CruiseSegmentSpec } from "./steps";
 
 /** Fuel the plan needs, lbs. A reserve not asked for is null and not added. Taxi fuel is not included. */
 export interface FuelSummary {
@@ -47,12 +48,28 @@ export interface NavLogResult extends NavLogRoute {
   metadata: NavigationMetadata;
 }
 
+/** Each cruise segment's start as an index into routePoints, in route order, inside the route. */
+function cruiseSegmentsOf(input: GenerateNavLogInput): CruiseSegmentSpec[] {
+  const ids = input.routePoints.map((point) => point.identifier);
+  let after = 0;
+  return (input.cruiseSegments ?? []).map(({ fromWaypoint, ...segment }) => {
+    const index = ids.indexOf(fromWaypoint, after + 1);
+    if (index < 0 || index >= ids.length - 1)
+      throw new Error(
+        `cruiseSegments: ${fromWaypoint} is not a route point after ${ids[after] ?? ""} and before the destination; name a point of routePoints, in route order.`,
+      );
+    after = index;
+    return { ...segment, pointIndex: index };
+  });
+}
+
 function mainSpec(input: GenerateNavLogInput, date: Date): PlanSpec {
   const { climb, descent, departureElevationFt, destinationElevationFt } = input;
   return {
     points: input.routePoints,
     cruiseAltitudeFt: input.cruiseAltitudeFt,
     cruise: input.cruise,
+    cruiseSegments: cruiseSegmentsOf(input),
     climb:
       climb && departureElevationFt !== undefined
         ? { ...climb, fromFt: departureElevationFt }
@@ -80,6 +97,7 @@ function alternateSpec(input: GenerateNavLogInput, main: PlanSpec, end: PlannedR
     ...main,
     points: [destination, ...alternate.routePoints],
     cruiseAltitudeFt: alternate.cruiseAltitudeFt,
+    cruiseSegments: undefined,
     climb:
       climb && input.destinationElevationFt !== undefined
         ? { ...climb, fromFt: input.destinationElevationFt }
@@ -150,6 +168,9 @@ function profileNotes(input: GenerateNavLogInput): string[] {
       ? "Climb and descent use the wind at the middle of the climb or descent and constant rates."
       : "",
     ...windNotes(input.winds),
+    input.cruiseSegments
+      ? `Cruise segments from ${input.cruiseSegments.map((segment) => segment.fromWaypoint).join(", ")}: each level change is taken as instant at the point (its climb fuel is not planned).`
+      : "",
     input.routePoints.some((point) => point.via === "CVFR")
       ? "Distances are great circles between the points, not CVFR corridor lengths."
       : "",

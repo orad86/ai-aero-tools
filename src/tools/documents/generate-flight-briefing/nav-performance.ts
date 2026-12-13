@@ -3,9 +3,11 @@
 // ai-aero-tools defaults stand in: the type's typical cruise fuel flow, a 1500 fpm climb at 75 % (props)
 // or 85 % (jets) of cruise TAS, a 3° descent at 90 % / 95 %, climb fuel 1.3 × and descent fuel 0.5 ×
 // cruise, 5 % contingency and a 30 min (VFR) or 45 min (IFR) final reserve. Each default used is named
-// in notes and listed as data to ask the user for.
+// in notes and listed as data to ask the user for. Step climbs (performance.cruiseSegments) pass to the
+// nav log as given; a level change in the route string without them is noted and asked about.
 
 import { typicalCruiseFuelFlow } from "../../aircraft/typical-performance";
+import { cruiseLevelFt } from "../../navigation/shared/flight-levels";
 import type { GenerateNavLogInput } from "../../navigation/generate-nav-log/schema";
 import type { FlightInput } from "../shared/flight-schema";
 import type { MissingData } from "./missing";
@@ -29,6 +31,7 @@ export interface PlanOptions {
 
 export interface Performance {
   cruise: GenerateNavLogInput["cruise"];
+  cruiseSegments: GenerateNavLogInput["cruiseSegments"];
   climb: NonNullable<GenerateNavLogInput["climb"]>;
   descent: NonNullable<GenerateNavLogInput["descent"]>;
   reserves: GenerateNavLogInput["reserves"];
@@ -143,6 +146,43 @@ function phaseDefaults(flight: FlightInput, defaults: readonly string[], perf: P
   });
 }
 
+/** "POINT/N0480F370" groups in the route string, as the point and the level in feet. */
+function routeLevelChanges(routeString: string | undefined) {
+  const groups = (routeString ?? "")
+    .toUpperCase()
+    .matchAll(/(\S+)\/(?:[NK]\d{4}|M\d{3})([FASM]\d{3,4})/g);
+  return [...groups].flatMap(([, point, level]) => {
+    const altitudeFt = cruiseLevelFt(level);
+    return point && level && altitudeFt !== null ? [{ point, level, altitudeFt }] : [];
+  });
+}
+
+/** The caller's step climbs, without fuel flows when the cruise has none; or a note on the route's level changes. */
+function cruiseSegmentsFor(flight: FlightInput, options: PlanOptions, perf: Performance) {
+  const given = options.performance?.cruiseSegments;
+  if (given) {
+    return perf.cruise.fuelFlowPph === undefined
+      ? given.map(({ fuelFlowPph: _flow, ...segment }) => segment)
+      : given;
+  }
+  const filedFt = cruiseLevelFt(flight.cruiseLevel);
+  const changes = routeLevelChanges(flight.routeString).filter(
+    (change) => change.altitudeFt !== filedFt,
+  );
+  if (changes.length > 0) {
+    const list = changes.map((change) => `${change.point} ${change.level}`).join(", ");
+    perf.notes.push(
+      `The route string changes level (${list}): planned at ${flight.cruiseLevel ?? "the cruise level"} throughout; set performance.cruiseSegments to plan the step climbs.`,
+    );
+    perf.missing.push({
+      section: "nav_log",
+      ask: `the fuel flow after each step climb (${list}) (performance.cruiseSegments: fromWaypoint, altitudeFt, fuelFlowPph)`,
+      isRequired: false,
+    });
+  }
+  return undefined;
+}
+
 /** Performance for the nav log: what the caller gave, the original tool's defaults for the rest. */
 export function performanceFor(
   flight: FlightInput,
@@ -151,6 +191,7 @@ export function performanceFor(
 ): Performance {
   const perf: Performance = {
     cruise: { tasKt },
+    cruiseSegments: undefined,
     climb: { tasKt, rateFpm: DEFAULT_CLIMB_RATE_FPM },
     descent: { tasKt, rateFpm: 1 },
     reserves: undefined,
@@ -160,6 +201,7 @@ export function performanceFor(
   const flowPph = cruiseFuelFlow(flight, options, perf);
   const powerSetting = options.performance?.cruise?.powerSetting;
   perf.cruise = { tasKt, fuelFlowPph: flowPph, powerSetting };
+  perf.cruiseSegments = cruiseSegmentsFor(flight, options, perf);
   const { climb, descent, defaults } = phases(options.performance, tasKt, flowPph);
   perf.climb = climb;
   perf.descent = descent;

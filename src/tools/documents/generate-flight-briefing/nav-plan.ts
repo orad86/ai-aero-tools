@@ -198,6 +198,7 @@ function navLogInput(parts: PlanParts, performance: Performance): GenerateNavLog
     routePoints: route.points,
     cruiseAltitudeFt: altitudeFt,
     cruise: performance.cruise,
+    cruiseSegments: performance.cruiseSegments,
     climb: performance.climb,
     descent: performance.descent,
     departureElevationFt: elevationsFt[0],
@@ -252,7 +253,13 @@ export async function planNavLog(
     ),
   ]);
   const winds = await windsOrNote(
-    { points: route.points, altitudeFt, time, alternate: alternate?.windPoint },
+    {
+      points: route.points,
+      altitudeFt,
+      stepAltitudesFt: (given?.cruiseSegments ?? []).flatMap((step) => step.altitudeFt ?? []),
+      time,
+      alternate: alternate?.windPoint,
+    },
     notes,
   );
   const parts: PlanParts = {

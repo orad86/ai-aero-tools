@@ -26,6 +26,8 @@ export interface Segment extends RouteLeg {
 
 export interface ProfileSpec {
   cruiseAltitudeFt: number;
+  /** The altitude the descent starts from, when step climbs end elsewhere; default cruiseAltitudeFt. */
+  finalAltitudeFt?: number;
   climb?: { rateFpm: number; fromFt: number };
   descent?: { rateFpm: number; toFt: number };
 }
@@ -118,7 +120,7 @@ function tooShort(spec: ProfileSpec, totalNm: number): Error {
 
 function checkAltitudes(spec: ProfileSpec): void {
   const lowest = Math.max(spec.climb?.fromFt ?? -Infinity, spec.descent?.toFt ?? -Infinity);
-  if (spec.cruiseAltitudeFt <= lowest) {
+  if (Math.min(spec.cruiseAltitudeFt, spec.finalAltitudeFt ?? Infinity) <= lowest) {
     throw new Error(
       `cruiseAltitudeFt (${String(spec.cruiseAltitudeFt)}) must be above the departure and destination elevations (${String(lowest)} ft).`,
     );
@@ -138,7 +140,8 @@ function climbDistanceNm(legs: readonly RouteLeg[], spec: ProfileSpec, speedFor:
 function descentDistanceNm(legs: readonly RouteLeg[], spec: ProfileSpec, speedFor: GroundSpeedFor) {
   const { descent } = spec;
   if (!descent) return null;
-  const minutes = (spec.cruiseAltitudeFt - descent.toFt) / descent.rateFpm;
+  const minutes =
+    ((spec.finalAltitudeFt ?? spec.cruiseAltitudeFt) - descent.toFt) / descent.rateFpm;
   const walk: Walk = { speedOn: (track) => speedFor("descent", track), fromEnd: true };
   return distanceInTime([...legs].reverse(), minutes, walk) ?? Infinity;
 }

@@ -13,6 +13,7 @@ export const generateNavLogTool = defineTool({
     "OAT and ISA deviation, distance, time, ETO and fuel; top of climb and top of descent placed along the " +
     "route with the wind. Inputs: routePoints (identifier, latitude, longitude, optional via airway or DCT, " +
     "in order), cruiseAltitudeFt, cruise (tasKt, optional fuelFlowPph and powerSetting label), optional " +
+    "cruiseSegments for step climbs (fromWaypoint, altitudeFt, tasKt, fuelFlowPph; level changes taken as instant), optional " +
     "climb (tasKt, rateFpm, fuelFlowPph) and descent (tasKt, rateFpm or angleDeg, fuelFlowPph) with departureElevationFt / destinationElevationFt, winds by altitude, " +
     "departureTimeUtc, fuelOnboardLbs, reserves (contingencyPercent, finalReserveMin) and alternate " +
     "(routePoints after the destination, cruiseAltitudeFt). Nothing is assumed: a phase, wind or reserve " +

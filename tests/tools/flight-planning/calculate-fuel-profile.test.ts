@@ -71,6 +71,48 @@ describe("calculate_fuel_profile", () => {
     if (!steep.success) expect(steep.error).toContain("too short");
   });
 
+  it("flies each cruise segment at its own fuel flow and descends from the last altitude", async () => {
+    const data = await ok({
+      ...base,
+      routeDistanceNm: 100,
+      cruiseSegments: [{ fromNm: 40, altitudeFt: 8000, fuelFlowPph: 45 }],
+    });
+    // climb 18 NM; cruise 18-40 NM at 60 pph; step to 8,000 ft; descent from 8,000 ft:
+    // 16 min at 120 kt = 32 NM, so top of descent at 68 NM; cruise 40-68 NM at 45 pph
+    expect(data.phases.map((phase) => phase.phase)).toEqual([
+      "climb",
+      "cruise",
+      "cruise",
+      "descent",
+    ]);
+    expect(data.phases[1]).toMatchObject({ distanceNm: 22, fuelLbs: 11, endAltitudeFt: 6000 });
+    expect(data.phases[2]).toMatchObject({ distanceNm: 28, fuelLbs: 11, endAltitudeFt: 8000 });
+    expect(data.phases[3]).toMatchObject({ startAltitudeFt: 8000, distanceNm: 32, fuelLbs: 8 });
+    expect(data.topOfDescentNm).toBe(68);
+    expect(data.topAltitudeFt).toBe(8000);
+    expect(data.totalFuelLbs).toBe(48);
+    expect(data.explanation).toContain("taken as instant");
+  });
+
+  it("refuses a cruise segment in the climb, past top of descent or out of order", async () => {
+    const fails = async (cruiseSegments: unknown[]) => {
+      const result = await calculateFuelProfileTool.execute({
+        ...base,
+        routeDistanceNm: 100,
+        cruiseSegments,
+      });
+      return result.success ? "" : result.error;
+    };
+    expect(await fails([{ fromNm: 10, fuelFlowPph: 50 }])).toContain("is in the climb");
+    expect(await fails([{ fromNm: 90, fuelFlowPph: 50 }])).toContain("past top of descent");
+    expect(
+      await fails([
+        { fromNm: 50, fuelFlowPph: 50 },
+        { fromNm: 40, fuelFlowPph: 50 },
+      ]),
+    ).toContain("route order");
+  });
+
   it("rejects a zero climb rate", async () => {
     const result = await calculateFuelProfileTool.execute({
       ...base,

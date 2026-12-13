@@ -138,6 +138,27 @@ const reserves = z
   })
   .describe("Fuel policy; each reserve left out is not added");
 
+export const cruiseSegment = z.object({
+  fromWaypoint: z
+    .string()
+    .trim()
+    .min(1)
+    .max(12)
+    .transform((value) => value.toUpperCase())
+    .describe("Route point where this segment starts (an identifier in routePoints), e.g. 50N030W"),
+  altitudeFt: cruiseAltitudeFt
+    .optional()
+    .describe("Cruise altitude from here on, feet. Default: the previous one"),
+  tasKt: tasKt.optional().describe("Cruise TAS from here on, knots. Default: the previous one"),
+  fuelFlowPph: fuelFlowPph("Cruise")
+    .optional()
+    .describe(
+      "Cruise fuel flow from here on, pounds per hour (lower as the aircraft gets lighter). Default: the previous one",
+    ),
+});
+
+export type CruiseSegment = z.output<typeof cruiseSegment>;
+
 const hasFuelFlow = (phase?: { fuelFlowPph?: number }) => phase?.fuelFlowPph !== undefined;
 
 export const generateNavLogInput = z
@@ -157,6 +178,14 @@ export const generateNavLogInput = z
           "Power setting these figures are for, e.g. 65 % / 2400 rpm or LRC (shown in the header)",
         ),
     }),
+    cruiseSegments: z
+      .array(cruiseSegment)
+      .min(1)
+      .max(10)
+      .optional()
+      .describe(
+        "Step climbs and later cruise conditions, in route order: from fromWaypoint on, cruise at these figures. Each must start between top of climb and top of descent. The level change is taken as instant (its climb fuel is not planned); the descent starts from the last altitude. Omit: one cruise all the way",
+      ),
     climb: phasePerformance("climb")
       .optional()
       .describe(
@@ -223,6 +252,10 @@ export const generateNavLogInput = z
       path: ["cruise", "fuelFlowPph"],
     },
   )
+  .refine((input) => hasFuelFlow(input.cruise) || !(input.cruiseSegments ?? []).some(hasFuelFlow), {
+    error: "cruiseSegments fuelFlowPph needs cruise.fuelFlowPph",
+    path: ["cruiseSegments"],
+  })
   .refine(
     (input) => hasFuelFlow(input.cruise) || (input.fuelOnboardLbs === undefined && !input.reserves),
     { error: "fuelOnboardLbs and reserves need cruise.fuelFlowPph", path: ["cruise"] },
