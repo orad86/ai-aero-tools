@@ -7,6 +7,7 @@ import { addHours, AWC_WIND_FLIGHT_LEVELS, loadAwcWindChart } from "../shared/aw
 import { IPPC_WIND_FLIGHT_LEVELS, windsAloftChart } from "../shared/ippc-wind-charts";
 import {
   firstAvailableSigwxChart,
+  sigwxAreaFor,
   sigwxCandidates,
   sigwxReadingGuide,
   staleChartReason,
@@ -73,10 +74,9 @@ async function loadSigwx(
   times: { time: Date; now: Date },
   notes: string[],
 ): Promise<Loaded> {
-  const loaded = await firstAvailableSigwxChart(
-    sigwxCandidates(input.chartArea, times.time),
-    times.now,
-  );
+  const { area, note } = sigwxAreaFor(input.chartArea, input.routePoints ?? []);
+  if (note) notes.push(note);
+  const loaded = await firstAvailableSigwxChart(sigwxCandidates(area, times.time), times.now);
   const { chart, image } = loaded;
   notes.push(...loaded.notes);
   return {

@@ -384,6 +384,15 @@ describe("generate_flight_briefing", () => {
     ]);
   });
 
+  it("embeds the high-level charts of the WAFS area holding a long-haul flight's airports", async () => {
+    const data = await brief({
+      flight: { ...FLIGHT, departureIcao: "EGLL", destinationIcao: "KJFK", cruiseLevel: "F350" },
+      excludeSections: ["nav_log", "fuel", "weight_balance"],
+    });
+    expect(data.formattedHtml).toContain("SIGWX high level (FL250 and up) area H");
+    expect(data.formattedHtml).toContain("WAFS area H");
+  });
+
   it("leaves out only the sections asked for", async () => {
     const data = await brief({
       excludeSections: ["weather_charts", "nav_log", "fuel", "weight_balance"],

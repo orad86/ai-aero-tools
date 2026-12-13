@@ -7,6 +7,7 @@ import {
 } from "../../../utils/weather/sigmets";
 import {
   firstAvailableSigwxChart,
+  sigwxAreaFor,
   sigwxCandidates,
   sigwxReadingGuide,
   type SigwxChart,
@@ -38,8 +39,9 @@ export async function analyzeSigwxCharts(
   input: AnalyzeSigwxChartsInput,
 ): Promise<SigwxAnalysisResult> {
   const time = input.validTimeUtc ? new Date(input.validTimeUtc) : new Date();
+  const { area, note } = sigwxAreaFor(input.chartArea, input.routePoints);
   const [loaded, sigmetResult] = await Promise.all([
-    firstAvailableSigwxChart(sigwxCandidates(input.chartArea, time), new Date()),
+    firstAvailableSigwxChart(sigwxCandidates(area, time), new Date()),
     fetchCurrentSigmets().then(
       (sigmets) => ({ sigmets, error: null }),
       (error: unknown) => ({
@@ -49,7 +51,7 @@ export async function analyzeSigwxCharts(
     ),
   ]);
   const { chart, image } = loaded;
-  const notes = [...loaded.notes];
+  const notes = [...(note ? [note] : []), ...loaded.notes];
   if (sigmetResult.error) notes.push(`SIGMETs unavailable: ${sigmetResult.error}`);
   const title = `SIGWX ${chart.levels} ${chart.area}`;
   return {

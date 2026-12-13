@@ -10,7 +10,8 @@ export const analyzeSigwxChartsTool = defineTool({
   description:
     "Returns the WAFS significant weather (SIGWX) chart for a route as an image for you to read, with a reading " +
     "guide naming the route, plus the official SIGMETs in force near it. Inputs: routePoints, optional chartArea " +
-    "(eur = EUR FL100-450 from NOAA AWC, falling back to WAFC London via en.vedur.is; middle_east = NOAA AWC Middle East), " +
+    "(eur = EUR FL100-450 from NOAA AWC, falling back to WAFC London via en.vedur.is; middle_east = NOAA AWC Middle East; " +
+    "nat = North Atlantic FL100-450; a-m = a WAFS high-level area, FL250 and up; auto = the smallest high-level area holding the route, for long-haul), " +
     "validTimeUtc, sigmetRadiusNm, includeImage (false: URL and metadata only). A chart file not updated for over " +
     "30 hours is skipped as stale. Returns chart (url, area, levels, issuer, lastModifiedUtc), images, readingGuide, " +
     "sigmets and notes. Read the chart's printed valid time. " +

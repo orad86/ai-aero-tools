@@ -1,10 +1,53 @@
 // SIGWX chart selection: NOAA AWC's latest EUR chart first, then the WAFC London EUR chart on
-// en.vedur.is for the 6-hourly slot nearest the time of interest; NOAA AWC's Middle East chart for
-// middle_east. AWC comes first because en.vedur.is stopped updating (and became slow) in December 2026.
+// en.vedur.is for the 6-hourly slot nearest the time of interest; NOAA AWC's Middle East and North
+// Atlantic mid-level charts; and the WAFS high-level chart (FL250 and up) of each ICAO area, which
+// "auto" picks as the smallest area holding the whole route. AWC comes first for EUR because
+// en.vedur.is stopped updating (and became slow) in December 2026.
 
 import { CHART_URLS } from "../../../config/constants";
 import type { ImageMimeType } from "../../../types/tool-output";
 import { fetchChartImage } from "../../../utils/weather/chart-image";
+import {
+  AWC_WIND_AREA_BOUNDS,
+  AWC_WIND_AREAS,
+  smallestAwcArea,
+  type AwcWindArea,
+  type LatLon,
+} from "./wind-chart-areas";
+
+/** Charts by area: mid-level EUR, Middle East and NAT, and the WAFS high-level areas. */
+export const SIGWX_CHART_AREAS = ["eur", "middle_east", "nat", ...AWC_WIND_AREAS] as const;
+export type SigwxChartArea = (typeof SIGWX_CHART_AREAS)[number];
+/** What a caller may ask for: an area, or "auto" for the smallest high-level area holding the route. */
+export const SIGWX_AREA_OPTIONS = [...SIGWX_CHART_AREAS, "auto"] as const;
+export type SigwxAreaOption = (typeof SIGWX_AREA_OPTIONS)[number];
+
+export const SIGWX_AREA_DESCRIPTION =
+  "SIGWX chart: eur = ICAO area EUR (FL100-450; NOAA AWC, then WAFC London via en.vedur.is); middle_east = NOAA AWC Middle East (FL100-450); " +
+  "nat = North Atlantic (FL100-450); a, b1, c, d, e, f, g, h, i, j, m = the WAFS high-level chart of that ICAO area (FL250 and up; h = North Atlantic, " +
+  "i = North Pacific, m = Pacific, d = Asia, e = Asia-Australia); auto = the smallest high-level area holding every route point (long-haul routes)";
+
+/** The area to fetch: as asked, or for "auto" the smallest high-level area holding every point. */
+export function sigwxAreaFor(
+  option: SigwxAreaOption,
+  points: readonly LatLon[],
+): { area: SigwxChartArea; note: string | null } {
+  if (option !== "auto") return { area: option, note: null };
+  const area = points.length > 0 ? smallestAwcArea(points) : null;
+  if (!area)
+    throw new Error(
+      points.length === 0
+        ? "chartArea auto needs routePoints."
+        : "No single SIGWX area holds every route point: split the route, or give chartArea (eur, middle_east, nat, a, b1, c, d, e, f, g, h, i, j, m).",
+    );
+  return {
+    area,
+    note: `SIGWX area ${area.toUpperCase()} (${AWC_WIND_AREA_BOUNDS[area].name}): the smallest high-level chart holding every route point.`,
+  };
+}
+
+const isHighLevelArea = (area: SigwxChartArea): area is AwcWindArea =>
+  (AWC_WIND_AREAS as readonly string[]).includes(area);
 
 export interface SigwxChart {
   url: string;
@@ -42,8 +85,25 @@ function nearestSlot(time: Date): string {
   return String(slot).padStart(2, "0");
 }
 
+const awcChart = (url: string, area: string, levels: string): SigwxChart => ({
+  url,
+  area,
+  levels,
+  issuer: "WAFC via NOAA AWC",
+  slotUtc: null,
+});
+
 /** Charts to try, in order. */
-export function sigwxCandidates(chartArea: "eur" | "middle_east", time: Date): SigwxChart[] {
+export function sigwxCandidates(chartArea: SigwxChartArea, time: Date): SigwxChart[] {
+  if (isHighLevelArea(chartArea))
+    return [
+      awcChart(
+        `${CHART_URLS.SIGWX_AWC.HIGH_PREFIX}${chartArea}.gif`,
+        `area ${chartArea.toUpperCase()} (${AWC_WIND_AREA_BOUNDS[chartArea].name})`,
+        "high level (FL250 and up)",
+      ),
+    ];
+  if (chartArea === "nat") return [awcChart(CHART_URLS.SIGWX_AWC.NAT, "NAT", "FL100-450")];
   const awcEur: SigwxChart = {
     url: CHART_URLS.SIGWX_AWC.EUR,
     area: "EUR",

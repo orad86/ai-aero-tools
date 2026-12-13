@@ -9,7 +9,8 @@ export const getWeatherChartTool = defineTool({
   name: "get_weather_chart",
   description:
     "Fetches official WAFS charts and returns them as images for you to read, with a reading guide. " +
-    "chart sigwx: the significant weather chart FL100-450 (chartArea eur or middle_east; NOAA AWC, then WAFC London). " +
+    "chart sigwx: the significant weather chart (chartArea eur, middle_east or nat: FL100-450, NOAA AWC, then WAFC London for eur; " +
+    "a-m: a WAFS high-level area, FL250 and up; auto: the smallest high-level area holding routePoints, for long-haul). " +
     "chart winds_aloft: wind/temperature charts for 1-3 flightLevels (nearest published level) along routePoints: " +
     "WAFC London EUR/NAT (ippc.no) when every point is on it, otherwise the smallest NOAA AWC WAFS area holding them " +
     "(or give area); FL050-FL630. Picks the chart valid nearest validTimeUtc (default: the current time). Returns charts (title, url, " +

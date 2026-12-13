@@ -30,6 +30,10 @@ export const CHART_URLS = {
   SIGWX_AWC: {
     EUR: "https://aviationweather.gov/data/products/fax/F24_sigwx_mid_eur.gif",
     MIDDLE_EAST: "https://aviationweather.gov/data/products/fax/F24_sigwx_mid_mea.gif",
+    /** ICAO area NAT, FL100-450 (WAFC Washington). */
+    NAT: "https://aviationweather.gov/data/products/fax/F24_sigwx_mid_nat.gif",
+    /** WAFS high-level charts (FL250 and up), one per ICAO area: append the area and ".gif" (e.g. h.gif). */
+    HIGH_PREFIX: "https://aviationweather.gov/data/products/fax/F24_sigwx_hi_",
   },
 
   // NOAA AWC WAFS wind/temperature charts (WAFC Washington), GIF, public domain. One file per ICAO area,
