@@ -33,7 +33,7 @@ claude mcp add aero -- npx -y ai-aero-tools
 
 **With Docker instead of Node:** command `docker`, arguments `run -i --rm ghcr.io/orad86/ai-aero-tools --stdio`. Pass keys with `-e NAME` in the arguments and the value in the client's `env` block.
 
-Restart the client after editing its config. It should list 51 tools, or fewer with the filters below.
+Restart the client after editing its config. It should list 52 tools, or fewer with the filters below.
 
 ## Remote, over HTTP
 

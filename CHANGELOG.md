@@ -2,6 +2,25 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.7] - 2026-12-13
+
+### Added
+
+- `calculate_flight_duty_period`: flightcrew limits of 14 CFR Part 117 for one flight duty period. Tables A, B and C, 13 / 17 hours of flight time with 3 / 4 pilots, 30 minutes less when not acclimated, at most 3 segments augmented, and the cumulative (117.23) and rest (117.25(b), (e)) limits checked against the history the caller gives. Each check cites its paragraph; figures not given are listed in `missingData`; extensions (117.19) are noted, never planned. 52 public tools.
+- `generate_flight_briefing`: en-route alternates from the flight's Field 18 `RALT/` (up to 8) get METAR/TAF and NOTAMs; `metarTaf` and `notams` accept 12 airports (was 4). New optional `pet`, `oceanicTrack` and `countriesCrossed` render an "Oceanic and diversions" section, left out when none is given.
+- `generate_nav_log`: an ETO past the departure's UTC date shows `+1` (or more).
+
+### Fixed
+
+- `formatTime` (nav log and briefing times) rounds before splitting hours and minutes: 59.6 minutes showed as `0:60`.
+- `get_metar_taf`: the latest METAR of an hourly station (US stations report at :51) was missing for a few minutes each hour, once it was just over an hour old (the request asked for the last hour only). It now asks for one hour more and always returns the latest; `metarHistory` keeps the METARs within `metarHistoryHr` of it.
+- SkyLink NOTAMs: the free plan allows 2 requests per second, so a briefing fetching several airports at once lost NOTAMs to HTTP 429. Requests now start at least 550 ms apart, and a 429 is tried once more.
+- `calculate_pet`: when two alternates have no equal-time point, the error names the one that is nearer all along and the one to leave out.
+
+### Not done
+
+- `generate_flight_plan` does not compute `EET/` by FIR: no FIR dataset allows reuse, so `EET/` stays in `otherInformation`, written by the caller.
+
 ## [3.1.6] - 2026-12-13
 
 ### Added

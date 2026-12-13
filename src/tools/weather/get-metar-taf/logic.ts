@@ -41,7 +41,7 @@ function missingNotes(params: {
     notes.push(
       params.metarResult.status === "rejected"
         ? `METAR unavailable: ${reason(params.metarResult)}`
-        : `No METAR in the last ${String(params.metarHistoryHr)} h.`,
+        : `No METAR in the last ${String(params.metarHistoryHr + 1)} h.`,
     );
   }
   if (!params.taf) {
@@ -54,6 +54,19 @@ function missingNotes(params: {
   return notes;
 }
 
+const HOUR_MS = 3_600_000;
+
+/** The older METARs observed within `hours` of the newest one. */
+function withinHours(
+  older: readonly DecodedMetar[],
+  newest: DecodedMetar | undefined,
+  hours: number,
+): DecodedMetar[] {
+  if (!newest) return [];
+  const since = Date.parse(newest.observedAtUtc) - hours * HOUR_MS;
+  return older.filter((metar) => Date.parse(metar.observedAtUtc) >= since);
+}
+
 /**
  * Latest METAR (plus optional history) and current TAF, decoded by the source. Fails only when
  * there is neither a METAR nor a TAF.
@@ -63,13 +76,15 @@ export async function getMetarTaf({
   metarHistoryHr,
 }: GetMetarTafInput): Promise<MetarTafResult> {
   const [metarResult, tafResult] = await Promise.allSettled([
-    fetchMetars(icao, metarHistoryHr),
+    // one hour more: an hourly station's latest METAR is often just over an hour old
+    fetchMetars(icao, metarHistoryHr + 1),
     fetchTaf(icao),
   ]);
   const reports: MetarReports =
     metarResult.status === "fulfilled" ? metarResult.value : { station: null, metars: [] };
   const taf = tafResult.status === "fulfilled" ? tafResult.value : null;
-  const [metar, ...metarHistory] = reports.metars;
+  const [metar, ...older] = reports.metars;
+  const metarHistory = withinHours(older, metar, metarHistoryHr);
 
   if (!metar && !taf) {
     const failures = [reason(metarResult), reason(tafResult)].filter(Boolean);

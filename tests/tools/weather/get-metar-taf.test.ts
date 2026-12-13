@@ -14,6 +14,19 @@ async function ok(args: Record<string, unknown>) {
 }
 
 describe("get_metar_taf", () => {
+  it("returns an hourly station's METAR just over an hour old, and history only within the hours asked", async () => {
+    const latest = metarRecord({ obsTime: NOW_S - 3900, rawOb: "METAR KJFK 1851Z" });
+    const twoHoursBefore = metarRecord({ obsTime: NOW_S - 3900 - 7200, rawOb: "METAR KJFK 1651Z" });
+    const calls = stubFetch({
+      "/metar?": { status: 200, body: [twoHoursBefore, latest] },
+      "/taf?": { status: 200, body: [] },
+    });
+    const data = await ok({ icao: "KJFK" });
+    expect(calls[0]).toContain("hours=2");
+    expect(data.metar?.raw).toBe("METAR KJFK 1851Z");
+    expect(data.metarHistory).toEqual([]);
+  });
+
   it("decodes the latest METAR and the TAF periods, newest METAR first", async () => {
     const older = metarRecord({ obsTime: NOW_S - 4200, rawOb: "METAR LLBG OLDER" });
     const calls = stubFetch({
@@ -40,7 +53,7 @@ describe("get_metar_taf", () => {
     });
     const data = await ok({ icao: "llbg", metarHistoryHr: 2 });
     expect(calls[0]).toContain("ids=LLBG");
-    expect(calls[0]).toContain("hours=2");
+    expect(calls[0]).toContain("hours=3"); // one hour more than asked: the latest may be just over an hour old
     expect(calls.find((url) => url.includes("/taf?"))).not.toMatch(/hours=/);
     expect(data.station).toEqual({
       icao: "LLBG",

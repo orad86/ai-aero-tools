@@ -1,6 +1,6 @@
 # Flight planning tools
 
-Twelve calculators for flight planning and in-flight contingencies. They are pure: they work only on the arguments they are given and make no network calls (overwater detection reads bundled coastline data). Gather the inputs with other tools (weather, airports, performance) and pass them in.
+Thirteen calculators for flight planning, in-flight contingencies and crew duty. They are pure: they work only on the arguments they are given and make no network calls (overwater detection reads bundled coastline data). Gather the inputs with other tools (weather, airports, performance) and pass them in.
 
 Every tool returns `{ success: true, data }` or `{ success: false, error }`. Invalid arguments fail with every problem listed and a valid example. Names follow [conventions.md](conventions.md): camelCase parameters with unit suffixes (`Ft`, `Nm`, `Kt`, `Fpm`, `Deg` true, `Lbs`, `Pph`, `Sm`, `Min`, `Hr`), points as `{ latitude, longitude, identifier? }`, routes as `routePoints`.
 
@@ -18,6 +18,7 @@ These are planning aids, NOT FOR OPERATIONAL NAVIGATION. The pilot in command de
 10. [`calculate_fuel_profile`](#calculate_fuel_profile)
 11. [`find_weather_deviation`](#find_weather_deviation)
 12. [`compare_speed_profiles`](#compare_speed_profiles)
+13. [`calculate_flight_duty_period`](#calculate_flight_duty_period)
 
 ## calculate_e6b
 
@@ -1056,3 +1057,27 @@ Result (`data`):
   "explanation": "Fastest: 75% (91 min, 91 lbs). Least fuel: 55% (111 min, 78 lbs). Going fast saves 20 min for 13 lbs."
 }
 ```
+
+## calculate_flight_duty_period
+
+Flightcrew duty limits under 14 CFR Part 117 (US Part 121 passenger operations) for one flight duty period (FDP). Inputs: reportTimeLocal (acclimated), flightSegments, pilots (2 unaugmented, 3 or 4 augmented with restFacilityClass), isAcclimated, optional plannedFlightTimeHr, plannedFdpHr and history. Returns maxFlightTimeHr, maxFdpHr, checks (rule, citation, limit, value, unit, status pass / fail / not_checked), isWithinLimits, missingData and notes. Pairs well with: generate_nav_log, get_cfr_section.
+
+**Method and limits.** Table A, B and C cells and the limits of 117.11, 117.13(b), 117.17(b) and (d), 117.23 and 117.25 are transcribed from eCFR (Title 14, read 2026-12-13); each check cites its paragraph. The row of a table is the last whose start is not after the report time. Cumulative totals are checked as the history given plus this FDP, so give the totals of the windows ending at the report time. Nothing is assumed: a figure not given leaves its check `not_checked` and is listed in `missingData`, and `isWithinLimits` is `null` until no check is missing. Extensions (117.19) are for unforeseen circumstances and are never planned. Not covered: split duty (117.15), reserve (117.21), deadhead rest (117.25(g)), the 56-hour rest after travel across more than 60° of longitude (117.25(d)), and the in-flight rest of 117.17(c) (noted for augmented crews). Planning aid; the certificate holder's approved schedule and the regulation decide.
+
+| Parameter                           | Type           | Required | Description                                                                               |
+| ----------------------------------- | -------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `reportTimeLocal`                   | string (HH:MM) | yes      | Scheduled start of the FDP, acclimated local time (not acclimated: where last acclimated) |
+| `flightSegments`                    | integer (1–20) | yes      | Flight segments in the FDP (Table B column; 7 and more share one)                         |
+| `pilots`                            | 2, 3 or 4      |          | Default 2 (unaugmented, Table B); 3 or 4 use Table C                                      |
+| `restFacilityClass`                 | 1, 2 or 3      | \*       | In-flight rest facility class of 117.3; required for 3 or 4 pilots                        |
+| `isAcclimated`                      | boolean        |          | Default true; false takes 30 minutes off the FDP                                          |
+| `plannedFlightTimeHr`               | number (0–24)  |          | Scheduled flight time of this FDP, hours                                                  |
+| `plannedFdpHr`                      | number (0–30)  |          | Scheduled FDP, from report until the aircraft is parked after the last flight, hours      |
+| `history.flightTimeLast672HoursHr`  | number         |          | Flight time in the 672 hours before this FDP (117.23(b)(1), limit 100)                    |
+| `history.flightTimeLast365DaysHr`   | number         |          | Flight time in the 365 days before this FDP (117.23(b)(2), limit 1,000)                   |
+| `history.fdpLast168HoursHr`         | number         |          | FDP hours in the 168 hours before this FDP (117.23(c)(1), limit 60)                       |
+| `history.fdpLast672HoursHr`         | number         |          | FDP hours in the 672 hours before this FDP (117.23(c)(2), limit 190)                      |
+| `history.restBeforeFdpHr`           | number         |          | Rest immediately before this FDP (117.25(e), at least 10)                                 |
+| `history.longestRestLast168HoursHr` | number         |          | Longest time free from all duty in the 168 hours before this FDP (117.25(b), at least 30) |
+
+Example: 07:30 report, one segment, 3 pilots with a class 1 rest facility, 12.5 h flight time, 14 h FDP: flight time at most 13 h (117.11(a)(2)), FDP at most 17 h (117.17(a), Table C), both pass.

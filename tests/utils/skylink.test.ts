@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { clearSkylinkCache, fetchSkylinkNotams } from "../../src/utils/notam/skylink";
+import {
+  clearSkylinkCache,
+  fetchSkylinkNotams,
+  SKYLINK_MIN_GAP_MS,
+} from "../../src/utils/notam/skylink";
 
 const saved = process.env.SKYLINK_NOTAM_API_KEY;
 const fetchMock = vi.fn();
@@ -52,8 +56,30 @@ describe("SkyLink NOTAM client", () => {
     ] as const) {
       clearSkylinkCache();
       fetchMock.mockResolvedValueOnce(answer(status, { code: "x" }));
+      if (status === 429) fetchMock.mockResolvedValueOnce(answer(status, { code: "x" })); // retried once
       await expect(fetchSkylinkNotams("LLBG")).rejects.toThrow(pattern);
     }
+  });
+
+  it("starts requests at least 550 ms apart (2 per second) and retries a 429 once", async () => {
+    const starts: number[] = [];
+    fetchMock.mockImplementation((url: string) => {
+      starts.push(Date.now());
+      return Promise.resolve(
+        url.endsWith("/LCLK") && starts.length === 2
+          ? answer(429, { error_msg: "Rate limit exceeded" })
+          : answer(200, { notams: [] }),
+      );
+    });
+    vi.useFakeTimers();
+    const pending = Promise.all(["LLBG", "LCLK", "LGAV"].map((icao) => fetchSkylinkNotams(icao)));
+    await vi.advanceTimersByTimeAsync(3 * SKYLINK_MIN_GAP_MS);
+    const answers = await pending;
+    vi.useRealTimers();
+    expect(answers).toEqual([[], [], []]);
+    expect(starts).toHaveLength(4); // LCLK twice
+    const gaps = starts.slice(1).map((start, index) => start - (starts[index] ?? 0));
+    for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(SKYLINK_MIN_GAP_MS);
   });
 
   it("fails without the key and never calls the API", async () => {
