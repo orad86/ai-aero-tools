@@ -155,8 +155,13 @@ interface Loading {
 
 /** Empty weight and CG: the aircraft's own when given, else the profile's typical values. */
 function emptyRow(input: CalculateWeightBalanceInput, profile: AircraftProfile): LoadRow {
-  if (input.emptyWeightLbs !== undefined)
+  if (input.emptyWeightLbs !== undefined) {
+    if (profile.cgEnvelope && input.emptyArmIn === undefined)
+      throw new Error(
+        "emptyWeightLbs needs emptyArmIn (from the aircraft's W&B record): this profile has a CG envelope to check.",
+      );
     return row("Basic empty weight", input.emptyWeightLbs, input.emptyArmIn);
+  }
   const typical = profile.typicalEmpty;
   if (!typical)
     throw new Error("Give emptyWeightLbs and emptyArmIn from the aircraft's W&B record.");

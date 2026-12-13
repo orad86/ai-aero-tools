@@ -53,7 +53,12 @@ export function loadRows(profile: AircraftProfile, loads: readonly StationLoad[]
     .filter((load) => load.weightLbs > 0)
     .map((load) => {
       const station = stationOf(profile, load.station);
-      const weighed = row(load.label ?? station.name, load.weightLbs, armFor(station, load));
+      const armIn = armFor(station, load);
+      if (armIn === undefined && profile.cgEnvelope)
+        throw new Error(
+          `${station.name} has no arm: give its armIn (profileOverrides.stations); this profile has a CG envelope to check.`,
+        );
+      const weighed = row(load.label ?? station.name, load.weightLbs, armIn);
       return { ...weighed, station: station.id };
     });
 }

@@ -351,6 +351,31 @@ describe("typical profiles (original ai-aero-tools reference values)", () => {
     expect(builtInModelFor("B752")).toBeNull();
   });
 
+  it("refuses an empty weight without its arm when the profile has a CG envelope", async () => {
+    const error = await fails({
+      aircraftModel: "C172S",
+      emptyWeightLbs: 1680,
+      stationLoads: [],
+      fuelGal: 40,
+    });
+    expect(error).toContain("emptyWeightLbs needs emptyArmIn");
+  });
+
+  it("checks weights only for a B744 given its own empty weight without an arm", async () => {
+    const data = await ok({
+      aircraftModel: "B744",
+      emptyWeightLbs: 400000,
+      stationLoads: [{ station: "payload", weightLbs: 100000 }],
+      fuelGal: 50000,
+      tripFuelGal: 40000,
+    });
+    expect(data.isCgChecked).toBe(false);
+    expect(data.takeoffCgIn).toBeNull();
+    expect(data.envelopeChartSvg).toBe("");
+    expect(data.notes.join(" ")).toContain("CG not checked");
+    expect(data.formattedHtml).toContain("CG NOT CHECKED");
+  });
+
   it("refuses an omitted empty weight when the profile has no typical one", async () => {
     const { typicalEmpty: _unused, ...custom } = BUILT_IN_PROFILES.C650;
     const error = await fails({ aircraft: custom, stationLoads: [], fuelGal: 100 });
@@ -393,6 +418,13 @@ describe("profileOverrides", () => {
       profileOverrides: { stations: [{ id: "cargoPod", maxWeightLbs: 50 }] },
     });
     expect(error).toContain("a new station needs name");
+    const armless = await fails({
+      ...c172,
+      fuelGal: 40,
+      stationLoads: [{ station: "cargoPod", weightLbs: 20 }],
+      profileOverrides: { stations: [{ id: "cargoPod", name: "Cargo pod" }] },
+    });
+    expect(armless).toContain("Cargo pod has no arm");
   });
 
   it("takes armRangeIn as [forward, aft] and refuses a reversed or wrong-length range", async () => {
