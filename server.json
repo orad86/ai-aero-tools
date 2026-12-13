@@ -8,21 +8,27 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/orad86/ai-aero-tools#readme",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "ai-aero-tools",
-      "version": "3.1.1",
+      "version": "3.1.2",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
+          "name": "SKYLINK_NOTAM_API_KEY",
+          "description": "NOTAMs from SkyLink (skylinkapi.com). get_notams needs this or NOTAMIFY_API_KEY.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
           "name": "NOTAMIFY_API_KEY",
-          "description": "NOTAMs from Notamify instead of notams.online.",
+          "description": "NOTAMs from Notamify (with SKYLINK_NOTAM_API_KEY too, the fallback source).",
           "isRequired": false,
           "isSecret": true
         },
@@ -51,7 +57,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/orad86/ai-aero-tools:3.1.1",
+      "identifier": "ghcr.io/orad86/ai-aero-tools:3.1.2",
       "transport": {
         "type": "stdio"
       },
@@ -64,8 +70,14 @@
       ],
       "environmentVariables": [
         {
+          "name": "SKYLINK_NOTAM_API_KEY",
+          "description": "NOTAMs from SkyLink (skylinkapi.com). get_notams needs this or NOTAMIFY_API_KEY.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
           "name": "NOTAMIFY_API_KEY",
-          "description": "NOTAMs from Notamify instead of notams.online.",
+          "description": "NOTAMs from Notamify (with SKYLINK_NOTAM_API_KEY too, the fallback source).",
           "isRequired": false,
           "isSecret": true
         },

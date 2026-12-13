@@ -88,8 +88,13 @@ describe("createTools", () => {
     expect(subsetHandlers).not.toHaveProperty("get_winds_aloft");
   });
 
-  it("needs no key for any public tool, so hideUnconfigured keeps them all", () => {
-    expect(createTools({ hideUnconfigured: true, env: {} }).tools).toHaveLength(PUBLIC_TOOL_COUNT);
+  it("hides only get_notams without a NOTAM key, and keeps it with either key", () => {
+    const listed = (env: Record<string, string>) =>
+      createTools({ hideUnconfigured: true, env }).tools.map((tool) => tool.function.name);
+    expect(listed({})).toHaveLength(PUBLIC_TOOL_COUNT - 1);
+    expect(listed({})).not.toContain("get_notams");
+    expect(listed({ SKYLINK_NOTAM_API_KEY: "k" })).toHaveLength(PUBLIC_TOOL_COUNT);
+    expect(listed({ NOTAMIFY_API_KEY: "k" })).toContain("get_notams");
     expect(createTools({ env: {} }).tools).toHaveLength(PUBLIC_TOOL_COUNT);
   });
 

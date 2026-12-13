@@ -54,6 +54,8 @@ const isSchema = (value: unknown): value is Schema =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 /** Inline code, safe inside a table cell (GFM reads \\| as a literal pipe, also in code). */
 const code = (text: string) => `\`${text.replace(/\|/g, "\\|")}\``;
+/** A requiresEnv entry: "A|B" (either variable) reads "`A` or `B`". */
+const codes = (entry: string) => entry.split("|").map(code).join(" or ");
 /** Patterns longer than this are left out of the type column: the description says what they accept. */
 const MAX_PATTERN_CHARS = 40;
 /** Text for a Markdown table cell. */
@@ -138,7 +140,7 @@ function parameterRows(object: Schema, prefix = "", depth = 1): string[] {
 }
 
 const listOr = (values: readonly string[], none: string) =>
-  values.length > 0 ? values.map(code).join(", ") : none;
+  values.length > 0 ? values.map(codes).join(", ") : none;
 
 function toolSection(tool: ToolDoc): string {
   const rows = parameterRows(tool.parameters);
@@ -209,7 +211,7 @@ function purposeOf(description: string): string {
 }
 
 function keysOf(tool: ToolDoc): string {
-  const required = tool.requiresEnv.map(code);
+  const required = tool.requiresEnv.map(codes);
   const optional = tool.optionalEnv
     .filter((name) => name.endsWith("_KEY"))
     .map((name) => `${code(name)} (optional)`);

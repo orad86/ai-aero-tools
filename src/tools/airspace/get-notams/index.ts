@@ -2,21 +2,25 @@
 
 import { defineTool } from "../../define-tool";
 import { NOTAMIFY_HOST } from "../../../utils/notam-api";
+import { SKYLINK_HOST, SKYLINK_KEY_ENV } from "../../../utils/notam/skylink";
 import { getNotams } from "./logic";
 import { getNotamsInput } from "./schema";
 
 export const getNotamsTool = defineTool({
   name: "get_notams",
   description:
-    "Get the NOTAMs in force for an airport or FIR/UIR by ICAO code (e.g. LLBG, LLLL). Uses Notamify " +
-    "when NOTAMIFY_API_KEY is set, else notams.online, each falling back to the other. Returns " +
-    "notams[] with id, location, qcode, startUtc, endUtc, isPermanent, text, summary (Notamify only) " +
-    "and geo (centre, radius, polygon and altitude bounds parsed from the Q-line and text), plus the " +
+    "Get the NOTAMs in force for an airport or FIR/UIR by ICAO code (e.g. LLBG, LLLL). Needs " +
+    "SKYLINK_NOTAM_API_KEY (SkyLink, FAA SWIM feed: worldwide where the FAA receives them, " +
+    "strongest in the US) or NOTAMIFY_API_KEY; with both, the second is the fallback. An airport " +
+    "answer from SkyLink includes its FIR's NOTAMs (see each NOTAM's location). Returns notams[] " +
+    "with id, location, qcode, startUtc, endUtc, isPermanent, text, summary (Notamify only) and " +
+    "geo (centre, radius, polygon and altitude bounds parsed from the Q-line and text), plus the " +
     "source and isPossiblyIncomplete. Pairs well with: get_airport, render_notam_map.",
   input: getNotamsInput,
   example: { icao: "LLBG" },
-  optionalEnv: ["NOTAMIFY_API_KEY", "AERO_CACHE_DYNAMODB_TABLE"],
-  network: [NOTAMIFY_HOST, "notams.online"],
+  requiresEnv: [`${SKYLINK_KEY_ENV}|NOTAMIFY_API_KEY`],
+  optionalEnv: ["AERO_CACHE_DYNAMODB_TABLE"],
+  network: [SKYLINK_HOST, NOTAMIFY_HOST],
   run: (input) => getNotams(input),
 });
 

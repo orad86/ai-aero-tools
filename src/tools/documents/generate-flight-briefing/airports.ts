@@ -1,5 +1,5 @@
 // The briefing's airports: weather and NOTAMs as the caller passed them, else fetched (METAR/TAF from
-// aviationweather.gov, NOTAMs from Notamify or notams.online), and names from the bundled database.
+// aviationweather.gov, NOTAMs from SkyLink or Notamify), and names from the bundled database.
 
 import { findBundledAirport } from "../../airspace/shared/airport-lookup";
 import { getNotams } from "../../airspace/get-notams/logic";

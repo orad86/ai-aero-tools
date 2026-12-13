@@ -545,14 +545,19 @@ Returns `{ origin, radiusNm, airports, totalFound, notes, metadata }`. Each airp
 
 ### `get_notams`
 
-NOTAMs in force for an airport or FIR/UIR. Notamify (`NOTAMIFY_API_KEY`) or notams.online, each the fallback of the other. The notams.online client sends `User-Agent: ai-aero-tools/<version>`, caches 10 minutes per location and sends at most one request per second.
+NOTAMs in force for an airport or FIR/UIR. Needs a key: SkyLink (`SKYLINK_NOTAM_API_KEY`) or Notamify (`NOTAMIFY_API_KEY`). Only sources with a key are tried; with both, the second is the fallback of the first. Without either, the tool fails and names both keys.
 
-| Parameter         | Type                                                    | Notes                                              |
-| ----------------- | ------------------------------------------------------- | -------------------------------------------------- |
-| `icao`            | 4 letters/digits                                        | Airport (`LLBG`) or FIR (`LLLL`)                   |
-| `preferredSource` | `auto` \| `notamify` \| `notams_online`, default `auto` | Tried first; `auto` = Notamify when its key is set |
+- **SkyLink** (`GET https://data.skylinkapi.com/v3.1/notams/{icao}`, key in `x-api-key`) relays the FAA SWIM NOTAM feed: international NOTAMs that reach the FAA system, so coverage is strongest in the US and may miss some notices elsewhere. An airport query also returns the NOTAMs of its FIR (LLBG brings LLLL's, EGLL brings EGTT's); a note says how many, and each NOTAM's `location` tells them apart. A FIR query (`LLLL`, `EGTT`, `KZNY`) returns the FIR's own. Expired NOTAMs are never returned. Answers are cached 5 minutes in memory, as SkyLink recommends, so repeated calls do not spend the quota.
+- **Notamify** (`api.notamify.com`) returns the location's NOTAMs for today and tomorrow, with a plain-language summary; answers are cached in the optional DynamoDB cache.
 
-Returns `{ icao, source, count, notams, isPossiblyIncomplete, notes }`. Each NOTAM: `id`, `location`, `qcode`, `startUtc`, `endUtc` (null when permanent), `isPermanent`, `isEndEstimated`, `text` (full ICAO text), `summary` (Notamify's plain-language excerpt; null from notams.online) and `geo` (centre, radius, polygon and altitude bounds from the Q-line and E) text). `isPossiblyIncomplete` is true when the preferred source failed and the fallback found none.
+US domestic NOTAMs have no Q-line, so their `qcode` and `geo` are null.
+
+| Parameter         | Type                                              | Notes                                                |
+| ----------------- | ------------------------------------------------- | ---------------------------------------------------- |
+| `icao`            | 4 letters/digits                                  | Airport (`LLBG`) or FIR (`LLLL`)                     |
+| `preferredSource` | `auto` \| `skylink` \| `notamify`, default `auto` | Tried first when both keys are set; `auto` = SkyLink |
+
+Returns `{ icao, source, count, notams, isPossiblyIncomplete, notes }`. Each NOTAM: `id`, `location`, `qcode`, `startUtc`, `endUtc` (null when permanent), `isPermanent`, `isEndEstimated`, `text` (full ICAO text), `summary` (Notamify's plain-language excerpt; null from SkyLink) and `geo` (centre, radius, polygon and altitude bounds from the Q-line and E) text). `isPossiblyIncomplete` is true when the preferred source failed and the fallback found none.
 
 ```ts
 const { notams } = (await handlers.get_notams({ icao: "LLBG" })).data;

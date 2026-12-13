@@ -11,7 +11,10 @@ export type ToolResult<TData> = { success: true; data: TData } | { success: fals
 export type JsonSchemaObject = Record<string, unknown> & { type: "object" };
 
 export interface ToolMeta<TInput extends z.ZodObject> {
-  /** Environment variables the tool cannot work without (it degrades without optional ones; list none). */
+  /**
+   * Environment variables the tool cannot work without (it degrades without optional ones; list none).
+   * An entry "A|B" is met by either variable.
+   */
   requiresEnv: readonly string[];
   /** Environment variables that change what the tool does when set (a better source, a tile server). */
   optionalEnv: readonly string[];

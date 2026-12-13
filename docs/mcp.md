@@ -59,11 +59,11 @@ The HTTP transport is stateless: every request gets a fresh server, so any numbe
 
 Set these in the client's `env` block (stdio) or the server's environment (HTTP):
 
-| Variable                       | Effect                                                                              | Example                                 |
-| ------------------------------ | ----------------------------------------------------------------------------------- | --------------------------------------- |
-| `AERO_TOOLS_DOMAINS`           | Only these domains                                                                  | `weather,navigation,airspace`           |
-| `AERO_TOOLS_EXCLUDE`           | Leave out these tools                                                               | `get_aviation_news,get_airport_traffic` |
-| `AERO_TOOLS_HIDE_UNCONFIGURED` | `1` leaves out tools whose required key is not set (no public tool needs one today) | `1`                                     |
+| Variable                       | Effect                                                                                                                | Example                                 |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `AERO_TOOLS_DOMAINS`           | Only these domains                                                                                                    | `weather,navigation,airspace`           |
+| `AERO_TOOLS_EXCLUDE`           | Leave out these tools                                                                                                 | `get_aviation_news,get_airport_traffic` |
+| `AERO_TOOLS_HIDE_UNCONFIGURED` | `1` leaves out tools whose required key is not set (only `get_notams`: `SKYLINK_NOTAM_API_KEY` or `NOTAMIFY_API_KEY`) | `1`                                     |
 
 Domains: `weather`, `navigation`, `airspace`, `aircraft`, `flight_planning`, `intelligence`, `utilities`, `visualization`. An unknown domain name stops the server with an error listing the valid ones.
 
@@ -75,12 +75,12 @@ None is needed. Pass any you have in the same `env` block:
 
 ```json
 "env": {
-  "NOTAMIFY_API_KEY": "...",
+  "SKYLINK_NOTAM_API_KEY": "...",
   "API_NINJAS_KEY": "..."
 }
 ```
 
-`NOTAMIFY_API_KEY` makes `get_notams` and the briefing use Notamify instead of notams.online. `API_NINJAS_KEY` adds figures to `get_aircraft_performance`. All variables: [.env.example](../.env.example).
+`get_notams` and the briefing's NOTAMs need `SKYLINK_NOTAM_API_KEY` ([SkyLink](https://skylinkapi.com)) or `NOTAMIFY_API_KEY` ([Notamify](https://notamify.com)); with both, the second is the fallback. Without either, `get_notams` fails with a message naming them, and the briefing leaves NOTAMs out with a note. `API_NINJAS_KEY` adds figures to `get_aircraft_performance`. All variables: [.env.example](../.env.example).
 
 ## What the client receives
 
