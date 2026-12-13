@@ -42,7 +42,19 @@ const signed = (value: number | null, plus: string, minus: string) =>
 /** Altitude in feet: the transition altitude varies by country, so no flight levels are assumed. */
 const altitude = (feet: number): string => `${formatNumber(feet)} ft`;
 
-function legCells(leg: NavLogLeg): string[] {
+const DAY_MS = 86_400_000;
+
+/** ETO as HH:MM UTC, with +1, +2 … once past the departure's UTC date. */
+function etoText(etoUtc: string | null, departureTimeUtc: string | null): string {
+  if (!etoUtc) return "-";
+  const time = etoUtc.slice(11, 16);
+  if (!departureTimeUtc) return time;
+  const departureDay = Date.parse(new Date(departureTimeUtc).toISOString().slice(0, 10));
+  const days = Math.round((Date.parse(etoUtc.slice(0, 10)) - departureDay) / DAY_MS);
+  return days > 0 ? `${time}+${String(days)}` : time;
+}
+
+function legCells(leg: NavLogLeg, departureTimeUtc: string | null): string[] {
   const wind =
     leg.windDirectionDeg === null || leg.windSpeedKt === null
       ? null
@@ -63,7 +75,7 @@ function legCells(leg: NavLogLeg): string[] {
     formatNumber(leg.distanceNm, 1),
     formatNumber(leg.remainingDistanceNm, 1),
     formatTime(leg.eteMin),
-    leg.etoUtc ? leg.etoUtc.slice(11, 16) : "-",
+    etoText(leg.etoUtc, departureTimeUtc),
     leg.fuelBurnLbs === null ? "-" : formatNumber(leg.fuelBurnLbs),
     leg.fuelRemainingLbs === null ? "-" : formatNumber(leg.fuelRemainingLbs),
   ];
@@ -74,19 +86,19 @@ const cells = (values: readonly string[]) =>
     .map((value, index) => `<td${index > 2 ? ' class="num"' : ""}>${escapeHtml(value)}</td>`)
     .join("");
 
-function legRow(leg: NavLogLeg): string {
+function legRow(leg: NavLogLeg, departureTimeUtc: string | null): string {
   const isMarker = leg.to === "TOC" || leg.to === "TOD";
-  return `<tr${isMarker ? ' style="font-weight: 600;"' : ""}>${cells(legCells(leg))}</tr>`;
+  return `<tr${isMarker ? ' style="font-weight: 600;"' : ""}>${cells(legCells(leg, departureTimeUtc))}</tr>`;
 }
 
-function section(title: string, route: NavLogRoute): string {
+function section(title: string, route: NavLogRoute, departureTimeUtc: string | null): string {
   const { totals } = route;
   const last = route.legs[route.legs.length - 1];
   const efob = last?.fuelRemainingLbs ?? null;
   return `
     <tbody>
       <tr style="background: #e8edf3; font-weight: 700;"><td colspan="${String(COLUMNS.length)}">${escapeHtml(title)}</td></tr>
-      ${route.legs.map(legRow).join("\n      ")}
+      ${route.legs.map((leg) => legRow(leg, departureTimeUtc)).join("\n      ")}
       <tr style="font-weight: 700; border-top: 2px solid #333;">
         <td colspan="12">${escapeHtml("Totals")}</td>
         <td class="num">${formatNumber(totals.distanceNm, 1)}</td><td class="num">-</td>
@@ -137,7 +149,11 @@ export function navLogHtml(result: NavLogResult): string {
     (column, index) => `<th${index > 2 ? ' class="num"' : ""}>${column}</th>`,
   ).join("");
   const alternate = result.alternate
-    ? section(`Alternate: ${result.destination} to ${result.alternate.airport}`, result.alternate)
+    ? section(
+        `Alternate: ${result.destination} to ${result.alternate.airport}`,
+        result.alternate,
+        result.departureTimeUtc,
+      )
     : "";
   const { tasKt, fuelFlowPph, powerSetting } = result.cruise;
   const cruise = [
@@ -154,7 +170,7 @@ export function navLogHtml(result: NavLogResult): string {
   <p>${escapeHtml(`Cruise: ${cruise}`)}</p>
   <table>
     <thead><tr>${header}</tr></thead>
-    ${section(`${result.departure} to ${result.destination}`, result)}${alternate}
+    ${section(`${result.departure} to ${result.destination}`, result, result.departureTimeUtc)}${alternate}
   </table>
   ${fuelTable(result.fuel)}
   ${generateAlert({ title: "Notes", items: result.notes, type: "info" })}`;

@@ -564,7 +564,8 @@ export function formatNumber(value: number | undefined | null, decimals = 0): st
  * Format time in HH:MM format
  */
 export function formatTime(minutes: number): string {
-  const hrs = Math.floor(minutes / 60);
-  const mins = Math.round(minutes % 60);
+  const total = Math.round(minutes);
+  const hrs = Math.floor(total / 60);
+  const mins = total % 60;
   return `${hrs}:${mins.toString().padStart(2, "0")}`;
 }

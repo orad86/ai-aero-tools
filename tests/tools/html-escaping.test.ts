@@ -20,6 +20,7 @@ import { generateWeatherChartsTool } from "../../src/tools/weather";
 import {
   footerDisclaimer,
   formatNumber,
+  formatTime,
   generateAlert,
   generateDocFooter,
   generateSummaryCard,
@@ -139,6 +140,12 @@ describe("generate_weather_charts", () => {
 });
 
 describe("shared html-templates helpers", () => {
+  it("format minutes as H:MM, rounding first, past 24 hours too", () => {
+    expect(formatTime(59.6)).toBe("1:00");
+    expect(formatTime(125)).toBe("2:05");
+    expect(formatTime(1530)).toBe("25:30");
+  });
+
   it("escape their plain-text parameters", () => {
     expect(generateSummaryCard({ label: SCRIPT, value: "1", subtext: IMG_ONERROR })).not.toContain(
       "<script",

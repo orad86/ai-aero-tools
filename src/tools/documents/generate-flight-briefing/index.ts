@@ -19,15 +19,16 @@ export const generateFlightBriefingTool = defineTool({
     "climb and descent defaults unless performance gives the cruise power setting (powerSetting, tasKt, " +
     "fuelFlowPph), climb, descent or airport elevations, weight and balance " +
     "(the type's built-in profile, verified or typical, changed by loading.profileOverrides, with the " +
-    "takeoff and landing condition, from loading), METAR/TAF and NOTAMs per airport, SIGWX and wind/temperature charts (Europe and the " +
-    "Middle East), crew notes and the ICAO flight plan form. Every section is in it unless " +
-    "excludeSections leaves it out. Outputs of other tools passed in (metarTaf, notams, navLog, " +
-    "compliance, weightBalance, weatherCharts) are used instead of fetching or computing. missingData " +
+    "takeoff and landing condition, from loading), METAR/TAF and NOTAMs per airport (en-route alternates from Field 18 RALT/ too), " +
+    "SIGWX and wind/temperature charts (Europe and the Middle East, else the WAFS area of the flight), crew notes and the ICAO flight plan form. " +
+    "Every section is in it unless excludeSections leaves it out. Outputs of other tools passed in (metarTaf, notams, navLog, " +
+    "compliance, weightBalance, weatherCharts) are used instead of fetching or computing; pet (calculate_pet), oceanicTrack " +
+    "(a get_oceanic_tracks track) and countriesCrossed (find_enroute_route) add an oceanic and diversions section. missingData " +
     "lists what the user could supply, each with an ask phrase: isRequired items left a section " +
     "incomplete (also in incompleteSections), the others replaced a typical or default value; ask the " +
     "user for them and generate the briefing again with the answers. Returns airports, sections, " +
     "incompleteSections, missingData, navLog, fuel, weightBalance, notes and formattedHtml. Pairs well " +
-    "with: get_metar_taf, get_notams, check_flight_compliance, calculate_weight_balance, generate_nav_log.",
+    "with: get_metar_taf, get_notams, check_flight_compliance, calculate_weight_balance, generate_nav_log, calculate_pet, get_oceanic_tracks.",
   input: generateFlightBriefingInput,
   example: GENERATE_FLIGHT_BRIEFING_EXAMPLE,
   optionalEnv: [SKYLINK_KEY_ENV, "NOTAMIFY_API_KEY", "AERO_CACHE_DYNAMODB_TABLE"],

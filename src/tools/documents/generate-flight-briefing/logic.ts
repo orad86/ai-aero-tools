@@ -5,6 +5,7 @@
 import { icaoFlightPlanMessage } from "../shared/icao-message";
 import { airportRoles, briefingAirport, type BriefingAirport } from "./airports";
 import { computeSections, type BriefingNavLogSection, type ComputedSections } from "./compute";
+import { hasOceanicInputs } from "./html-oceanic";
 import type { MissingData } from "./missing";
 import {
   BRIEFING_SECTIONS,
@@ -108,7 +109,11 @@ export interface Briefing {
 }
 
 export async function buildBriefing(input: Input, now = new Date()): Promise<Briefing> {
-  const sections = BRIEFING_SECTIONS.filter((section) => !input.excludeSections.includes(section));
+  const sections = BRIEFING_SECTIONS.filter(
+    (section) =>
+      !input.excludeSections.includes(section) &&
+      (section !== "oceanic" || hasOceanicInputs(input)),
+  );
   const { flight } = input;
   const options = {
     metarTaf: input.metarTaf,
