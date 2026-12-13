@@ -1,6 +1,8 @@
 // find_enroute_route: shortest airway route through the given points, leg by leg, over the bundled
-// airway graph (search/airway-route.ts). A leg the graph cannot connect is flown direct.
+// airway graph (search/airway-route.ts). A leg the graph cannot connect is flown direct. Countries to
+// avoid are kept out of the search (avoid.ts); the countries overflown are listed.
 
+import { countriesCrossed, loadCountries, type CountryCrossing } from "../../../utils/countries";
 import { findAirwayRoute, type AirwayFilters, type RouteLeg } from "../search/airway-route";
 import { navigationMetadata, staleDataNotes, type NavigationMetadata } from "../shared/provenance";
 import { resolveRoute } from "../shared/resolve-point";
@@ -14,6 +16,7 @@ import {
 } from "../shared/route-legs";
 import { cruiseLevelFt } from "../shared/flight-levels";
 import { AIRWAY_LIMITS_NOTE } from "../shared/schema";
+import { avoidanceFor, checkLegs, checkPoints } from "./avoid";
 import type { FindEnrouteRouteInput } from "./schema";
 
 export interface EnrouteRouteResult {
@@ -25,6 +28,8 @@ export interface EnrouteRouteResult {
   totalDistanceNm: number;
   /** True when at least one leg had no airway path and is flown direct. */
   isDirectFallback: boolean;
+  /** Countries whose land the route overflies, in order (not FIRs). */
+  countriesCrossed: CountryCrossing[];
   notes: string[];
   metadata: NavigationMetadata;
 }
@@ -46,6 +51,24 @@ async function legsBetween(
   return { legs: [{ ...ends, airway: null }], isDirect: true };
 }
 
+/** Legs through every point in order. */
+async function routeThrough(
+  points: readonly RoutePoint[],
+  filters: AirwayFilters,
+  notes: string[],
+): Promise<{ legs: RouteLeg[]; isDirectFallback: boolean }> {
+  const legs: RouteLeg[] = [];
+  let isDirectFallback = false;
+  for (const [index, to] of points.entries()) {
+    const from = points[index - 1];
+    if (!from) continue;
+    const between = await legsBetween({ from, to }, filters, notes);
+    legs.push(...between.legs);
+    isDirectFallback ||= between.isDirect;
+  }
+  return { legs, isDirectFallback };
+}
+
 function waypointsOf(legs: readonly RouteLeg[]): RoutePoint[] {
   const first = legs[0];
   if (!first) return [];
@@ -58,29 +81,34 @@ export async function findEnrouteRoute(
   date = new Date(),
 ): Promise<EnrouteRouteResult> {
   const { points, notes } = await resolveRoute(input.waypoints, { includeAirwayGraph: true });
+  await loadCountries();
+  const avoidance = avoidanceFor(input.avoidCountries, input.avoidBufferNm);
+  if (avoidance) checkPoints(points, avoidance);
   const filters: AirwayFilters = {
     cruiseAltitudeFt: input.cruiseAltitudeFt ?? cruiseLevelFt(input.cruiseLevel) ?? undefined,
     airwayTypes: input.airwayTypes,
+    avoid: avoidance?.mask,
   };
-  const legs: RouteLeg[] = [];
-  let isDirectFallback = false;
-  for (const [index, to] of points.entries()) {
-    const from = points[index - 1];
-    if (!from) continue;
-    const between = await legsBetween({ from, to }, filters, notes);
-    legs.push(...between.legs);
-    isDirectFallback ||= between.isDirect;
-  }
+  const { legs, isDirectFallback } = await routeThrough(points, filters, notes);
+  if (avoidance) checkLegs(legs, avoidance);
   const output = legs.map((leg) => routeLeg(leg, { name: leg.airway ?? "DCT" }, date));
-  const metadata = navigationMetadata(["airwayGraph", "oceanic", "waypoints", "airports"]);
+  const metadata = navigationMetadata([
+    "airwayGraph",
+    "oceanic",
+    "waypoints",
+    "airports",
+    "countries",
+  ]);
   return {
     routeString: icaoRouteString(output),
     legs: output,
     waypoints: waypointsOf(legs),
     totalDistanceNm: totalDistanceNm(output),
     isDirectFallback,
+    countriesCrossed: countriesCrossed(legs),
     notes: [
       ...notes,
+      ...(avoidance ? [avoidance.note] : []),
       AIRWAY_LIMITS_NOTE,
       ...magneticNotes(date, output),
       ...staleDataNotes(metadata),

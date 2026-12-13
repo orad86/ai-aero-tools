@@ -31,6 +31,8 @@ export interface AirwayFilters {
   cruiseAltitudeFt?: number;
   /** Only these airway types (segments of unknown type are kept). */
   airwayTypes?: readonly string[];
+  /** Airspace to keep out of: segments and join legs that cross it are left out. */
+  avoid?: { crosses: (from: GeoPoint, to: GeoPoint) => boolean };
 }
 
 export function edgeAllowed(edge: Edge, filters: AirwayFilters): boolean {
@@ -39,6 +41,20 @@ export function edgeAllowed(edge: Edge, filters: AirwayFilters): boolean {
   }
   const types = filters.airwayTypes;
   return !types || types.length === 0 || edge.type === undefined || types.includes(edge.type);
+}
+
+/** edgeAllowed, and the segment from `from` stays out of the avoided airspace. */
+export function legAllowed(from: string, edge: Edge, filters: AirwayFilters): boolean {
+  if (!edgeAllowed(edge, filters)) return false;
+  if (!filters.avoid) return true;
+  const { coords } = getAirwayGraph();
+  const start = coords[from];
+  const end = coords[edge.to];
+  if (!start || !end) return false;
+  return !filters.avoid.crosses(
+    { latitude: start[0], longitude: start[1] },
+    { latitude: end[0], longitude: end[1] },
+  );
 }
 
 export function graphEndpoint(identifier: string): RouteEndpoint | null {
@@ -62,8 +78,10 @@ export function anchorCandidates(point: RouteEndpoint, filters: AirwayFilters): 
   for (const [identifier, [latitude, longitude]] of Object.entries(getAirwayGraph().coords)) {
     if (Math.abs(latitude - point.latitude) > ANCHOR_LATITUDE_WINDOW_DEG) continue;
     const distance = distanceNm(point, { latitude, longitude });
-    if (distance < ANCHOR_SEARCH_RADIUS_NM && hasUsableEdges(identifier, filters))
-      near.push({ fix: { identifier, latitude, longitude }, distance });
+    const fix = { identifier, latitude, longitude };
+    if (distance >= ANCHOR_SEARCH_RADIUS_NM || !hasUsableEdges(identifier, filters)) continue;
+    if (filters.avoid?.crosses(point, fix)) continue;
+    near.push({ fix, distance });
   }
   near.sort((first, second) => first.distance - second.distance);
   return near.slice(0, MAX_ANCHOR_CANDIDATES).map(({ fix }) => fix);

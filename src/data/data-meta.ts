@@ -4,7 +4,14 @@
 import { airacCycleAt, airacCycleIndex } from "../utils/airac-cycle";
 
 export type DatasetId =
-  "airwayGraph" | "oceanic" | "waypoints" | "airports" | "cvfr" | "landPolygons" | "faaAircraft";
+  | "airwayGraph"
+  | "oceanic"
+  | "waypoints"
+  | "airports"
+  | "cvfr"
+  | "landPolygons"
+  | "countries"
+  | "faaAircraft";
 
 export interface DatasetMeta {
   /** Value returned as `dataSource` in tool output. */
@@ -66,6 +73,15 @@ export const DATASETS: Record<DatasetId, DatasetMeta> = {
     source: "Natural Earth 1:50m land polygons (https://www.naturalearthdata.com/)",
     license: "Public domain",
     builtAt: "2026-12-07T09:55:50.009Z",
+    followsAirac: false,
+    frozen: false,
+  },
+  countries: {
+    dataSource: "natural_earth_admin0_50m",
+    source:
+      "Natural Earth 1:50m admin-0 countries, de facto boundaries (https://www.naturalearthdata.com/)",
+    license: "Public domain",
+    builtAt: "2026-12-13T13:59:23.708Z",
     followsAirac: false,
     frozen: false,
   },

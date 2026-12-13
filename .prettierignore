@@ -13,5 +13,6 @@ src/data/airports.ts
 src/data/cvfr-graph-il.ts
 src/data/vfr-waypoints-il.ts
 src/data/land-polygons.ts
+src/data/countries.ts
 src/data/*.json
 src/data/.tmp/

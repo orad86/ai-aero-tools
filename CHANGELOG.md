@@ -2,6 +2,14 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.3] - 2026-12-13
+
+### Added
+
+- `find_enroute_route`: `avoidCountries` (ISO 3166-1 alpha-2 codes, e.g. `["RU", "BY"]`) and `avoidBufferNm` (default 12 NM, the territorial sea). The airway search leaves out every segment and join leg within that margin of the countries' land; the call fails, naming the leg, when the route still crosses one, and when a given point lies inside one. A note names what was avoided and where to look up closures (EASA CZIBs, FAA NOTAMs and SFARs); none is assumed.
+- `find_enroute_route`: `countriesCrossed`, each country whose land the route overflies, with its entry point and distance along the route.
+- `src/data/countries.ts` (`scripts/build-countries.ts`): Natural Earth 1:50m admin-0 countries, public domain, loaded on first use. No public FIR boundary dataset allows reuse (VATSpy is CC BY-SA and made for simulation), so these are countries, not FIRs.
+
 ## [3.1.2] - 2026-12-13
 
 3.1.1 was not published; its changes ship here.

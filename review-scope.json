@@ -9,6 +9,8 @@
     "src/mcp-server.ts",
     "src/tools/flight-planning/**",
     "src/utils/geodesy.ts",
+    "src/utils/countries.ts",
+    "src/utils/avoid-mask.ts",
     "src/utils/html-entities.ts",
     "src/tools/aircraft/**",
     "src/tools/weather/**",

@@ -80,6 +80,8 @@ The navigation tools answer from bundled data alone, with no network.
   - A route more than 25 % longer than the great circle gets a note: the snapshot is incomplete in places.
   - A cruise altitude (feet, or an Item 15 level such as `F350` or the China metric `S1130`, `shared/flight-levels.ts`) drops segments whose upper limit is lower. If that leaves no path, the search runs again without the altitude limit and says so in a note.
   - A leg with no airway near either end is flown direct (`isDirectFallback`).
+  - Countries to avoid (`find-enroute-route/avoid.ts`, `src/utils/avoid-mask.ts`): their land plus a margin, rasterised once per set on a 0.1° grid. The search skips segments and join legs that touch it; a route that still crosses it (a direct leg) is refused, as is a point inside it.
+  - `countriesCrossed` (`src/utils/countries.ts`) samples the legs every 5 NM against the Natural Earth country polygons.
 - **CVFR search** (`navigation/search/cvfr-route.ts`). A\* over the Israeli CVFR corridor graph. For airport endpoints it tries up to six nearby corridor points at each end and keeps the shortest overall route, so the published exit wins over the geometrically closest point when that makes the route shorter.
 - **Legs** (`navigation/shared/route-legs.ts`): great-circle distance and initial true course (`src/utils/geodesy.ts`); magnetic variation from WMM2025 (`src/utils/magnetic/`), valid 2025–2030 and `null` in the WMM blackout zone near the magnetic poles; and the ICAO route string.
 

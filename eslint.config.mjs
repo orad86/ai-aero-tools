@@ -115,6 +115,7 @@ export default [
       "src/data/airway-graph.ts",
       "src/data/waypoints.ts",
       "src/data/airports.ts",
+      "src/data/countries.ts",
     ],
   },
 ];

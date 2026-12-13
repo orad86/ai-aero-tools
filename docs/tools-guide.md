@@ -292,13 +292,38 @@ Oceanic tracks: pass the track's points as waypoints, by name or as coordinates,
 | `cruiseAltitudeFt` | 1,000–60,000?                                       | Leaves out segments whose published upper limit is lower. If that leaves no path, the leg ignores the limits and `notes` says so         |
 | `cruiseLevel`      | `F350`, `A045`, `S1130`, `M0840`?                   | Instead of `cruiseAltitudeFt`. China metric levels are flown at their published flight levels (AIP China ENR 1.7: `S1130` = FL371)       |
 | `airwayTypes`      | array of `jet`, `victor`, `tango`, `rnav`, `other`? | Segments of unknown type are kept                                                                                                        |
+| `avoidCountries`   | 1–30 ISO 3166-1 alpha-2 codes?                      | Countries to stay out of, e.g. `["RU", "BY"]`: their land plus `avoidBufferNm` (below)                                                   |
+| `avoidBufferNm`    | 0–50, default 12                                    | Margin around each avoided country, NM; 12 is the territorial sea a state's airspace covers                                              |
 
-Returns `{ routeString, legs, waypoints, totalDistanceNm, isDirectFallback, notes, metadata }`.
+Returns `{ routeString, legs, waypoints, totalDistanceNm, isDirectFallback, countriesCrossed, notes, metadata }`.
 
 - `routeString`: ICAO flight-plan form (Doc 4444, Appendix 2, Item 15): point, airway or `DCT`, point, listing a point only where the airway changes; it starts and ends with the given ends (drop airport codes when filing).
 - `legs[]`: `from`, `to`, `via` (airway or `DCT`), `distanceNm` (great circle), `trueCourseDeg` (initial, 001–360), `magneticVariationDeg`, `magneticCourseDeg`.
 - `waypoints[]`: every point in order, airway fixes included, as `{ identifier, latitude, longitude }`.
 - `isDirectFallback`: part of the route had no airway and is flown direct (an ocean, or no airway near a point). An unknown identifier is an error.
+- `countriesCrossed[]`: each country whose land the route overflies, in order, as `{ code, name, entryDistanceNm, entry }` (the route is sampled every 5 nm; the sea between two coasts of one country counts once). Countries, not FIRs: use it as a first list of the states to plan for, and take FIR boundaries for `EET/` from the charts.
+
+**Avoiding countries.** No public dataset of FIR boundaries allows reuse, so avoidance works on countries: Natural Earth 1:50m admin-0 polygons (public domain, about 1 km accuracy), each country's land plus `avoidBufferNm`. The search leaves out every airway segment and every join leg that comes within the margin; the margin is applied on a 0.1° grid and errs on the safe side by up to about 6 nm. The call fails, naming the leg, when the route still crosses an avoided country (a direct leg the search cannot bend), and when a given point lies inside one. Limits:
+
+- Natural Earth draws de facto boundaries: Crimea is Russia, the Golan Heights Israel, Kashmir India. For a disputed area, avoid both countries.
+- A closure can cover a whole FIR, over the high seas too, which a country's land and territorial sea do not: add intermediate waypoints where that matters.
+- No closure is assumed or bundled. Look them up: EASA Conflict Zone Information Bulletins, FAA NOTAMs and SFARs (14 CFR part 91 subpart M), the state's own NOTAMs.
+
+**Who decides what to avoid.** The caller: `avoidCountries` holds exactly what the agent or user passes, because these decisions belong to the authorities below and change with events.
+
+1. **The state that owns the airspace.** Each state is sovereign over the airspace above its land and territorial sea (Chicago Convention, Art. 1) and may restrict or prohibit flight there (Art. 9). It says so by NOTAM and in its AIP.
+2. **The state of the operator, for its own operators.** A state can bar its own operators from an area even where the airspace is open: the FAA by SFAR and flight-prohibition NOTAMs, the UK through the CAA and the Department for Transport, the EU through sanctions.
+3. **Advice that does not bind by itself.** EASA's Conflict Zone Information Bulletins recommend against areas, and some national authorities make them binding. ICAO publishes risk guidance (Doc 10084) but closes no airspace.
+4. **The operator and the pilot.** Within those rules, the operator assesses the risk (Doc 10084; for EU operators, EASA Air Ops), and the pilot in command has the final say (14 CFR 91.3).
+
+**Who controls the airspace.** Control is not ownership. Air traffic services are given in flight information regions (FIRs), each run by an air navigation service provider a state designates. Over land a FIR usually follows the country. Over the high seas, ICAO regional agreements assign FIRs to states that provide the service without being sovereign there: Shanwick (UK and Ireland), Gander (Canada), New York and Oakland Oceanic (US), and Russian FIRs over the Arctic and the Pacific.
+
+So avoiding a country covers that state's sovereign airspace (land plus the territorial sea that `avoidBufferNm` approximates), not the FIRs it controls over the high seas. Some closures and bans are drawn by FIR; where one is, add waypoints that keep the route clear of it.
+
+```ts
+await handlers.find_enroute_route({ waypoints: ["EDDF", "RKSI"], avoidCountries: ["RU", "BY"] });
+// a route south of Russia; countriesCrossed has no RU or BY; notes name what was avoided
+```
 
 ```ts
 await handlers.find_enroute_route({ waypoints: ["LCLK", "LGAV"], cruiseAltitudeFt: 35000 });

@@ -16,7 +16,7 @@ import {
   anchorCandidates,
   bestConnected,
   coastFix,
-  edgeAllowed,
+  legAllowed,
   graphEndpoint,
   joins,
   sharedAnchors,
@@ -80,7 +80,7 @@ function expand(state: SearchState, node: string, filters: AirwayFilters): void 
   for (const edge of getAirwayGraph().edges[node] ?? []) {
     const total = soFar + edge.dist;
     const improves = total < (state.flown.get(edge.to) ?? Infinity);
-    if (state.closed.has(edge.to) || !improves || !edgeAllowed(edge, filters)) continue;
+    if (state.closed.has(edge.to) || !improves || !legAllowed(node, edge, filters)) continue;
     state.flown.set(edge.to, total);
     state.cameFrom.set(edge.to, { from: node, edge });
     state.open.push({ node: edge.to, estimate: total + state.remaining(edge.to) });
