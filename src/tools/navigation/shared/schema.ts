@@ -6,7 +6,7 @@ import { z } from "zod";
 export const identifierSchema = z
   .string()
   .trim()
-  .regex(/^[A-Za-z0-9]{2,7}$/, "2-7 letters or digits")
+  .regex(/^[A-Za-z0-9]{2,11}$/, "2-11 letters or digits: a name, or coordinates such as 55N020W")
   .transform((value) => value.toUpperCase());
 
 /** An airport ICAO code, upper-cased. */

@@ -6,14 +6,15 @@
 import { loadAirwayGraph } from "../../../data/loaders";
 import { VFR_WAYPOINTS_IL_BY_ID, isInsideIlFir } from "../../../data/vfr-waypoints-il";
 import { distanceNm, type GeoPoint } from "../../../utils/geodesy";
+import { coordinatesPoint } from "./coordinates";
 import { loadWaypointIndex, type IndexedWaypoint, type WaypointKind } from "./waypoint-index";
 
-export type PointSource = "airports" | "waypoints" | "airway_graph" | "cvfr";
+export type PointSource = "airports" | "waypoints" | "airway_graph" | "cvfr" | "coordinates";
 
 export interface ResolvedPoint extends GeoPoint {
   identifier: string;
   name: string;
-  kind: WaypointKind | "cvfr";
+  kind: WaypointKind | "cvfr" | "coordinates";
   source: PointSource;
   /** Other positions in the database with the same identifier (0 when unique). */
   otherMatches: number;
@@ -106,6 +107,11 @@ export async function resolvePoint(
   options: ResolveOptions = {},
 ): Promise<ResolvedPoint | null> {
   const identifier = rawIdentifier.trim().toUpperCase();
+  const position = coordinatesPoint(identifier);
+  if (position) {
+    const kind = "coordinates";
+    return { identifier, name: identifier, kind, source: kind, otherMatches: 0, ...position };
+  }
   const cvfr = cvfrPoint(identifier, options);
   if (cvfr) return cvfr;
   const index = await loadWaypointIndex();

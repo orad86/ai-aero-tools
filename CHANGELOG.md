@@ -2,6 +2,21 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.1] - Unreleased
+
+### Added
+
+- `find_enroute_route` and `get_waypoint` read coordinates: ICAO Item 15c (`55N020W`, `5530N02000W`) and ARINC 424 five-character names (`5520N`, `55N20`, `N5520`). An oceanic track is routed by passing its points as waypoints.
+- `find_enroute_route`: optional `cruiseLevel` (`F350`, `A045`, `S1130`, `M0840`). China metric levels are flown at their published flight levels (AIP China ENR 1.7: `S1130` = FL371); the briefing uses the same table.
+- `src/data/oceanic.json` (`scripts/build-oceanic.ts`, AIRAC 2026-11-26): 322 Pacific and Atlantic ATS route segments from FAA NASR (public domain), including the North Pacific routes R220, R580 and A590, and the North Atlantic entry, exit and landfall points of the UK and Irish AIP ENR 4.4 (DOGAL, MALOT, ERAKA …). The snapshot's build had dropped every edge over 200 NM.
+- A note when an airway route is more than 25 % longer than the great circle.
+
+### Fixed
+
+- US and Canadian airport pairs were always flown direct (KJFK–KORD, KBOS–KIAD, CYQX–CYUL): the US graph is split into 965 pieces and each end was anchored at its nearest fix, often a fragment of a few fixes. Routing now tries the eight nearest fixes at each end and anchors in a piece both ends share.
+- An oceanic leg was one direct leg from departure to destination. Each side is now flown on its airways toward the other, and only the gap is direct.
+- Magnetic courses are `null`, with a note, in the WMM blackout zone near the magnetic poles.
+
 ## [3.1.0] - 2026-12-10
 
 ### Added

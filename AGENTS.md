@@ -33,6 +33,8 @@ Done means: the tool passes all four with no new lint warnings in its folder.
 
 - The airway graph and waypoint database are **frozen** (their source, airac.net, is discontinued). Routes are only as current as the snapshot, and the tools say so in `metadata` and `notes`.
 - The graph is keyed by bare identifier, and many identifiers exist in several places. `resolvePoint(id, { near })` picks the nearest copy, and `resolveRoute` uses each point's neighbour.
+- The graph is fragmented (965 pieces in the US). Routing anchors both ends in one connected piece (`navigation/search/anchors.ts`, `graph/components.ts`); never anchor at "the nearest fix" alone.
+- `src/data/oceanic.json` (oceanic routes and North Atlantic entry points) is merged into the graph and the waypoint list by the loaders. Rebuild it with `scripts/build-oceanic.ts`; never edit it by hand.
 - `getAirwayGraph()` throws until `loadAirwayGraph()` has resolved: await the loader at the tool boundary.
 - ES2020 lib: `Array.prototype.at`, `String.prototype.replaceAll` and `Object.hasOwn` are unavailable.
 - MCP stdio uses stdout for the protocol, so logs go through `src/utils/logger.ts` (stderr in the server), never `console.log`.

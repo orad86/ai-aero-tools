@@ -39,13 +39,71 @@ describe("find_enroute_route", () => {
     expect(result.data.waypoints.map((point) => point.identifier)).toContain("BALMA");
   });
 
-  it("falls back to a direct leg, with a note, where the graph has no path", async () => {
-    const result = await findEnrouteRouteTool.execute({ waypoints: ["KJFK", "KLAX"] });
+  it("falls back to a direct leg, with a note, where no airway is near either end", async () => {
+    const result = await findEnrouteRouteTool.execute({ waypoints: ["45N040W", "40N050W"] });
     expect(result.success).toBe(true);
     if (!result.success) return;
     expect(result.data.isDirectFallback).toBe(true);
-    expect(result.data.routeString).toBe("KJFK DCT KLAX");
-    expect(result.data.notes.join(" ")).toMatch(/flown direct/);
+    expect(result.data.routeString).toBe("45N040W DCT 40N050W");
+    expect(result.data.notes.join(" ")).toMatch(/flown direct \(DCT\): No airway fix/);
+  });
+
+  it("routes US airport pairs on airways instead of direct", async () => {
+    for (const waypoints of [
+      ["KJFK", "KORD"],
+      ["KBOS", "KIAD"],
+      ["CYQX", "CYUL"],
+    ]) {
+      const result = await findEnrouteRouteTool.execute({ waypoints });
+      expect(result.success).toBe(true);
+      if (!result.success) return;
+      expect(result.data.isDirectFallback, waypoints.join("-")).toBe(false);
+      expect(result.data.legs.some((leg) => leg.via !== "DCT")).toBe(true);
+    }
+  });
+
+  it("notes when an airway route is much longer than the great circle", async () => {
+    const result = await findEnrouteRouteTool.execute({ waypoints: ["KBOS", "KIAD"] });
+    if (result.success)
+      expect(result.data.notes.join(" ")).toMatch(/% longer than the great circle/);
+  });
+
+  it("crosses an ocean on airways to the coast, direct across, airways after", async () => {
+    const result = await findEnrouteRouteTool.execute({ waypoints: ["EGLL", "KJFK"] });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    const { legs, notes, isDirectFallback } = result.data;
+    expect(isDirectFallback).toBe(true);
+    expect(notes.join(" ")).toMatch(/No airway connects EGLL and KJFK .* is flown direct/);
+    const longest = legs.reduce((best, leg) => (leg.distanceNm > best.distanceNm ? leg : best));
+    expect(longest.via).toBe("DCT");
+    expect(legs.filter((leg) => leg.via !== "DCT").length).toBeGreaterThan(5);
+  });
+
+  it("routes through NAT track points given by name and as coordinates", async () => {
+    const waypoints = ["EGLL", "DOGAL", "54N020W", "5430N", "53N040W", "PORTI", "KJFK"];
+    const result = await findEnrouteRouteTool.execute({ waypoints });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    const names = result.data.waypoints.map((point) => point.identifier);
+    for (const point of ["DOGAL", "54N020W", "5430N", "53N040W", "PORTI"])
+      expect(names).toContain(point);
+    expect(result.data.routeString).toMatch(/DOGAL DCT 54N020W DCT 5430N DCT 53N040W DCT PORTI/);
+  });
+
+  it("uses the NOPAC routes across the North Pacific", async () => {
+    const result = await findEnrouteRouteTool.execute({ waypoints: ["PANC", "RJAA"] });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.routeString).toMatch(/ R220 /);
+  });
+
+  it("takes a China metric cruise level", async () => {
+    const result = await findEnrouteRouteTool.execute({
+      waypoints: ["VHHH", "ZBAA"],
+      cruiseLevel: "S1130",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.isDirectFallback).toBe(false);
   });
 
   it("fails clearly for an unknown point", async () => {

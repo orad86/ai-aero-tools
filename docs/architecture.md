@@ -73,13 +73,15 @@ The large datasets (airway graph ~11 MB, waypoints ~5 MB, airports ~1.5 MB) are 
 
 The navigation tools answer from bundled data alone, with no network.
 
-- **Point resolution** (`navigation/shared/resolve-point.ts`). An identifier is looked up in the airport database, then the waypoint index, then the graph positions. The waypoint index (`shared/waypoint-index.ts`) gives each entry a kind by ICAO naming rules (5 letters: fix; 2–3: navaid; 4 and an airport: airport), because the source's own labels are unreliable. An identifier that exists in several places resolves to the copy nearest its neighbour in the route. Nothing is cached between calls.
+- **Point resolution** (`navigation/shared/resolve-point.ts`). Coordinates (ICAO `55N020W`, `5530N02000W`; ARINC 424 `5520N`, `55N20`, `N5520`; `shared/coordinates.ts`) are read as positions. Otherwise an identifier is looked up in the airport database, then the waypoint index, then the graph positions. The waypoint index (`shared/waypoint-index.ts`) gives each entry a kind by ICAO naming rules (5 letters: fix; 2–3: navaid; 4 and an airport: airport), because the source's own labels are unreliable. An identifier that exists in several places resolves to the copy nearest its neighbour in the route. Nothing is cached between calls.
 - **Airway search** (`navigation/search/airway-route.ts`). A\* over the airway graph: `g` is the airway distance flown and `h` the great-circle distance to the goal. Edge lengths agree with the fix positions, so `h` is admissible and the path is the shortest in the graph.
-  - An endpoint that is not on an airway (most airports) joins the nearest usable fix within 200 NM by a direct leg.
-  - A cruise altitude drops segments whose upper limit is lower. If that leaves no path, the search runs again without the altitude limit and says so in a note.
-  - A leg with no airway path is flown direct (`isDirectFallback`).
+  - An endpoint that is not on an airway (most airports) joins a usable fix within 200 NM by a direct leg (`search/anchors.ts`). The graph is fragmented (965 pieces in the US alone), so up to eight nearby fixes are tried at each end, and the pair in one connected component (`graph/components.ts`) with the shortest lead-in + great circle + lead-out wins.
+  - When no component holds both ends (an ocean between them), each side is flown on its own airways to the fix nearest the other end within 5 % of the great circle, and the gap between them is flown direct (`isDirectFallback`, with a note).
+  - A route more than 25 % longer than the great circle gets a note: the snapshot is incomplete in places.
+  - A cruise altitude (feet, or an Item 15 level such as `F350` or the China metric `S1130`, `shared/flight-levels.ts`) drops segments whose upper limit is lower. If that leaves no path, the search runs again without the altitude limit and says so in a note.
+  - A leg with no airway near either end is flown direct (`isDirectFallback`).
 - **CVFR search** (`navigation/search/cvfr-route.ts`). A\* over the Israeli CVFR corridor graph. For airport endpoints it tries up to six nearby corridor points at each end and keeps the shortest overall route, so the published exit wins over the geometrically closest point when that makes the route shorter.
-- **Legs** (`navigation/shared/route-legs.ts`): great-circle distance and initial true course (`src/utils/geodesy.ts`); magnetic variation from WMM2025 (`src/utils/magnetic/`), valid 2025–2030; and the ICAO route string.
+- **Legs** (`navigation/shared/route-legs.ts`): great-circle distance and initial true course (`src/utils/geodesy.ts`); magnetic variation from WMM2025 (`src/utils/magnetic/`), valid 2025–2030 and `null` in the WMM blackout zone near the magnetic poles; and the ICAO route string.
 
 ## Shared utilities
 

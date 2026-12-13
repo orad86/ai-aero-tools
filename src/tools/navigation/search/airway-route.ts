@@ -3,27 +3,37 @@
 // f = g + h, with g the airway distance flown so far and h the great-circle distance to the end
 // fix. Edge distances are great-circle distances between the fixes, so h never overestimates and
 // A* returns the shortest path in the graph (Hart, Nilsson & Raphael 1968).
-// An endpoint that is not on the graph (an airport, usually) is joined to the nearest graph fix
-// within 200 nm by a direct leg.
+// Endpoints join the graph at fixes near them (search/anchors.ts). When no airway connects the two
+// sides (an ocean between them), each side is flown on its own airways as far as it helps and the
+// gap is flown direct.
 
 import type { Edge } from "../../../data/airway-graph";
-import { getAirwayGraph, loadAirwayGraph } from "../../../data/loaders";
-import { distanceNm, type GeoPoint } from "../../../utils/geodesy";
+import { loadAirwayGraph, getAirwayGraph } from "../../../data/loaders";
+import { distanceNm } from "../../../utils/geodesy";
 import { MinHeap } from "../graph/min-heap";
+import {
+  ANCHOR_SEARCH_RADIUS_NM,
+  anchorCandidates,
+  bestConnected,
+  coastFix,
+  edgeAllowed,
+  graphEndpoint,
+  joins,
+  sharedAnchors,
+  type AirwayFilters,
+  type AnchorPair,
+  type RouteEndpoint,
+} from "./anchors";
 
-/** How far an endpoint may be from the graph fix it joins. */
-export const ANCHOR_SEARCH_RADIUS_NM = 200;
-/**
- * The graph is keyed by bare identifier, so a same-named fix elsewhere in the world shares its node.
- * An endpoint is the graph node itself only when they are this close; else it joins the nearest fix.
- */
-const SAME_FIX_TOLERANCE_NM = 5;
+export { ANCHOR_SEARCH_RADIUS_NM, type AirwayFilters, type RouteEndpoint } from "./anchors";
+
 /** Bound on A* expansions, so a pathological query cannot run away. */
 const MAX_EXPANSIONS = 500_000;
-
-export interface RouteEndpoint extends GeoPoint {
-  identifier: string;
-}
+/**
+ * An airway route this much longer than the great circle gets a note: where the snapshot is
+ * incomplete (the US, notably), the shortest path left in the graph can be a long detour.
+ */
+const DETOUR_NOTE_RATIO = 1.25;
 
 export interface RouteLeg {
   from: RouteEndpoint;
@@ -32,50 +42,11 @@ export interface RouteLeg {
   airway: string | null;
 }
 
-export interface AirwayFilters {
-  /** Leave out segments whose published upper limit is below this altitude. */
-  cruiseAltitudeFt?: number;
-  /** Only these airway types (segments of unknown type are kept). */
-  airwayTypes?: readonly string[];
-}
-
 export interface AirwayRouteResult {
   legs: RouteLeg[];
+  /** True when part of the route is flown direct because no airway connects the two sides. */
+  hasDirectGap: boolean;
   notes: string[];
-}
-
-function edgeAllowed(edge: Edge, filters: AirwayFilters): boolean {
-  if (filters.cruiseAltitudeFt !== undefined && edge.maxFL !== undefined) {
-    if (filters.cruiseAltitudeFt > edge.maxFL * 100) return false;
-  }
-  const types = filters.airwayTypes;
-  return !types || types.length === 0 || edge.type === undefined || types.includes(edge.type);
-}
-
-function graphEndpoint(identifier: string): RouteEndpoint | null {
-  const position = getAirwayGraph().coords[identifier];
-  return position ? { identifier, latitude: position[0], longitude: position[1] } : null;
-}
-
-const hasUsableEdges = (fix: string, filters: AirwayFilters): boolean =>
-  (getAirwayGraph().edges[fix] ?? []).some((edge) => edgeAllowed(edge, filters));
-
-/** The graph fix an endpoint joins: itself when it is on the graph here, else the nearest usable fix. */
-function anchorFor(point: RouteEndpoint, filters: AirwayFilters): RouteEndpoint | null {
-  const self = graphEndpoint(point.identifier);
-  const isHere = self !== null && distanceNm(self, point) <= SAME_FIX_TOLERANCE_NM;
-  if (isHere && hasUsableEdges(point.identifier, filters)) return self;
-  let best: RouteEndpoint | null = null;
-  let bestDistance = ANCHOR_SEARCH_RADIUS_NM;
-  for (const [identifier, [latitude, longitude]] of Object.entries(getAirwayGraph().coords)) {
-    if (Math.abs(latitude - point.latitude) > 4) continue;
-    const distance = distanceNm(point, { latitude, longitude });
-    if (distance < bestDistance && hasUsableEdges(identifier, filters)) {
-      best = { identifier, latitude, longitude };
-      bestDistance = distance;
-    }
-  }
-  return best;
 }
 
 interface Visit {
@@ -143,34 +114,97 @@ function aStar(
   return null;
 }
 
-type Attempt = { start: RouteEndpoint; end: RouteEndpoint; path: RouteLeg[] } | { reason: string };
+type Attempt = AirwayRouteResult | { reason: string };
+
+interface Ends {
+  from: RouteEndpoint;
+  to: RouteEndpoint;
+}
+
+/** Join leg, airway path and join leg between two anchors. */
+function joined(ends: Ends, anchors: AnchorPair, path: RouteLeg[]): RouteLeg[] {
+  const legs: RouteLeg[] = [];
+  if (joins(ends.from, anchors.start))
+    legs.push({ from: ends.from, to: anchors.start, airway: null });
+  legs.push(...path);
+  if (joins(ends.to, anchors.end)) legs.push({ from: anchors.end, to: ends.to, airway: null });
+  return legs;
+}
+
+/** Airways from `anchor` to the fix of its network nearest the far end; [] when there is no anchor. */
+function sidePath(
+  anchor: RouteEndpoint | null,
+  toward: { from: RouteEndpoint; to: RouteEndpoint },
+  filters: AirwayFilters,
+): { edge: RouteEndpoint; path: RouteLeg[] | null } {
+  if (!anchor) return { edge: toward.from, path: [] };
+  const edge = coastFix(anchor, toward);
+  return { edge, path: aStar(anchor, edge, filters) };
+}
+
+const reversed = (path: readonly RouteLeg[]): RouteLeg[] =>
+  [...path].reverse().map((leg) => ({ ...leg, from: leg.to, to: leg.from }));
+
+interface GapSides {
+  start: RouteEndpoint | null;
+  end: RouteEndpoint | null;
+  out: { edge: RouteEndpoint; path: RouteLeg[] };
+  back: { edge: RouteEndpoint; path: RouteLeg[] };
+}
+
+/** Join, airways out, direct across, airways in, join. */
+function gapLegs(ends: Ends, sides: GapSides): RouteLeg[] {
+  const { start, end, out, back } = sides;
+  const legs: RouteLeg[] = [];
+  if (start && joins(ends.from, start)) legs.push({ from: ends.from, to: start, airway: null });
+  legs.push(...out.path, { from: out.edge, to: back.edge, airway: null }, ...reversed(back.path));
+  if (end && joins(ends.to, end)) legs.push({ from: end, to: ends.to, airway: null });
+  return legs;
+}
+
+const gapNote = (ends: Ends, sides: GapSides): string =>
+  `No airway connects ${ends.from.identifier} and ${ends.to.identifier} in the bundled graph: ${sides.out.edge.identifier} to ${sides.back.edge.identifier} is flown direct.`;
+
+/** No component holds both ends: airways on each side, direct across the gap between them. */
+function acrossGap(
+  ends: Ends,
+  candidates: { from: RouteEndpoint[]; to: RouteEndpoint[] },
+  filters: AirwayFilters,
+): Attempt {
+  const start = bestConnected(candidates.from);
+  const end = bestConnected(candidates.to);
+  if (!start && !end)
+    return {
+      reason: `No airway fix within ${String(ANCHOR_SEARCH_RADIUS_NM)} nm of either end: outside the bundled graph's coverage.`,
+    };
+  const out = sidePath(start, ends, filters);
+  const back = sidePath(end, { from: ends.to, to: ends.from }, filters);
+  if (!out.path || !back.path)
+    return { reason: `The bundled graph has no airway path toward ${ends.to.identifier}.` };
+  const sides = { start, end, out: { ...out, path: out.path }, back: { ...back, path: back.path } };
+  return { legs: gapLegs(ends, sides), hasDirectGap: true, notes: [gapNote(ends, sides)] };
+}
 
 /** Anchors both endpoints and searches between them under `filters`. */
-function attempt(from: RouteEndpoint, to: RouteEndpoint, filters: AirwayFilters): Attempt {
-  const start = anchorFor(from, filters);
-  const end = anchorFor(to, filters);
-  if (!start || !end) {
-    const missing = start ? to.identifier : from.identifier;
-    return {
-      reason: `No airway fix within ${String(ANCHOR_SEARCH_RADIUS_NM)} nm of ${missing}: outside the bundled graph's coverage.`,
-    };
-  }
-  const path = aStar(start, end, filters);
+function attempt(ends: Ends, filters: AirwayFilters): Attempt {
+  const candidates = {
+    from: anchorCandidates(ends.from, filters),
+    to: anchorCandidates(ends.to, filters),
+  };
+  const anchors = sharedAnchors(ends, candidates);
+  if (!anchors) return acrossGap(ends, candidates, filters);
+  const path = aStar(anchors.start, anchors.end, filters);
   return path
-    ? { start, end, path }
+    ? { legs: joined(ends, anchors, path), hasDirectGap: false, notes: [] }
     : {
-        reason: `The bundled graph has no airway path from ${start.identifier} to ${end.identifier}.`,
+        reason: `The bundled graph has no airway path from ${anchors.start.identifier} to ${anchors.end.identifier}.`,
       };
 }
 
-/** A direct join leg unless the endpoint is its anchor. */
-const joins = (endpoint: RouteEndpoint, anchor: RouteEndpoint): boolean =>
-  endpoint.identifier !== anchor.identifier || distanceNm(endpoint, anchor) > SAME_FIX_TOLERANCE_NM;
-
 /**
- * Airway route from `from` to `to`, with direct legs joining endpoints that are not on the graph.
- * When the altitude filter leaves no route, the search is repeated without it and a note says so.
- * Returns null legs (with the reason in `notes`) when the graph cannot connect them.
+ * Airway route from `from` to `to`, with direct legs joining endpoints that are not on the graph and
+ * crossing gaps no airway spans. When the altitude filter leaves no route, the search is repeated
+ * without it and a note says so. Returns null legs (with the reason in `notes`) when it finds none.
  */
 export async function findAirwayRoute(
   from: RouteEndpoint,
@@ -178,21 +212,28 @@ export async function findAirwayRoute(
   filters: AirwayFilters = {},
 ): Promise<AirwayRouteResult | { legs: null; notes: string[] }> {
   await loadAirwayGraph();
-  const notes: string[] = [];
-  let found = attempt(from, to, filters);
+  const ends = { from, to };
+  let found = attempt(ends, filters);
   if ("reason" in found && filters.cruiseAltitudeFt !== undefined) {
-    const relaxed = attempt(from, to, { ...filters, cruiseAltitudeFt: undefined });
-    if (!("reason" in relaxed)) {
-      notes.push(
+    const relaxed = attempt(ends, { ...filters, cruiseAltitudeFt: undefined });
+    if ("reason" in relaxed) return { legs: null, notes: [relaxed.reason] };
+    found = {
+      ...relaxed,
+      notes: [
         `No route from ${from.identifier} to ${to.identifier} keeps within the published upper limits at ${String(filters.cruiseAltitudeFt)} ft; this leg ignores them. Check each airway's limits.`,
-      );
-    }
-    found = relaxed;
+        ...relaxed.notes,
+      ],
+    };
   }
-  if ("reason" in found) return { legs: null, notes: [...notes, found.reason] };
-  const legs: RouteLeg[] = [];
-  if (joins(from, found.start)) legs.push({ from, to: found.start, airway: null });
-  legs.push(...found.path);
-  if (joins(to, found.end)) legs.push({ from: found.end, to, airway: null });
-  return { legs, notes };
+  return "reason" in found ? { legs: null, notes: [found.reason] } : withDetourNote(ends, found);
+}
+
+/** Adds a note when the route is much longer than the great circle between its ends. */
+function withDetourNote(ends: Ends, found: AirwayRouteResult): AirwayRouteResult {
+  const direct = distanceNm(ends.from, ends.to);
+  const flown = found.legs.reduce((sum, leg) => sum + distanceNm(leg.from, leg.to), 0);
+  if (direct === 0 || flown <= direct * DETOUR_NOTE_RATIO) return found;
+  const percent = Math.round((flown / direct - 1) * 100);
+  const note = `The airway route from ${ends.from.identifier} to ${ends.to.identifier} is ${String(percent)}% longer than the great circle: the bundled graph is incomplete here. Check it against current charts, or give intermediate waypoints.`;
+  return { ...found, notes: [...found.notes, note] };
 }

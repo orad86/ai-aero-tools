@@ -3,6 +3,7 @@
 
 import { VFR_WAYPOINTS_IL, VFR_WAYPOINTS_IL_BY_ID } from "../../../data/vfr-waypoints-il";
 import { distanceNm, initialBearingDeg, round, type GeoPoint } from "../../../utils/geodesy";
+import { coordinatesPoint } from "../shared/coordinates";
 import { navigationMetadata, staleDataNotes, type NavigationMetadata } from "../shared/provenance";
 import { variationAt, wholeCourseDeg } from "../shared/route-legs";
 import {
@@ -13,12 +14,13 @@ import {
 } from "../shared/waypoint-index";
 import type { GetWaypointInput } from "./schema";
 
-type Candidate = Omit<IndexedWaypoint, "kind"> & { kind: WaypointKind | "cvfr" };
+type PointKind = WaypointKind | "cvfr" | "coordinates";
+type Candidate = Omit<IndexedWaypoint, "kind"> & { kind: PointKind };
 
 export interface WaypointOutput {
   identifier: string;
   name: string;
-  kind: WaypointKind | "cvfr";
+  kind: PointKind;
   latitude: number;
   longitude: number;
   region: string | null;
@@ -54,6 +56,11 @@ function identifierCandidates(
   input: GetWaypointInput,
   id: string,
 ): Candidate[] {
+  const position = coordinatesPoint(id);
+  if (position) {
+    const kind = "coordinates";
+    return [{ identifier: id, name: id, kind, ...position, region: null, country: null }];
+  }
   const entries: Candidate[] = [...(index.byIdentifier.get(id) ?? [])];
   const airport = index.airports.get(id);
   if (airport && !entries.some((entry) => entry.kind === "airport")) {

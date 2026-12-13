@@ -9,6 +9,7 @@ Where the bundled data comes from, how the tools load it, how they report its ag
 | File (`src/data/`)           | Size    | Contents                                                                                | Built by                                                                                    | Can be rebuilt                                                      |
 | ---------------------------- | ------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `airway-graph.ts`            | ~11 MB  | 45,678 fixes, 138,716 airway segments (fix → fix, airway, distance, upper limit)        | Crawled from airac.net, 2026-05-03                                                          | **No**: the source is discontinued                                  |
+| `oceanic.json`               | ~25 KB  | 101 points and 322 oceanic route segments the snapshot lacks (see below)                | `scripts/build-oceanic.ts` from FAA NASR and the UK / Irish AIP ENR 4.4, AIRAC 2026-11-26   | Yes, each AIRAC cycle                                               |
 | `waypoints.ts`               | ~5 MB   | 26,324 fixes, navaids and airport reference points                                      | Merged from the aviation-waypoints dataset and a supplementary list, 2026-02-15             | **No**                                                              |
 | `airports.ts`                | ~1.5 MB | 9,390 airports: ICAO code, name, position, type                                         | From OurAirports, 2026-02-15                                                                | Yes, from OurAirports' CSV (no script in the repo)                  |
 | `vfr-waypoints-il.ts`        | small   | 173 Israeli CVFR reporting points                                                       | `scripts/build-vfr-waypoints.ts` from the IAA AIP catalogue (edition 02 Oct 2025)           | Yes                                                                 |
@@ -25,11 +26,11 @@ Generated files carry a header with their source and build date. Do not edit the
 
 Importing the package loads no dataset. `src/data/loaders.ts` keeps one cached dynamic `import()` per dataset:
 
-| Loader              | Dataset      | Notes                                                                                                                                                    |
-| ------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `loadAirwayGraph()` | airway graph | Drops positions at exactly 0°, 0° (placeholders for a missing position). `getAirwayGraph()` returns it synchronously once loaded, and throws before that |
-| `loadWaypoints()`   | waypoints    | Indexed by identifier on first use (`navigation/shared/waypoint-index.ts`)                                                                               |
-| `loadAirports()`    | airports     |                                                                                                                                                          |
+| Loader              | Dataset      | Notes                                                                                                                                                                                                                  |
+| ------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadAirwayGraph()` | airway graph | Drops positions at exactly 0°, 0° (placeholders for a missing position) and adds the segments and points of `oceanic.json`, both ways. `getAirwayGraph()` returns it synchronously once loaded, and throws before that |
+| `loadWaypoints()`   | waypoints    | Adds the points of `oceanic.json` that have no entry of the same name within 5 NM. Indexed by identifier on first use (`navigation/shared/waypoint-index.ts`)                                                          |
+| `loadAirports()`    | airports     |                                                                                                                                                                                                                        |
 
 The first tool call that needs a dataset pays a one-time load: about 0.3 s for the airway graph. A process that never calls a routing tool never loads it. The land polygons load the same way, on the first `detect_overwater_segments` call (`src/utils/land-mask.ts`). The CVFR data is small and imported directly by the navigation code.
 
@@ -87,6 +88,21 @@ The inputs are large and not in the repository: put them in `src/data/.tmp/` (gi
 curl -LO https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_land.geojson
 npx tsx scripts/build-land-polygons.ts ne_50m_land.geojson
 ```
+
+### Oceanic points and routes
+
+The snapshot's build dropped every airway edge longer than 200 NM as a "sequencing artifact", which removed most oceanic routes, and it has none of the eastern North Atlantic entry points. `src/data/oceanic.json` adds them back:
+
+- the Pacific (`PA`) and Atlantic (`AT`) ATS routes of the FAA NASR 28-day subscription (public domain), segments the graph lacks only. A segment is skipped when the graph already uses one of its point names for a place more than 5 NM away: the graph is keyed by bare identifier, so the edge would join two places;
+- the North Atlantic oceanic entry, exit and landfall points of the UK and Irish AIP ENR 4.4 (Shanwick, Shannon and Scottish boundaries: DOGAL, MALOT, ERAKA …).
+
+Rebuild each AIRAC cycle from the NASR CSV files (`FIX_BASE.csv`, `NAV_BASE.csv`, `AWY_BASE.csv` from the `FIX`, `NAV` and `AWY` CSV downloads at https://www.faa.gov/air_traffic/flight_info/aeronav/aero_data/NASR_Subscription/) and the two eAIP pages (`https://www.aurora.nats.co.uk/htmlAIP/Publications/<cycle>-AIRAC/html/eAIP/EG-ENR-4.4-en-GB.html`, `https://www.airnav.ie/AIRAC/<cycle>-AIRAC/html/eAIP/EI-ENR-4.4-en-IE.html`):
+
+```bash
+npx tsx scripts/build-oceanic.ts --nasr <dir> --uk EG-ENR-4.4-en-GB.html --ie EI-ENR-4.4-en-IE.html --cycle 2026-11-26
+```
+
+Then update `builtAt` of `oceanic` in `src/data/data-meta.ts`.
 
 ### Airway graph and waypoints
 

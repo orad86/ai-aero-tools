@@ -3,10 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import {
-  coordinatesPoint,
-  expandRouteString,
-} from "../../../src/tools/navigation/shared/route-string";
+import { coordinatesPoint } from "../../../src/tools/navigation/shared/coordinates";
+import { expandRouteString } from "../../../src/tools/navigation/shared/route-string";
 import { resolvePoint } from "../../../src/tools/navigation/shared/resolve-point";
 import { distanceNm } from "../../../src/utils/geodesy";
 
@@ -50,4 +48,29 @@ describe("route string", () => {
     const database = await resolvePoint("DIVLA", { near: merva });
     expect(database?.source).toBe("waypoints");
   }, 60_000);
+});
+
+describe("coordinates", () => {
+  it("reads ICAO Item 15c and the ARINC 424 five-character forms", () => {
+    expect(coordinatesPoint("55N020W")).toEqual({ latitude: 55, longitude: -20 });
+    expect(coordinatesPoint("5530N02000W")).toEqual({ latitude: 55.5, longitude: -20 });
+    expect(coordinatesPoint("4630S07815E")).toEqual({ latitude: -46.5, longitude: 78.25 });
+    expect(coordinatesPoint("5520N")).toEqual({ latitude: 55, longitude: -20 });
+    expect(coordinatesPoint("5050E")).toEqual({ latitude: 50, longitude: 50 });
+    expect(coordinatesPoint("4030S")).toEqual({ latitude: -40, longitude: 30 });
+    expect(coordinatesPoint("4030W")).toEqual({ latitude: -40, longitude: -30 });
+    expect(coordinatesPoint("55N20")).toEqual({ latitude: 55, longitude: -120 });
+    expect(coordinatesPoint("40E50")).toEqual({ latitude: 40, longitude: 150 });
+    expect(coordinatesPoint("N5520")).toEqual({ latitude: 55.5, longitude: -20 });
+  });
+
+  it("refuses names and out-of-range values", () => {
+    for (const token of ["DOGAL", "LLBG", "BGN", "95N020W", "45N190W", "99N99"])
+      expect(coordinatesPoint(token)).toBeNull();
+  });
+
+  it("resolves coordinates as points of kind coordinates", async () => {
+    const point = await resolvePoint("54N030W");
+    expect(point).toMatchObject({ kind: "coordinates", latitude: 54, longitude: -30 });
+  });
 });
