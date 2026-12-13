@@ -69,6 +69,7 @@ const navLog = z.looseObject({
   cruise: z.looseObject({ fuelFlowPph: z.number().nullable().optional() }).optional(),
   fuel: z
     .looseObject({
+      taxiLbs: lbs,
       tripLbs: lbs,
       contingencyLbs: lbs,
       alternateLbs: lbs,
@@ -98,6 +99,7 @@ const compliance = z.looseObject({
     .default([]),
   fuel: z
     .looseObject({
+      taxiLbs: lbs,
       tripLbs: lbs,
       contingencyLbs: lbs,
       alternateLbs: lbs,
@@ -108,6 +110,7 @@ const compliance = z.looseObject({
     })
     .optional(),
   warnings: z.array(z.string().max(2000)).max(100).default([]),
+  notes: z.array(z.string().max(2000)).max(100).default([]),
 });
 
 const weightBalance = z.looseObject({

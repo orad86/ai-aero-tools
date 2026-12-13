@@ -36,17 +36,27 @@ export function alternateRequiredReason(input: CheckFlightComplianceInput): stri
   return reasons.length > 0 ? `1-2-3 rule not met: ${reasons.join(", ")}` : null;
 }
 
-/** The alternate rule cited for each operation; 121.619(a) repeats the 1-2-3 rule, 135.223(b) is stricter. */
+/** The alternate rule cited for each operation; 121.619(a) repeats the 1-2-3 rule, the others are stricter. */
 const ALTERNATE_RULE = {
   part91: "91.169(a)-(b)",
   part121: "121.619(a)",
   part135: "135.223",
+  part121_flag: "121.621(a)",
+  icao: "ICAO Annex 6 Part I 4.3.4.3",
 } as const;
 
-/** 135.223(b): the 1-2-3 rule is not enough; the ceiling must clear the approach minimums by 1500 ft. */
-const PART_135_NOTE =
-  "135.223(b) also needs a ceiling 1500 ft above the lowest circling MDA (or above the lowest published " +
-  "minimum, at least 2000 ft above the airport) and visibility of 3 SM or the minimum + 2 SM: check the approach charts.";
+const CLEARANCE_TEXT =
+  "a ceiling 1500 ft above the lowest circling MDA (or above the lowest published minimum, at least 2000 ft above " +
+  "the airport) and visibility of 3 SM or the minimum + 2 SM: check the approach charts.";
+
+/** Where the 1-2-3 rule is not enough: what else the operation's rule needs. */
+const STRICTER_ALTERNATE_NOTE: Partial<
+  Record<CheckFlightComplianceInput["operationType"], string>
+> = {
+  part135: `135.223(b) also needs ${CLEARANCE_TEXT}`,
+  part121_flag: `121.621(a)(1) also needs a flight of at most 6 hours and ${CLEARANCE_TEXT}`,
+  icao: "The 1-2-3 rule is the US one: check the State's and the operator's destination alternate requirements and planning minima.",
+};
 
 /** Status and wording of the alternate check on an IFR flight. */
 function alternateVerdict(
@@ -57,8 +67,8 @@ function alternateVerdict(
   if (reason && filed)
     return { status: "pass", details: `Alternate required (${reason}); filed: ${filed}.` };
   if (reason) return { status: "fail", details: `Alternate required (${reason}) but none filed.` };
-  if (input.operationType === "part135")
-    return { status: "warning", details: `1-2-3 rule met. ${PART_135_NOTE}` };
+  const stricter = STRICTER_ALTERNATE_NOTE[input.operationType];
+  if (stricter) return { status: "warning", details: `1-2-3 rule met. ${stricter}` };
   return { status: "pass", details: "Alternate not required: the 1-2-3 rule is met." };
 }
 
