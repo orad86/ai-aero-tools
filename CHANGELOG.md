@@ -2,6 +2,23 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.4] - 2026-12-13
+
+### Added
+
+- `get_oceanic_tracks`: the North Atlantic organised tracks in force and the next set, from the FAA NOTAM Management Service's copy of the Shanwick and Gander track messages (keyless, cached 10 minutes). Each track's waypoints go straight into `find_enroute_route` between the departure and the destination; levels, validity, entry/exit routes and remarks come with them. A note names any track point or North American Route the bundled data lacks.
+- The airway graph gets every US airway from FAA NASR (J, V, Q, T, Atlantic, Pacific), with each segment's minimum enroute and maximum authorised altitude, and the North American Routes (NARs) from the NASR preferred-route files, one way as published. A westbound track's exit point now routes on its NAR and the US airways: JANJO to KJFK is `JANJO N708B MIILS DCT KAYCC DCT KYLOH DCT NELIE Q75 BIZEX Q133 JFK` (1,055 NM, was 2,655). US pairs route on airways close to the great circle (KJFK–KORD 679 NM, KJFK–KLAX 2,166 NM at FL350).
+- UK and Irish free-route airspace (FRA): the areas of UK AIP ENR 2.2 (Scottish FRA FL255–FL660, FRA West FL245–FL660) and Irish AIP ENR 2.2 (Shannon FIR/UIR/UTA FL075 and up, NOTA, SOTA, LARLA/TAKAS), and the FRA role of each ENR 4.4 point (entry, exit, intermediate, arrival and departure connecting). The graph gets a one-way `DCT` leg, type `fra`, from each E, D or I point to each I, X or A point of the same area when the leg stays inside the area and crosses no UK Non-standard Planning Zone (about 70,000 legs), limited to the area's levels. Every Shanwick boundary point now routes to and from EGLL, EHAM, EDDF, LFPG, EIDW, EGPF and EKCH within 25 % of the great circle (NASBA to EGLL 526 NM, was 28 % long; DOGAL to EGLL 553 NM). A route that uses them carries a note: the Route Availability Document is not checked.
+- `airwayTypes` knows the types `nar` (North American Route) and `fra` (free-route leg); `get_airway` knows `nar`.
+- `src/data/oceanic.json` is now `src/data/airway-supplement.json`, built by `scripts/build-airway-supplement.ts` (free-route areas in `scripts/free-route-airspace.ts`) and loaded lazily (~1.4 MB); the dataset in `metadata.sources` is `airway_supplement`.
+
+### Fixed
+
+- `find_enroute_route`: a leg to or from a coordinate point (neither end an airport) is flown direct, as an oceanic segment, instead of through whichever fixes the joins happened to touch; it no longer sets `isDirectFallback`.
+- `find_enroute_route`: a cruise altitude also leaves out US airway segments whose minimum enroute altitude is higher (Victor airways at FL350, jet routes below FL180).
+- `find_enroute_route`: anchors are chosen by the real route: the candidates include the fixes that lead toward the other end, and the shortest of up to eight anchor pairs wins. A North Atlantic point linked only by NARs (DOVEY) may be joined direct from a nearby fix.
+- A place whose name the bundled graph already uses elsewhere on its airways (BGR, WHALE …) gets its own node instead of being dropped.
+
 ## [3.1.3] - 2026-12-13
 
 ### Added

@@ -49,8 +49,8 @@ describe("MCP server adapter", () => {
       }
     });
 
-    it("exposes the 50 public tools", () => {
-      expect(tools.length).toBe(50);
+    it("exposes the 51 public tools", () => {
+      expect(tools.length).toBe(51);
     });
   });
 

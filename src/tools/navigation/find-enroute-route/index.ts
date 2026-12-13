@@ -8,14 +8,17 @@ export const findEnrouteRouteTool = defineTool({
   name: "find_enroute_route",
   description:
     "Find the shortest airway route through two or more points (A* over the bundled airway graph, " +
-    "most complete for Europe, the Middle East, North Africa and Asia; airways elsewhere can be missing, " +
+    "most complete for Europe, the Middle East, North Africa, Asia and the US with the North American " +
+    "Routes; Canada's domestic airways and others can be missing, " +
     "and a note says when a route is much longer than the great circle). Airports join a nearby " +
     "airway fix by a direct leg. Where no airway connects the two sides (an ocean), each side is flown " +
     "on airways and the gap direct (isDirectFallback); oceanic tracks are given as waypoints (NAT " +
-    "entry points by name, track points as coordinates such as 54N020W). No SIDs or STARs. Inputs: " +
+    "entry points by name, track points as coordinates such as 54N020W; a leg to or from a " +
+    "coordinate point is flown direct). UK and Irish free-route airspace is flown DCT between " +
+    "published FRA points (no RAD check: a note says so). No SIDs or STARs. Inputs: " +
     "waypoints (airport ICAO codes, fixes, navaids or coordinates, in order); optional " +
     "cruiseAltitudeFt or cruiseLevel (F350, or China metric S1130; drops segments whose upper limit " +
-    "is lower), airwayTypes, and avoidCountries (ISO alpha-2 codes such as RU: their land plus " +
+    "is lower or, in the US, whose minimum enroute altitude is higher), airwayTypes, and avoidCountries (ISO alpha-2 codes such as RU: their land plus " +
     "avoidBufferNm, default 12; countries, not FIRs; no closure is assumed, so check EASA CZIBs and " +
     "FAA NOTAMs/SFARs). Returns routeString (ICAO Item 15 style), legs[] with via (airway or DCT), " +
     "distanceNm, trueCourseDeg, magneticCourseDeg (WMM2025), waypoints[], totalDistanceNm, " +

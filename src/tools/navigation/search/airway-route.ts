@@ -18,6 +18,7 @@ import {
   coastFix,
   legAllowed,
   graphEndpoint,
+  nodeOf,
   joins,
   sharedAnchors,
   type AirwayFilters,
@@ -40,6 +41,8 @@ export interface RouteLeg {
   to: RouteEndpoint;
   /** Airway flown, or null for a direct leg. */
   airway: string | null;
+  /** A direct leg of UK or Irish free-route airspace (airway "DCT"). */
+  isFreeRoute?: boolean;
 }
 
 export interface AirwayRouteResult {
@@ -60,7 +63,8 @@ function reconstruct(cameFrom: Map<string, { from: string; edge: Edge }>, end: s
   for (let link = cameFrom.get(cursor); link; link = cameFrom.get(cursor)) {
     const from = graphEndpoint(link.from);
     const to = graphEndpoint(cursor);
-    if (from && to) legs.unshift({ from, to, airway: link.edge.awy });
+    const freeRoute = link.edge.type === "fra" ? { isFreeRoute: true } : {};
+    if (from && to) legs.unshift({ from, to, airway: link.edge.awy, ...freeRoute });
     cursor = link.from;
   }
   return legs;
@@ -93,10 +97,11 @@ function aStar(
   end: RouteEndpoint,
   filters: AirwayFilters,
 ): RouteLeg[] | null {
-  if (start.identifier === end.identifier) return [];
+  const [first, last] = [nodeOf(start), nodeOf(end)];
+  if (first === last) return [];
   const state: SearchState = {
-    open: new MinHeap<Visit>((first, second) => first.estimate - second.estimate),
-    flown: new Map([[start.identifier, 0]]),
+    open: new MinHeap<Visit>((one, other) => one.estimate - other.estimate),
+    flown: new Map([[first, 0]]),
     cameFrom: new Map(),
     closed: new Set(),
     remaining: (node) => {
@@ -104,9 +109,9 @@ function aStar(
       return position ? distanceNm(position, end) : Infinity;
     },
   };
-  state.open.push({ node: start.identifier, estimate: state.remaining(start.identifier) });
+  state.open.push({ node: first, estimate: state.remaining(first) });
   for (let visit = state.open.pop(); visit; visit = state.open.pop()) {
-    if (visit.node === end.identifier) return reconstruct(state.cameFrom, end.identifier);
+    if (visit.node === last) return reconstruct(state.cameFrom, last);
     if (state.closed.has(visit.node) || state.closed.size >= MAX_EXPANSIONS) continue;
     state.closed.add(visit.node);
     expand(state, visit.node, filters);
@@ -131,14 +136,17 @@ function joined(ends: Ends, anchors: AnchorPair, path: RouteLeg[]): RouteLeg[] {
   return legs;
 }
 
-/** Airways from `anchor` to the fix of its network nearest the far end; [] when there is no anchor. */
+/**
+ * Airways from `anchor` to the fix of its network nearest the far end; [] when there is no anchor.
+ * A given point that is itself a graph fix (an oceanic entry point, say) stays where the gap ends.
+ */
 function sidePath(
   anchor: RouteEndpoint | null,
   toward: { from: RouteEndpoint; to: RouteEndpoint },
   filters: AirwayFilters,
 ): { edge: RouteEndpoint; path: RouteLeg[] | null } {
   if (!anchor) return { edge: toward.from, path: [] };
-  const edge = coastFix(anchor, toward);
+  const edge = joins(toward.from, anchor) ? coastFix(anchor, toward) : anchor;
   return { edge, path: aStar(anchor, edge, filters) };
 }
 
@@ -185,19 +193,34 @@ function acrossGap(
   return { legs: gapLegs(ends, sides), hasDirectGap: true, notes: [gapNote(ends, sides)] };
 }
 
+const routeLength = (legs: readonly RouteLeg[]): number =>
+  legs.reduce((total, leg) => total + distanceNm(leg.from, leg.to), 0);
+
+/** The shortest route over the anchor pairs, joins included; null when no pair has a path. */
+function shortestOver(ends: Ends, pairs: AnchorPair[], filters: AirwayFilters): RouteLeg[] | null {
+  let best: RouteLeg[] | null = null;
+  for (const anchors of pairs) {
+    const path = aStar(anchors.start, anchors.end, filters);
+    const legs = path ? joined(ends, anchors, path) : null;
+    if (legs && (!best || routeLength(legs) < routeLength(best))) best = legs;
+  }
+  return best;
+}
+
 /** Anchors both endpoints and searches between them under `filters`. */
 function attempt(ends: Ends, filters: AirwayFilters): Attempt {
   const candidates = {
-    from: anchorCandidates(ends.from, filters),
-    to: anchorCandidates(ends.to, filters),
+    from: anchorCandidates(ends.from, filters, ends.to),
+    to: anchorCandidates(ends.to, filters, ends.from),
   };
-  const anchors = sharedAnchors(ends, candidates);
-  if (!anchors) return acrossGap(ends, candidates, filters);
-  const path = aStar(anchors.start, anchors.end, filters);
-  return path
-    ? { legs: joined(ends, anchors, path), hasDirectGap: false, notes: [] }
+  const pairs = sharedAnchors(ends, candidates);
+  const [first] = pairs;
+  if (!first) return acrossGap(ends, candidates, filters);
+  const legs = shortestOver(ends, pairs, filters);
+  return legs
+    ? { legs, hasDirectGap: false, notes: [] }
     : {
-        reason: `The bundled graph has no airway path from ${anchors.start.identifier} to ${anchors.end.identifier}.`,
+        reason: `The bundled graph has no airway path from ${first.start.identifier} to ${first.end.identifier}.`,
       };
 }
 
@@ -220,7 +243,7 @@ export async function findAirwayRoute(
     found = {
       ...relaxed,
       notes: [
-        `No route from ${from.identifier} to ${to.identifier} keeps within the published upper limits at ${String(filters.cruiseAltitudeFt)} ft; this leg ignores them. Check each airway's limits.`,
+        `No route from ${from.identifier} to ${to.identifier} keeps within the published altitude limits at ${String(filters.cruiseAltitudeFt)} ft; this leg ignores them. Check each airway's limits.`,
         ...relaxed.notes,
       ],
     };

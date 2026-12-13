@@ -41,12 +41,21 @@ describe("find_enroute_route", () => {
     expect(result.data.waypoints.map((point) => point.identifier)).toContain("BALMA");
   });
 
-  it("falls back to a direct leg, with a note, where no airway is near either end", async () => {
+  it("flies a leg to or from a lat/long point direct, as an oceanic segment", async () => {
     const result = await findEnrouteRouteTool.execute({ waypoints: ["45N040W", "40N050W"] });
     expect(result.success).toBe(true);
     if (!result.success) return;
-    expect(result.data.isDirectFallback).toBe(true);
+    expect(result.data.isDirectFallback).toBe(false);
     expect(result.data.routeString).toBe("45N040W DCT 40N050W");
+  });
+
+  it("falls back to a direct leg, with a note, where no airway is near either end", async () => {
+    // Two points in the North Pacific, west of Midway: no airway within 200 nm.
+    const result = await findEnrouteRouteTool.execute({ waypoints: ["DEWOP", "EMNAK"] });
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.isDirectFallback).toBe(true);
+    expect(result.data.routeString).toBe("DEWOP DCT EMNAK");
     expect(result.data.notes.join(" ")).toMatch(/flown direct \(DCT\): No airway fix/);
   });
 
@@ -65,7 +74,9 @@ describe("find_enroute_route", () => {
   });
 
   it("notes when an airway route is much longer than the great circle", async () => {
-    const result = await findEnrouteRouteTool.execute({ waypoints: ["KBOS", "KIAD"] });
+    // Canada's domestic airways are not in the bundled data.
+    const result = await findEnrouteRouteTool.execute({ waypoints: ["CYUL", "CYYZ"] });
+    expect(result.success).toBe(true);
     if (result.success)
       expect(result.data.notes.join(" ")).toMatch(/% longer than the great circle/);
   });
@@ -94,9 +105,12 @@ describe("find_enroute_route", () => {
   });
 
   it("uses the NOPAC routes across the North Pacific", async () => {
-    const result = await findEnrouteRouteTool.execute({ waypoints: ["PANC", "RJAA"] });
+    const result = await findEnrouteRouteTool.execute({
+      waypoints: ["PANC", "NIPPI"],
+      cruiseLevel: "F350",
+    });
     expect(result.success).toBe(true);
-    if (result.success) expect(result.data.routeString).toMatch(/ R220 /);
+    if (result.success) expect(result.data.routeString).toMatch(/ R220 NIPPI$/);
   });
 
   it("takes a China metric cruise level", async () => {
@@ -193,5 +207,17 @@ describe("find_enroute_route: countries", () => {
     ]) {
       expect((await findEnrouteRouteTool.execute(args)).success).toBe(false);
     }
+  });
+});
+
+describe("find_enroute_route: oceanic tracks", () => {
+  it("flies consecutive track points direct, without detours through nearby fixes", async () => {
+    const result = await findEnrouteRouteTool.execute({
+      waypoints: ["KJFK", "NICSO", "48N050W", "50N040W", "52N030W", "54N020W", "DOGAL", "EGLL"],
+    });
+    if (!result.success) throw new Error(result.error);
+    expect(result.data.routeString).toContain(
+      "NICSO DCT 48N050W DCT 50N040W DCT 52N030W DCT 54N020W DCT DOGAL",
+    );
   });
 });

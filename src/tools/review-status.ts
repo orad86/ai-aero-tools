@@ -36,6 +36,7 @@ export const REVIEWED_TOOLS: readonly string[] = [
   "get_navaid",
   "get_airway",
   "find_airways_by_waypoint",
+  "get_oceanic_tracks",
   "find_enroute_route",
   "find_cvfr_route",
   "find_airway_exit_fixes",

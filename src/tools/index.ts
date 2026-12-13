@@ -31,6 +31,7 @@ import {
   findAirwayEntryFixesTool,
   calculateMinimumSafeAltitudeTool,
   generateNavLogTool,
+  getOceanicTracksTool,
 } from "./navigation";
 import {
   getAirportTool,
@@ -102,9 +103,10 @@ export const PUBLIC_TOOL_DOMAINS: ToolDomainConfig[] = [
     id: "navigation",
     label: "Navigation & Routing",
     description:
-      "Enroute airway search, airway exit/entry fixes near airports, nav logs, terrain clearance and navigation lookups. find_cvfr_route covers Israeli domestic VFR.",
+      "Enroute airway search, North Atlantic tracks, airway exit/entry fixes near airports, nav logs, terrain clearance and navigation lookups. find_cvfr_route covers Israeli domestic VFR.",
     tools: [
       { tool: findEnrouteRouteTool },
+      { tool: getOceanicTracksTool },
       { tool: findCvfrRouteTool },
       { tool: findAirwayExitFixesTool },
       { tool: findAirwayEntryFixesTool },

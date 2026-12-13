@@ -7,7 +7,7 @@ import { getAirwayInput } from "./schema";
 export const getAirwayTool = defineTool({
   name: "get_airway",
   description:
-    "Get an airway's fixes in order from the bundled airway graph (most complete for Europe, the Middle East and North Africa). " +
+    "Get an airway's fixes in order from the bundled airway graph (most complete for Europe, the Middle East, North Africa and the US). " +
     "Inputs: identifier (e.g. UL53); optional throughFix to check the airway passes a fix. Returns " +
     "airwayType, fixCount and sections[] of fixes with position, distanceFromPreviousNm and " +
     "maximumAltitudeFt (upper limit; lower limits are not in the data). Navigation data is a frozen " +
