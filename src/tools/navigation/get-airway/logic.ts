@@ -8,7 +8,7 @@ import type { GetAirwayInput } from "./schema";
 
 export interface AirwayResult {
   identifier: string;
-  /** jet, victor, tango, rnav or other, as the source classified it; null when unknown. */
+  /** jet, victor, tango, rnav, nar (North American Route) or other, as the source classified it; null when unknown. */
   airwayType: string | null;
   fixCount: number;
   /** Fixes in order, longest section first. An airway with gaps has several sections. */
@@ -22,7 +22,7 @@ export async function getAirway(input: GetAirwayInput): Promise<AirwayResult> {
   const airway = getBundledAirway(input.identifier);
   if (!airway) {
     throw new Error(
-      `No airway ${input.identifier} in the bundled airway graph (most complete for Europe, the Middle East and North Africa). Use find_airways_by_waypoint to list the airways through a fix.`,
+      `No airway ${input.identifier} in the bundled airway graph (most complete for Europe, the Middle East, North Africa and the US). Use find_airways_by_waypoint to list the airways through a fix.`,
     );
   }
   const { throughFix } = input;

@@ -1,13 +1,14 @@
 // Airway lookups answered from the bundled airway graph (src/data/airway-graph.ts).
 // The graph is a frozen snapshot (see DATASETS.airwayGraph); its source, airac.net,
 // is discontinued. It has fixes and airways worldwide, but is most complete for ICAO regions L*
-// (Europe), O* (Middle East) and H* (North Africa); elsewhere airways can be missing or disconnected
-// (in the US, for example, airport-to-airport searches find no path).
-// It carries upper altitude limits only: no edge has a published lower limit.
+// (Europe), O* (Middle East) and H* (North Africa); elsewhere airways can be missing or disconnected.
+// The supplement (src/data/airway-supplement.json) adds the US airways with their minimum and maximum
+// altitudes, and the North American Routes (one-way; their domestic direct legs, "DCT", are not
+// airways and are left out here). A second place of a name has the key "<name>~2", shown as <name>.
 // Callers must await loadAirwayGraph() (src/data/loaders.ts) before using these functions.
 
 import type { Edge } from "../../../data/airway-graph";
-import { getAirwayGraph } from "../../../data/loaders";
+import { fixName, getAirwayGraph, nodesNamed } from "../../../data/loaders";
 import {
   angleBetweenDeg,
   distanceNm,
@@ -28,7 +29,7 @@ export interface AirwayFix {
 
 export interface BundledAirway {
   identifier: string;
-  /** jet, victor, tango, rnav or other, as the source classified it. */
+  /** jet, victor, tango, rnav, nar (North American Route) or other, as the source classified it. */
   airwayType: string | null;
   /** Ordered fixes, longest section first. Airways with gaps have several sections. */
   sections: AirwayFix[][];
@@ -58,7 +59,10 @@ export function coordinatesOf(identifier: string): GeoPoint | null {
   return position ? { latitude: position[0], longitude: position[1] } : null;
 }
 
-// Built once on first use: airway identifier → undirected links between its fixes.
+/** The airway name of the supplement's direct legs. */
+const DIRECT = "DCT";
+
+// Built once on first use: airway identifier → undirected links between its fixes (graph keys).
 let airwayLinks: Map<string, Map<string, Link[]>> | null = null;
 
 function getAirwayLinks(): Map<string, Map<string, Link[]>> {
@@ -66,6 +70,7 @@ function getAirwayLinks(): Map<string, Map<string, Link[]>> {
   const built = new Map<string, Map<string, Link[]>>();
   for (const [from, edges] of Object.entries(getAirwayGraph().edges)) {
     for (const edge of edges) {
+      if (edge.awy === DIRECT) continue;
       const links = built.get(edge.awy) ?? new Map<string, Link[]>();
       built.set(edge.awy, links);
       addLink(links, from, { to: edge.to, edge });
@@ -82,11 +87,11 @@ function addLink(links: Map<string, Link[]>, from: string, link: Link): void {
   links.set(from, existing);
 }
 
-function fixAt(identifier: string, sequence: number, arrivedBy: Edge | undefined): AirwayFix {
-  const position = coordinatesOf(identifier);
+function fixAt(node: string, sequence: number, arrivedBy: Edge | undefined): AirwayFix {
+  const position = coordinatesOf(node);
   return {
     sequence,
-    identifier,
+    identifier: fixName(node),
     latitude: position?.latitude ?? null,
     longitude: position?.longitude ?? null,
     distanceFromPreviousNm: arrivedBy ? arrivedBy.dist : null,
@@ -131,8 +136,8 @@ export function findBundledAirwaysByFix(fix: string): AirwaySummary[] {
   const id = fix.toUpperCase();
   const summaries: AirwaySummary[] = [];
   for (const [airway, links] of getAirwayLinks()) {
-    const atFix = links.get(id);
-    if (!atFix) continue;
+    const atFix = nodesNamed(id).flatMap((node) => links.get(node) ?? []);
+    if (atFix.length === 0) continue;
     const upperLimits = atFix.flatMap((link) =>
       link.edge.maxFL === undefined ? [] : [link.edge.maxFL],
     );
@@ -197,10 +202,10 @@ export function findNearestBundledAirwayFixes(
     bearingDeg: initialBearingDeg(from, towards),
   };
   const candidates: NearestFixCandidate[] = [];
-  for (const [identifier, [latitude, longitude]] of Object.entries(graph.coords)) {
-    if (!graph.edges[identifier]?.length) continue;
+  for (const [node, [latitude, longitude]] of Object.entries(graph.coords)) {
+    if (!graph.edges[node]?.some((edge) => edge.awy !== DIRECT)) continue;
     const candidate = candidateFix(
-      { identifier, position: { latitude, longitude } },
+      { identifier: fixName(node), position: { latitude, longitude } },
       geometry,
       options,
     );

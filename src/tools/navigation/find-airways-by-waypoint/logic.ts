@@ -28,7 +28,7 @@ export async function findAirwaysByWaypoint(
   const airways = findBundledAirwaysByFix(input.identifier);
   if (!position || airways.length === 0) {
     throw new Error(
-      `No airway passes ${input.identifier} in the bundled airway graph (most complete for Europe, the Middle East and North Africa). Check the identifier with get_waypoint.`,
+      `No airway passes ${input.identifier} in the bundled airway graph (most complete for Europe, the Middle East, North Africa and the US). Check the identifier with get_waypoint.`,
     );
   }
   const metadata = navigationMetadata(["airwayGraph"]);

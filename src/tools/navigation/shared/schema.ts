@@ -28,6 +28,6 @@ export const airwaySchema = z
   .regex(/^[A-Za-z]{1,3}[0-9]{1,4}[A-Za-z]?$/, "an airway designator such as UL53")
   .transform((value) => value.toUpperCase());
 
-/** Note shared by the airway tools: the graph has upper limits only. */
+/** Note shared by the airway tools: which altitude limits the graph has. */
 export const AIRWAY_LIMITS_NOTE =
-  "The bundled airway graph has upper limits only; lower limits and minimum enroute altitudes are not in it. Check the AIP.";
+  "Altitude limits: US airways (FAA NASR) carry their minimum enroute and maximum authorised altitudes; elsewhere the bundled airway graph has upper limits only. Check the AIP.";

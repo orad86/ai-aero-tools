@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { identifierSchema } from "../shared/schema";
 
-export const AIRWAY_TYPES = ["jet", "victor", "tango", "rnav", "other"] as const;
+export const AIRWAY_TYPES = ["jet", "victor", "tango", "rnav", "nar", "other"] as const;
 
 export const findEnrouteRouteInput = z.object({
   waypoints: z

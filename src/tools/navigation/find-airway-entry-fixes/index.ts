@@ -8,7 +8,7 @@ export const findAirwayEntryFixesTool = defineTool({
   name: "find_airway_entry_fixes",
   description:
     "Find airway fixes near a destination airport where a route can leave the airway network, from the " +
-    "bundled airway graph (most complete for Europe, the Middle East and North Africa). Not published STARs: they are not in " +
+    "bundled airway graph (most complete for Europe, the Middle East, North Africa and the US). Not published STARs: they are not in " +
     "the data. Inputs: destinationIcao; optional departureIcao (prefers fixes on its side) and " +
     "maxResults. Returns the airport and fixes[] ranked by distance and alignment, each with position, " +
     "distanceNm, bearingDeg (from the airport), magneticBearingDeg, alignmentDeflectionDeg and airways. " +

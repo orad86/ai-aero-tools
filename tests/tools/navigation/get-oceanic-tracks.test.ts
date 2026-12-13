@@ -3,9 +3,14 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getOceanicTracksTool } from "../../../src/tools/navigation";
+import { findEnrouteRouteTool, getOceanicTracksTool } from "../../../src/tools/navigation";
 import { clearTrackFeedCache } from "../../../src/tools/navigation/get-oceanic-tracks/feed";
-import { natPoint, parseTrackText } from "../../../src/tools/navigation/get-oceanic-tracks/parse";
+import { unknownNames } from "../../../src/tools/navigation/get-oceanic-tracks/check";
+import {
+  natPoint,
+  parseTrackText,
+  type NatMessage,
+} from "../../../src/tools/navigation/get-oceanic-tracks/parse";
 
 // The FAA NMS feed as it stood on 2026-12-13 (US Government data, public domain).
 const FEED: unknown = JSON.parse(
@@ -104,7 +109,46 @@ describe("get_oceanic_tracks", () => {
       "PELTU",
     ]);
     expect(data.notes.join(" ")).toMatch(/find_enroute_route/);
+    expect(data.notes.join(" ")).not.toMatch(/not in the bundled data/);
   });
+
+  it("names the track points and NARs the bundled data lacks", async () => {
+    const message: NatMessage = {
+      issuedBy: "EGGX",
+      notamNumber: "test",
+      tmi: "1",
+      validFromUtc: null,
+      validToUtc: null,
+      remarks: [],
+      tracks: [
+        {
+          id: "A",
+          direction: "west",
+          waypoints: ["ZZZZZ", "55N020W", "5530N", "JANJO"],
+          eastFlightLevels: [],
+          westFlightLevels: [350],
+          europeanRoutes: [],
+          northAmericanRoutes: ["N710B", "N999Z"],
+        },
+      ],
+    };
+    const notes = (await unknownNames([message])).join(" ");
+    expect(notes).toMatch(/Track points not in the bundled data: ZZZZZ\./);
+    expect(notes).toMatch(/North American Routes not in the bundled data: N999Z\./);
+  });
+
+  // The North American side; the European side joins free-route airspace (see the tools guide).
+  it("routes every track of the day to and from New York on the published routes", async () => {
+    const data = await ok({});
+    for (const track of data.messages.flatMap((message) => message.tracks)) {
+      const waypoints =
+        track.direction === "west" ? [...track.waypoints, "KJFK"] : ["KJFK", ...track.waypoints];
+      const result = await findEnrouteRouteTool.execute({ waypoints, cruiseLevel: "F350" });
+      expect(result.success, track.id).toBe(true);
+      if (result.success)
+        expect(result.data.notes.join(" "), track.id).not.toMatch(/longer than the great circle/);
+    }
+  }, 60_000);
 
   it("filters by direction and caches the feed", async () => {
     const east = await ok({ direction: "east" });

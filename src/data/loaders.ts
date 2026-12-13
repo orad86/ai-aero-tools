@@ -5,7 +5,6 @@
 import { distanceNm } from "../utils/geodesy";
 import type { AirwayGraph, Edge } from "./airway-graph";
 import type { Airport } from "./airports";
-import OCEANIC from "./oceanic.json";
 import type { Waypoint } from "./waypoints";
 
 /** Two positions of one name closer than this are the same point. */
@@ -16,38 +15,76 @@ let airports: Airport[] | undefined;
 let waypoints: Waypoint[] | undefined;
 
 /**
- * The airway graph (~11 MB). Positions at exactly 0°N 0°E are left out: they are placeholders for a
- * missing position (82 fixes in the snapshot, none on an airway), not real points.
+ * src/data/airway-supplement.json (~1 MB): the US airways, North American Routes and oceanic points
+ * the snapshot lacks. Segments are [from, to, airway, nm, type, minFL, maxFL, oneWay].
+ */
+interface AirwaySupplement {
+  points: Record<string, [number, number]>;
+  segments: [string, string, string, number, string, number | null, number | null, number][];
+}
+
+let supplement: Promise<AirwaySupplement> | undefined;
+
+function loadSupplement(): Promise<AirwaySupplement> {
+  supplement ??= import("./airway-supplement.json").then(
+    (module) => module.default as unknown as AirwaySupplement,
+  );
+  return supplement;
+}
+
+/**
+ * The graph is keyed by bare identifier. A second place with a name the snapshot already uses on its
+ * airways has the key "<name>~2" (from the supplement); this is the name to show for a key.
+ */
+export function fixName(key: string): string {
+  return key.split("~")[0] ?? key;
+}
+
+/**
+ * The airway graph (~11 MB) with the supplement merged in. Positions at exactly 0°N 0°E are left
+ * out: they are placeholders for a missing position (82 fixes in the snapshot, none on an airway).
  */
 export async function loadAirwayGraph(): Promise<AirwayGraph> {
   if (airwayGraph) return airwayGraph;
-  const graph = (await import("./airway-graph")).AIRWAY_GRAPH;
+  const [graph, extra] = await Promise.all([
+    import("./airway-graph").then((module) => module.AIRWAY_GRAPH),
+    loadSupplement(),
+  ]);
   const coords = Object.fromEntries(
     Object.entries(graph.coords).filter(
       ([, [latitude, longitude]]) => latitude !== 0 || longitude !== 0,
     ),
   );
-  airwayGraph = withOceanic({ ...graph, coords });
+  airwayGraph = withSupplement({ ...graph, coords }, extra);
   return airwayGraph;
 }
 
 /**
- * The oceanic route segments and points of src/data/oceanic.json added to the graph, both ways. The
- * snapshot's build dropped every edge over 200 nm, which removed most oceanic routes.
+ * The supplement's points and segments added to the graph. Its positions win (a snapshot entry of the
+ * same key is the same point, or one off the airways elsewhere), and its segment replaces a snapshot
+ * segment of the same airway between the same fixes, to carry the published altitude limits.
  */
-function withOceanic(graph: AirwayGraph): AirwayGraph {
-  const coords = { ...graph.coords };
-  for (const [id, [latitude, longitude]] of Object.entries(OCEANIC.points))
-    coords[id] ??= [latitude, longitude];
+function withSupplement(graph: AirwayGraph, extra: AirwaySupplement): AirwayGraph {
+  const coords = { ...graph.coords, ...extra.points };
   const edges: Record<string, Edge[]> = { ...graph.edges };
   const add = (from: string, edge: Edge) => {
-    edges[from] = [...(edges[from] ?? []), edge];
+    const others = (edges[from] ?? []).filter(
+      (known) => known.to !== edge.to || known.awy !== edge.awy,
+    );
+    edges[from] = [...others, edge];
   };
-  for (const [from, to, awy, dist] of OCEANIC.segments as [string, string, string, number][]) {
-    add(from, { to, awy, dist, type: "other" });
-    add(to, { to: from, awy, dist, type: "other" });
+  for (const [from, to, awy, dist, type, minFL, maxFL, oneWay] of extra.segments) {
+    const limits = { ...(minFL === null ? {} : { minFL }), ...(maxFL === null ? {} : { maxFL }) };
+    add(from, { to, awy, dist, type, ...limits });
+    if (!oneWay) add(to, { to: from, awy, dist, type, ...limits });
   }
   return { ...graph, coords, edges };
+}
+
+/** Graph keys of the places named `name`: the name itself and its second place, if any. */
+export function nodesNamed(name: string): string[] {
+  const { coords } = getAirwayGraph();
+  return [name, `${name}~2`].filter((key) => coords[key] !== undefined);
 }
 
 /** The airway graph, for synchronous code. Throws unless loadAirwayGraph() has resolved. */
@@ -71,19 +108,19 @@ export async function loadWaypoints(): Promise<Waypoint[]> {
   const database = (await import("./waypoints")).WAYPOINT_DATABASE.filter(
     (entry) => entry.coordinates.latitude !== 0 || entry.coordinates.longitude !== 0,
   );
-  waypoints = [...database, ...oceanicWaypoints(database)];
+  waypoints = [...database, ...supplementWaypoints(database, await loadSupplement())];
   return waypoints;
 }
 
-/** The points of src/data/oceanic.json the waypoint database lacks (none of the same name nearby). */
-function oceanicWaypoints(database: readonly Waypoint[]): Waypoint[] {
+/** The supplement's points the waypoint database lacks (none of the same name nearby). */
+function supplementWaypoints(database: readonly Waypoint[], extra: AirwaySupplement): Waypoint[] {
   const byName = new Map<string, Waypoint[]>();
   for (const entry of database)
     byName.set(entry.identifier, [...(byName.get(entry.identifier) ?? []), entry]);
-  return Object.entries(OCEANIC.points)
-    .map(([identifier, [latitude, longitude]]) => ({
-      identifier,
-      name: identifier,
+  return Object.entries(extra.points)
+    .map(([key, [latitude, longitude]]) => ({
+      identifier: fixName(key),
+      name: fixName(key),
       type: "WPT",
       coordinates: { latitude, longitude },
     }))

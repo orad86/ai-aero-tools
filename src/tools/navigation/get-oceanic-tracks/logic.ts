@@ -2,6 +2,7 @@
 // copy of the Shanwick and Gander track messages. Each track's waypoints go straight into
 // find_enroute_route between the departure and the destination.
 
+import { unknownNames } from "./check";
 import { fetchTrackFeed } from "./feed";
 import { parseTrackMessages, type NatMessage } from "./parse";
 import type { GetOceanicTracksInput } from "./schema";
@@ -35,13 +36,8 @@ export async function getOceanicTracks(input: GetOceanicTracksInput): Promise<Oc
   const issuers = messages.map(
     (message) => `${ISSUERS[message.issuedBy] ?? message.issuedBy} (${message.issuedBy})`,
   );
-  const notes =
-    trackCount === 0
-      ? [
-          `No ${input.direction === "any" ? "" : `${input.direction}bound `}tracks in the feed now.`,
-          ...NOTES,
-        ]
-      : NOTES;
+  const none = `No ${input.direction === "any" ? "" : `${input.direction}bound `}tracks in the feed now.`;
+  const notes = [...(trackCount === 0 ? [none] : []), ...NOTES, ...(await unknownNames(messages))];
   return {
     source: `FAA NOTAM Management Service copy of the track messages from ${issuers.join(" and ") || "Shanwick and Gander"}`,
     messages,

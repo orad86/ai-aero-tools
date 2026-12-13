@@ -505,7 +505,7 @@ Enroute airway search, North Atlantic tracks, airway exit/entry fixes near airpo
 
 ### `find_enroute_route`
 
-Find the shortest airway route through two or more points (A* over the bundled airway graph, most complete for Europe, the Middle East, North Africa and Asia; airways elsewhere can be missing, and a note says when a route is much longer than the great circle). Airports join a nearby airway fix by a direct leg. Where no airway connects the two sides (an ocean), each side is flown on airways and the gap direct (isDirectFallback); oceanic tracks are given as waypoints (NAT entry points by name, track points as coordinates such as 54N020W). No SIDs or STARs. Inputs: waypoints (airport ICAO codes, fixes, navaids or coordinates, in order); optional cruiseAltitudeFt or cruiseLevel (F350, or China metric S1130; drops segments whose upper limit is lower), airwayTypes, and avoidCountries (ISO alpha-2 codes such as RU: their land plus avoidBufferNm, default 12; countries, not FIRs; no closure is assumed, so check EASA CZIBs and FAA NOTAMs/SFARs). Returns routeString (ICAO Item 15 style), legs[] with via (airway or DCT), distanceNm, trueCourseDeg, magneticCourseDeg (WMM2025), waypoints[], totalDistanceNm, countriesCrossed[] (each country overflown with its entry point and distance) and notes. Navigation data is a frozen snapshot: metadata.sources gives build dates. Pairs well with: find_airway_exit_fixes, find_airway_entry_fixes, generate_nav_log.
+Find the shortest airway route through two or more points (A* over the bundled airway graph, most complete for Europe, the Middle East, North Africa, Asia and the US with the North American Routes; Canada's domestic airways and others can be missing, and a note says when a route is much longer than the great circle). Airports join a nearby airway fix by a direct leg. Where no airway connects the two sides (an ocean), each side is flown on airways and the gap direct (isDirectFallback); oceanic tracks are given as waypoints (NAT entry points by name, track points as coordinates such as 54N020W; a leg to or from a coordinate point is flown direct). No SIDs or STARs. Inputs: waypoints (airport ICAO codes, fixes, navaids or coordinates, in order); optional cruiseAltitudeFt or cruiseLevel (F350, or China metric S1130; drops segments whose upper limit is lower or, in the US, whose minimum enroute altitude is higher), airwayTypes, and avoidCountries (ISO alpha-2 codes such as RU: their land plus avoidBufferNm, default 12; countries, not FIRs; no closure is assumed, so check EASA CZIBs and FAA NOTAMs/SFARs). Returns routeString (ICAO Item 15 style), legs[] with via (airway or DCT), distanceNm, trueCourseDeg, magneticCourseDeg (WMM2025), waypoints[], totalDistanceNm, countriesCrossed[] (each country overflown with its entry point and distance) and notes. Navigation data is a frozen snapshot: metadata.sources gives build dates. Pairs well with: find_airway_exit_fixes, find_airway_entry_fixes, generate_nav_log.
 
 - **Requires:** no key
 - **Calls:** no network (works offline)
@@ -517,7 +517,7 @@ Find the shortest airway route through two or more points (A* over the bundled a
 | `cruiseLevel` | string `^[FASMfasm]\d{3,4}$` |  |  | Cruise level as the flight plan writes it, instead of cruiseAltitudeFt: F350, or a China metric level such as S1130 (flown at FL371) |
 | `avoidCountries` | string `^[A-Za-z]{2}$`[] 1–30 items |  |  | Countries whose airspace the route must stay out of, as ISO 3166-1 alpha-2 codes, e.g. ["RU", "BY"]: their land (Natural Earth, de facto boundaries) plus avoidBufferNm. Not FIRs: a closure can cover a FIR over the sea too. No closure is assumed; look them up in EASA Conflict Zone Information Bulletins and FAA NOTAMs and SFARs |
 | `avoidBufferNm` | number 0–50 |  | `12` | Margin kept around each avoided country, NM; default 12, the territorial sea a state's airspace covers |
-| `airwayTypes` | (`"jet"` \| `"victor"` \| `"tango"` \| `"rnav"` \| `"other"`)[] ≥1 items |  |  | Only these airway types, as the source classified them (segments of unknown type are kept) |
+| `airwayTypes` | (`"jet"` \| `"victor"` \| `"tango"` \| `"rnav"` \| `"nar"` \| `"other"`)[] ≥1 items |  |  | Only these airway types, as the source classified them (segments of unknown type are kept) |
 
 Example:
 
@@ -574,7 +574,7 @@ Example:
 
 ### `find_airway_exit_fixes`
 
-Find airway fixes near a departure airport where a route can join the airway network, from the bundled airway graph (most complete for Europe, the Middle East and North Africa). Not published SIDs: they are not in the data. Inputs: departureIcao; optional destinationIcao (prefers fixes on its side) and maxResults. Returns the airport and fixes[] ranked by distance and alignment, each with position, distanceNm, bearingDeg, magneticBearingDeg, alignmentDeflectionDeg and airways. Navigation data is a frozen snapshot: metadata.sources gives build dates. Pairs well with: find_enroute_route, find_airway_entry_fixes.
+Find airway fixes near a departure airport where a route can join the airway network, from the bundled airway graph (most complete for Europe, the Middle East, North Africa and the US). Not published SIDs: they are not in the data. Inputs: departureIcao; optional destinationIcao (prefers fixes on its side) and maxResults. Returns the airport and fixes[] ranked by distance and alignment, each with position, distanceNm, bearingDeg, magneticBearingDeg, alignmentDeflectionDeg and airways. Navigation data is a frozen snapshot: metadata.sources gives build dates. Pairs well with: find_enroute_route, find_airway_entry_fixes.
 
 - **Requires:** no key
 - **Calls:** no network (works offline)
@@ -596,7 +596,7 @@ Example:
 
 ### `find_airway_entry_fixes`
 
-Find airway fixes near a destination airport where a route can leave the airway network, from the bundled airway graph (most complete for Europe, the Middle East and North Africa). Not published STARs: they are not in the data. Inputs: destinationIcao; optional departureIcao (prefers fixes on its side) and maxResults. Returns the airport and fixes[] ranked by distance and alignment, each with position, distanceNm, bearingDeg (from the airport), magneticBearingDeg, alignmentDeflectionDeg and airways. Navigation data is a frozen snapshot: metadata.sources gives build dates. Pairs well with: find_enroute_route, find_airway_exit_fixes.
+Find airway fixes near a destination airport where a route can leave the airway network, from the bundled airway graph (most complete for Europe, the Middle East, North Africa and the US). Not published STARs: they are not in the data. Inputs: destinationIcao; optional departureIcao (prefers fixes on its side) and maxResults. Returns the airport and fixes[] ranked by distance and alignment, each with position, distanceNm, bearingDeg (from the airport), magneticBearingDeg, alignmentDeflectionDeg and airways. Navigation data is a frozen snapshot: metadata.sources gives build dates. Pairs well with: find_enroute_route, find_airway_exit_fixes.
 
 - **Requires:** no key
 - **Calls:** no network (works offline)
@@ -792,7 +792,7 @@ Example:
 
 ### `get_airway`
 
-Get an airway's fixes in order from the bundled airway graph (most complete for Europe, the Middle East and North Africa). Inputs: identifier (e.g. UL53); optional throughFix to check the airway passes a fix. Returns airwayType, fixCount and sections[] of fixes with position, distanceFromPreviousNm and maximumAltitudeFt (upper limit; lower limits are not in the data). Navigation data is a frozen snapshot: metadata.sources gives build dates. Pairs well with: find_airways_by_waypoint, find_enroute_route.
+Get an airway's fixes in order from the bundled airway graph (most complete for Europe, the Middle East, North Africa and the US). Inputs: identifier (e.g. UL53); optional throughFix to check the airway passes a fix. Returns airwayType, fixCount and sections[] of fixes with position, distanceFromPreviousNm and maximumAltitudeFt (upper limit; lower limits are not in the data). Navigation data is a frozen snapshot: metadata.sources gives build dates. Pairs well with: find_airways_by_waypoint, find_enroute_route.
 
 - **Requires:** no key
 - **Calls:** no network (works offline)
@@ -812,7 +812,7 @@ Example:
 
 ### `find_airways_by_waypoint`
 
-List the airways that pass a fix or navaid, from the bundled airway graph (most complete for Europe, the Middle East and North Africa). Input: identifier (e.g. BALMA). Returns the fix position and airways[] with airwayType, maximumAltitudeFt (highest upper limit at the fix) and fixCount. Navigation data is a frozen snapshot: metadata.sources gives build dates. Pairs well with: get_airway, get_waypoint.
+List the airways that pass a fix or navaid, from the bundled airway graph (most complete for Europe, the Middle East, North Africa and the US). Input: identifier (e.g. BALMA). Returns the fix position and airways[] with airwayType, maximumAltitudeFt (highest upper limit at the fix) and fixCount. Navigation data is a frozen snapshot: metadata.sources gives build dates. Pairs well with: get_airway, get_waypoint.
 
 - **Requires:** no key
 - **Calls:** no network (works offline)

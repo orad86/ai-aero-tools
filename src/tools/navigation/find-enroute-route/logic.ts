@@ -5,7 +5,7 @@
 import { countriesCrossed, loadCountries, type CountryCrossing } from "../../../utils/countries";
 import { findAirwayRoute, type AirwayFilters, type RouteLeg } from "../search/airway-route";
 import { navigationMetadata, staleDataNotes, type NavigationMetadata } from "../shared/provenance";
-import { resolveRoute } from "../shared/resolve-point";
+import { resolveRoute, type ResolvedPoint } from "../shared/resolve-point";
 import {
   icaoRouteString,
   magneticNotes,
@@ -34,12 +34,22 @@ export interface EnrouteRouteResult {
   metadata: NavigationMetadata;
 }
 
+/**
+ * A leg to or from a lat/long point, neither end an airport: an oceanic track or random-route segment,
+ * flown direct as cleared (not a fallback).
+ */
+const isOceanicLeg = ({ from, to }: { from: ResolvedPoint; to: ResolvedPoint }): boolean =>
+  (from.kind === "coordinates" || to.kind === "coordinates") &&
+  from.kind !== "airport" &&
+  to.kind !== "airport";
+
 /** Airway (or direct fallback) legs between two consecutive points. */
 async function legsBetween(
-  ends: { from: RoutePoint; to: RoutePoint },
+  ends: { from: ResolvedPoint; to: ResolvedPoint },
   filters: AirwayFilters,
   notes: string[],
 ): Promise<{ legs: RouteLeg[]; isDirect: boolean }> {
+  if (isOceanicLeg(ends)) return { legs: [{ ...ends, airway: null }], isDirect: false };
   const result = await findAirwayRoute(ends.from, ends.to, filters);
   // Only join legs and no airway (two oceanic points, say): fly the given points direct rather
   // than through the fixes the joins happened to touch.
@@ -57,7 +67,7 @@ async function legsBetween(
 
 /** Legs through every point in order. */
 async function routeThrough(
-  points: readonly RoutePoint[],
+  points: readonly ResolvedPoint[],
   filters: AirwayFilters,
   notes: string[],
 ): Promise<{ legs: RouteLeg[]; isDirectFallback: boolean }> {
@@ -98,7 +108,7 @@ export async function findEnrouteRoute(
   const output = legs.map((leg) => routeLeg(leg, { name: leg.airway ?? "DCT" }, date));
   const metadata = navigationMetadata([
     "airwayGraph",
-    "oceanic",
+    "airwaySupplement",
     "waypoints",
     "airports",
     "countries",

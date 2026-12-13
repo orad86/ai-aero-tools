@@ -5,7 +5,7 @@ import { airacCycleAt, airacCycleIndex } from "../utils/airac-cycle";
 
 export type DatasetId =
   | "airwayGraph"
-  | "oceanic"
+  | "airwaySupplement"
   | "waypoints"
   | "airports"
   | "cvfr"
@@ -35,10 +35,10 @@ export const DATASETS: Record<DatasetId, DatasetMeta> = {
     followsAirac: true,
     frozen: true,
   },
-  oceanic: {
-    dataSource: "oceanic_points_and_routes",
+  airwaySupplement: {
+    dataSource: "airway_supplement",
     source:
-      "FAA NASR 28-day subscription (Pacific and Atlantic ATS routes) and UK / Irish AIP ENR 4.4 (North Atlantic entry, exit and landfall points), AIRAC 2026-11-26; scripts/build-oceanic.ts",
+      "FAA NASR 28-day subscription (US airways with their altitude limits, North American Routes) and UK / Irish AIP ENR 4.4 (North Atlantic entry, exit and landfall points), AIRAC 2026-11-26; scripts/build-airway-supplement.ts",
     license: "FAA NASR: public domain; UK and Irish AIP: state AIPs, reproduced for planning",
     builtAt: "2026-11-26T00:00:00.000Z",
     followsAirac: true,
