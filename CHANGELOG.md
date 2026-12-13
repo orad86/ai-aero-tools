@@ -2,7 +2,7 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
-## [3.1.4] - Unreleased
+## [3.1.4] - 2026-12-13
 
 ### Added
 
