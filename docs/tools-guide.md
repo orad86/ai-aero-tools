@@ -309,6 +309,17 @@ Returns `{ routeString, legs, waypoints, totalDistanceNm, isDirectFallback, coun
 - A closure can cover a whole FIR, over the high seas too, which a country's land and territorial sea do not: add intermediate waypoints where that matters.
 - No closure is assumed or bundled. Look them up: EASA Conflict Zone Information Bulletins, FAA NOTAMs and SFARs (14 CFR part 91 subpart M), the state's own NOTAMs.
 
+**Who decides what to avoid.** The caller: `avoidCountries` holds exactly what the agent or user passes, because these decisions belong to the authorities below and change with events.
+
+1. **The state that owns the airspace.** Each state is sovereign over the airspace above its land and territorial sea (Chicago Convention, Art. 1) and may restrict or prohibit flight there (Art. 9). It says so by NOTAM and in its AIP.
+2. **The state of the operator, for its own operators.** A state can bar its own operators from an area even where the airspace is open: the FAA by SFAR and flight-prohibition NOTAMs, the UK through the CAA and the Department for Transport, the EU through sanctions.
+3. **Advice that does not bind by itself.** EASA's Conflict Zone Information Bulletins recommend against areas, and some national authorities make them binding. ICAO publishes risk guidance (Doc 10084) but closes no airspace.
+4. **The operator and the pilot.** Within those rules, the operator assesses the risk (Doc 10084; for EU operators, EASA Air Ops), and the pilot in command has the final say (14 CFR 91.3).
+
+**Who controls the airspace.** Control is not ownership. Air traffic services are given in flight information regions (FIRs), each run by an air navigation service provider a state designates. Over land a FIR usually follows the country. Over the high seas, ICAO regional agreements assign FIRs to states that provide the service without being sovereign there: Shanwick (UK and Ireland), Gander (Canada), New York and Oakland Oceanic (US), and Russian FIRs over the Arctic and the Pacific.
+
+So avoiding a country covers that state's sovereign airspace (land plus the territorial sea that `avoidBufferNm` approximates), not the FIRs it controls over the high seas. Some closures and bans are drawn by FIR; where one is, add waypoints that keep the route clear of it.
+
 ```ts
 await handlers.find_enroute_route({ waypoints: ["EDDF", "RKSI"], avoidCountries: ["RU", "BY"] });
 // a route south of Russia; countriesCrossed has no RU or BY; notes name what was avoided
