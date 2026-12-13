@@ -97,6 +97,15 @@ function scenarioAt(
   };
 }
 
+/** No ETP: one airport is nearer in time all along the route, so the other adds nothing there. */
+function noCrossing(pair: { back: Airport; onward: Airport }, isBackNearer: boolean, name: string) {
+  const [nearer, farther] = isBackNearer ? [pair.back, pair.onward] : [pair.onward, pair.back];
+  return new Error(
+    `No equal-time point between ${pair.back.identifier} and ${pair.onward.identifier} (${name}): ${nearer.identifier} is nearer in time all along the route. ` +
+      `Leave ${farther.identifier} out, or give the alternates in route order, each pair on either side of a part of the route.`,
+  );
+}
+
 /** The ETP between `back` and `onward` for one scenario. Throws when the route has none. */
 export function equalTimePoint(
   points: readonly RoutePoint[],
@@ -106,9 +115,6 @@ export function equalTimePoint(
   const totalNm = routeLengthNm(points);
   const search = { points, pair, scenario };
   const atNm = crossingNm((distance) => timeDifferenceMin(search, distance), totalNm);
-  if (atNm === null)
-    throw new Error(
-      `No point on the route is equally far in time from ${pair.back.identifier} and ${pair.onward.identifier} (${scenario.name}): give the alternates in route order, each pair on either side of a part of the route.`,
-    );
+  if (atNm === null) throw noCrossing(pair, timeDifferenceMin(search, 0) < 0, scenario.name);
   return scenarioAt({ ...positionAlongRoute(points, atNm), atNm }, pair, scenario);
 }

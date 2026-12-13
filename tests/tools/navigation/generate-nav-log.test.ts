@@ -49,6 +49,18 @@ describe("generate_nav_log", () => {
     expect(data.metadata.magneticModel).toMatch(/WMM-2025/);
   });
 
+  it("marks an ETO past midnight UTC with its day", async () => {
+    const example = generateNavLogTool.meta?.example as Record<string, unknown>;
+    const result = await generateNavLogTool.execute({
+      ...example,
+      departureTimeUtc: "2026-12-07T23:50:00Z",
+    });
+    if (!result.success) throw new Error(result.error);
+    expect(result.data.legs.at(-1)?.etoUtc).toMatch(/^2026-12-08T00:/);
+    expect(result.data.formattedHtml).toMatch(/00:\d\d\+1</);
+    expect(result.data.formattedHtml).not.toMatch(/23:5\d\+/);
+  });
+
   it("descends on a path angle at the descent TAS, and shows the cruise power setting", async () => {
     const example = generateNavLogTool.meta?.example as Record<string, unknown>;
     const input = parse({

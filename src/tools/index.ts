@@ -66,6 +66,7 @@ import {
   calculateFuelProfileTool,
   findWeatherDeviationTool,
   compareSpeedProfilesTool,
+  calculateFlightDutyPeriodTool,
 } from "./flight-planning";
 import { renderNotamMapTool, renderRouteMapTool, renderVerticalProfileTool } from "./visualization";
 
@@ -159,6 +160,7 @@ export const PUBLIC_TOOL_DOMAINS: ToolDomainConfig[] = [
       { tool: calculateFuelProfileTool },
       { tool: findWeatherDeviationTool },
       { tool: compareSpeedProfilesTool },
+      { tool: calculateFlightDutyPeriodTool },
       { tool: generateFlightPlanTool },
       { tool: generateGeneralDeclarationTool },
     ],

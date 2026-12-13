@@ -16,6 +16,7 @@ const ROLE_LABELS: Record<BriefingAirport["role"], string> = {
   destination: "Destination",
   alternate: "Alternate",
   second_alternate: "Second alternate",
+  enroute_alternate: "En-route alternate",
 };
 
 const RULES: Record<FlightInput["flightRules"], string> = {

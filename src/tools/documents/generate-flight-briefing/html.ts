@@ -6,6 +6,7 @@ import { FLIGHT_PLAN_STYLES, flightPlanForm } from "../generate-flight-plan/html
 import type { ComputedSections } from "./compute";
 import { embeddableHtml } from "./embed";
 import { fuelBlock } from "./html-fuel";
+import { oceanicBlock } from "./html-oceanic";
 import {
   crewNotesBlock,
   flightIdentification,
@@ -51,6 +52,7 @@ const TITLES: Record<BriefingSection, string> = {
   nav_log: "Navigation log",
   weight_balance: "Weight and balance",
   fuel: "Fuel summary",
+  oceanic: "Oceanic and diversions",
   weather: "Weather briefing (METAR / TAF)",
   weather_charts: "Weather charts",
   notams: "NOTAM briefing",
@@ -101,6 +103,8 @@ function sectionContent(
       return weatherBlock(result.airports);
     case "notams":
       return notamBlock(result.airports);
+    case "oceanic":
+      return oceanicBlock(input);
     case "crew_notes":
       return crewNotesBlock(input.crewNotes);
     case "flight_plan_form":

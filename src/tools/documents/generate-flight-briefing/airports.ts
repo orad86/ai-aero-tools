@@ -6,11 +6,16 @@ import { getNotams } from "../../airspace/get-notams/logic";
 import { getNotamsInput } from "../../airspace/get-notams/schema";
 import { getMetarTaf } from "../../weather/get-metar-taf/logic";
 import { getMetarTafInput } from "../../weather/get-metar-taf/schema";
+import { parseField18 } from "../shared/field18";
 import type { FlightInput } from "../shared/flight-schema";
 import { notamCategory, type NotamCategory } from "../../../utils/notam/notam-category";
 import type { MetarTafItem, NotamsItem } from "./schema";
 
-export type AirportRole = "departure" | "destination" | "alternate" | "second_alternate";
+export type AirportRole =
+  "departure" | "destination" | "alternate" | "second_alternate" | "enroute_alternate";
+
+/** En-route alternates briefed at most, from Field 18 RALT/. */
+export const MAX_ENROUTE_ALTERNATES = 8;
 
 export interface BriefingNotam {
   id: string | null;
@@ -45,13 +50,26 @@ export interface BriefingAirport {
 
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** Departure, destination and alternates, each airport once (its first role), ZZZZ left out. */
+/** The ICAO codes of Field 18 RALT/ (en-route alternates), in order; names without a code skipped. */
+export function enRouteAlternates(otherInformation: string | undefined): string[] {
+  return parseField18(otherInformation ?? "")
+    .filter((item) => item.indicator === "RALT")
+    .flatMap((item) => item.text.toUpperCase().split(/\s+/))
+    .filter((token) => /^[A-Z]{4}$/.test(token))
+    .slice(0, MAX_ENROUTE_ALTERNATES);
+}
+
+/** Departure, destination, alternates and RALT/ en-route alternates, each airport once (its first role), ZZZZ left out. */
 export function airportRoles(flight: FlightInput): { role: AirportRole; icao: string }[] {
   const candidates: { role: AirportRole; icao: string | undefined }[] = [
     { role: "departure", icao: flight.departureIcao },
     { role: "destination", icao: flight.destinationIcao },
     { role: "alternate", icao: flight.alternateIcao },
     { role: "second_alternate", icao: flight.secondAlternateIcao },
+    ...enRouteAlternates(flight.otherInformation).map((icao) => ({
+      role: "enroute_alternate" as const,
+      icao,
+    })),
   ];
   const seen = new Set<string>();
   return candidates.flatMap(({ role, icao }) => {

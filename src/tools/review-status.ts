@@ -17,6 +17,7 @@ export const REVIEWED_TOOLS: readonly string[] = [
   "calculate_fuel_profile",
   "find_weather_deviation",
   "compare_speed_profiles",
+  "calculate_flight_duty_period",
   // aircraft (R2)
   "get_aircraft_performance",
   "get_aircraft_position",

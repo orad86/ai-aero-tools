@@ -7,14 +7,16 @@ import { z } from "zod";
 import { calculateWeightBalanceInput } from "../../aircraft/calculate-weight-balance/schema";
 import { cruiseSegment } from "../../navigation/generate-nav-log/schema";
 import { EXAMPLE_FLIGHT, flightSchema } from "../shared/flight-schema";
+import { briefingCountriesCrossed, briefingOceanicTrack, briefingPet } from "./schema-oceanic";
 
-/** Sections in document order. Every section is in the briefing unless excluded. */
+/** Sections in document order. Every section is in the briefing unless excluded; oceanic only when its inputs are given. */
 export const BRIEFING_SECTIONS = [
   "flight_summary",
   "route_summary",
   "nav_log",
   "weight_balance",
   "fuel",
+  "oceanic",
   "weather",
   "weather_charts",
   "notams",
@@ -231,14 +233,18 @@ export const generateFlightBriefingInput = z.object({
   loading: loading.optional(),
   metarTaf: z
     .array(metarTafItem)
-    .max(4)
+    .max(12)
     .optional()
-    .describe("get_metar_taf output, one per airport; airports left out are fetched"),
+    .describe(
+      "get_metar_taf output, one per airport (departure, destination, alternates, Field 18 RALT/ en-route alternates); airports left out are fetched",
+    ),
   notams: z
     .array(notamsItem)
-    .max(4)
+    .max(12)
     .optional()
-    .describe("get_notams output, one per airport; airports left out are fetched"),
+    .describe(
+      "get_notams output, one per airport (departure, destination, alternates, Field 18 RALT/ en-route alternates); airports left out are fetched",
+    ),
   navLog: navLog
     .optional()
     .describe("generate_nav_log output, embedded instead of the briefing's own nav log"),
@@ -254,6 +260,9 @@ export const generateFlightBriefingInput = z.object({
     .describe(
       "generate_weather_charts output, embedded instead of the charts the briefing fetches",
     ),
+  pet: briefingPet.optional(),
+  oceanicTrack: briefingOceanicTrack.optional(),
+  countriesCrossed: briefingCountriesCrossed.optional(),
   crewNotes: z.string().trim().min(1).max(5000).optional().describe("Free-text notes for the crew"),
   excludeSections: z
     .array(z.enum(BRIEFING_SECTIONS))

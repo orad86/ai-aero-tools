@@ -12,7 +12,9 @@ export const getMetarTafInput = z.object({
     .min(1)
     .max(24)
     .default(1)
-    .describe("Hours of METARs to return, newest first (1-24, default 1: the latest only)"),
+    .describe(
+      "Hours of METAR history, newest first (1-24, default 1). The latest METAR is always returned, even when just over an hour old (hourly stations)",
+    ),
 });
 
 export type GetMetarTafInput = z.output<typeof getMetarTafInput>;

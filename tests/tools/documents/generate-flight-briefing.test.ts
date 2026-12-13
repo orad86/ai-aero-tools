@@ -407,6 +407,71 @@ describe("generate_flight_briefing", () => {
     expect(positions).toBeGreaterThan(20);
   });
 
+  it("briefs the en-route alternates of Field 18 RALT/", async () => {
+    const data = await brief({
+      flight: { ...FLIGHT, otherInformation: "RALT/EINN BIKF SHANNON CYQX RMK/TEST" },
+      excludeSections: ["nav_log", "fuel", "weight_balance", "weather_charts"],
+    });
+    const enRoute = data.airports.filter((airport) => airport.role === "enroute_alternate");
+    expect(enRoute.map((airport) => airport.icao)).toEqual(["EINN", "BIKF", "CYQX"]);
+    expect(getMetarTafMock).toHaveBeenCalledWith(expect.objectContaining({ icao: "BIKF" }));
+    expect(getNotamsMock).toHaveBeenCalledWith(expect.objectContaining({ icao: "CYQX" }));
+    expect(data.formattedHtml).toContain("En-route alternate");
+  });
+
+  it("adds the oceanic and diversions section only when its inputs are given", async () => {
+    const without = await brief({ excludeSections: ["nav_log", "fuel", "weight_balance"] });
+    expect(without.sections).not.toContain("oceanic");
+    const data = await brief({
+      excludeSections: ["nav_log", "fuel", "weight_balance", "weather_charts"],
+      oceanicTrack: {
+        id: "A",
+        direction: "west",
+        waypoints: ["PIKIL", "56/20", "56/30", "55/40", "53/50", "HECKK"],
+        westFlightLevels: [350, 360, 370],
+        validFromUtc: "2026-12-13T11:30:00Z",
+        validToUtc: "2026-12-13T19:00:00Z",
+        issuedBy: "EGGX",
+        remarks: ["<b>PBCS</b> tracks: A B"],
+      },
+      pet: {
+        etps: [
+          {
+            from: "EINN",
+            to: "BIKF",
+            criticalScenario: "depressurised",
+            scenarios: [
+              {
+                name: "all engines",
+                nearestIdentifier: "55N030W",
+                distanceFromDepartureNm: 1009.5,
+                timeMin: 78,
+                fuelLbs: 27386,
+              },
+              {
+                name: "depressurised",
+                nearestIdentifier: "55N030W",
+                distanceFromDepartureNm: 981.7,
+                timeMin: 111,
+                fuelLbs: 47928,
+              },
+            ],
+          },
+        ],
+      },
+      countriesCrossed: [{ code: "IE", name: "Ireland", entryDistanceNm: 290 }],
+    });
+    expect(data.sections).toContain("oceanic");
+    const html = data.formattedHtml;
+    expect(html).toContain("Oceanic track NAT A (westbound)");
+    expect(html).toContain("PIKIL 56/20 56/30 55/40 53/50 HECKK");
+    expect(html).toContain("Reminders, not procedures");
+    expect(html).toContain("&lt;b&gt;PBCS&lt;/b&gt;");
+    expect(html).toContain('<tr class="bold"><td>EINN / BIKF</td><td>depressurised</td>');
+    expect(html).toContain("47928 lbs");
+    expect(html).toContain("Ireland");
+  });
+
   it("leaves out only the sections asked for", async () => {
     const data = await brief({
       excludeSections: ["weather_charts", "nav_log", "fuel", "weight_balance"],

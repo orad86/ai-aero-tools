@@ -113,4 +113,17 @@ describe("calculate_pet between en-route alternates", () => {
     expect(none.success).toBe(false);
     if (!none.success) expect(none.error).toContain("or scenarios");
   });
+
+  it("names the alternate that adds nothing when the other is nearer all along", async () => {
+    const result = await calculatePetTool.execute({
+      routePoints: route,
+      alternates: [alternates[0], { identifier: "FAR", latitude: 60, longitude: 20 }],
+      scenarios,
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toContain("AAA is nearer in time all along the route");
+      expect(result.error).toContain("Leave FAR out");
+    }
+  });
 });
