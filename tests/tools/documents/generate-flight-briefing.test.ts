@@ -393,6 +393,20 @@ describe("generate_flight_briefing", () => {
     expect(data.formattedHtml).toContain("WAFS area H");
   });
 
+  it("fetches a long leg's winds about every 150 NM, at most 20 points per call", async () => {
+    await brief({
+      flight: { ...FLIGHT, departureIcao: "EGLL", destinationIcao: "KJFK", cruiseLevel: "F350" },
+      performance: { cruise: { fuelFlowPph: 20000 } },
+      excludeSections: ["weather_charts", "fuel", "weight_balance"],
+    });
+    const calls = getWindsAloftMock.mock.calls as [{ points: unknown[]; flightLevel: number }][];
+    const atCruise = calls.filter(([input]) => input.flightLevel === 350);
+    expect(atCruise.length).toBeGreaterThan(1);
+    for (const [input] of calls) expect(input.points.length).toBeLessThanOrEqual(20);
+    const positions = atCruise.reduce((sum, [input]) => sum + input.points.length, 0);
+    expect(positions).toBeGreaterThan(20);
+  });
+
   it("leaves out only the sections asked for", async () => {
     const data = await brief({
       excludeSections: ["weather_charts", "nav_log", "fuel", "weight_balance"],
