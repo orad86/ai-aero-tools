@@ -61,7 +61,7 @@ Rule for new code: never `import` a large dataset statically. Go through a loade
 
 Every navigation tool returns `metadata: { sources: [...], magneticModel }` and repeats each staleness warning in `notes`, where an agent will see it. The warning appears once AIRAC data is more than `MAX_AIRAC_CYCLES_BEHIND` (2) cycles old. AIRAC cycles are computed from the 28-day cycle calendar (`src/utils/airac-cycle.ts`). Non-AIRAC data (airports, land, FAA) has `airacCycle: null` and no warning.
 
-When you rebuild a dataset, update its `builtAt` in `data-meta.ts` in the same commit.
+When you rebuild a dataset, update its `builtAt` in `data-meta.ts` in the same commit, and run `npm run docs:coverage`: [coverage.md](coverage.md) reports the counts and build dates from the data.
 
 ## Rebuilding
 

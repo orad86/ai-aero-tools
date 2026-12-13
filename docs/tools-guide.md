@@ -1,6 +1,6 @@
 # Tool guide
 
-What each public tool returns, how it works, its sources and its limits, with examples. The parameters of every tool (types, bounds, defaults) are in the generated [tool reference](tools-reference.md); the flight-planning calculators have their own guide, [flight-planning-tools.md](flight-planning-tools.md), and so do [calculate_e6b](e6b-tool.md) and the [visualization tools](visualization-tools.md).
+What each public tool returns, how it works, its sources and its limits, with examples. The parameters of every tool (types, bounds, defaults) are in the generated [tool reference](tools-reference.md); which aircraft types, regions and airports each tool covers is in the generated [coverage reference](coverage.md); the flight-planning calculators have their own guide, [flight-planning-tools.md](flight-planning-tools.md), and so do [calculate_e6b](e6b-tool.md) and the [visualization tools](visualization-tools.md).
 
 Every tool returns `{ success: true, data }` or `{ success: false, error }`, and never throws. Call it through the `handlers` map (`await handlers.get_metar_taf({ icao: "LLBG" })`) or through MCP.
 

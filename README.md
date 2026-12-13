@@ -225,6 +225,7 @@ A server that holds `SKYLINK_NOTAM_API_KEY`, `NOTAMIFY_API_KEY` or `API_NINJAS_K
 
 - **The navigation data is frozen.** The airway graph, waypoints and navaids are a snapshot built on 2026-05-03 from airac.net, which has since shut down. It goes out of date with every AIRAC cycle; results carry `metadata.sources` with the build date and a staleness warning. Coverage is best in Europe, the Middle East, North Africa and Asia. The US airways (with their minimum enroute and maximum altitudes), the North American Routes, the oceanic routes, the North Atlantic entry points and the UK and Irish free-route airspace are added from FAA NASR and the UK and Irish AIPs, AIRAC 2026-11-26 (`src/data/airway-supplement.json`, rebuilt each cycle). Canada's domestic airways are incomplete, so routes there can be longer than ATC would give (a note says so). There are no SIDs, STARs or navaid frequencies.
 - **Live sources** (aviationweather.gov, Open-Meteo, RainViewer, SkyLink / Notamify, the FAA North Atlantic track feed, adsb.lol / adsb.fi / OpenSky, eCFR, publisher RSS feeds) answer when they answer: a tool says which source it used, and fails with the reason when none did.
+- **What is covered, where.** [docs/coverage.md](docs/coverage.md) lists the aircraft types (with their weight-and-balance and fuel-flow status), the regions the routing data reaches, the bundled airports by country, where each tool works and how old each dataset is. It is generated from the data.
 - **Defaults are labelled.** Where a source has no value, the field is null with a note. Weight and balance uses built-in profiles verified against the aircraft's POH or TCDS (C152, C152 long-range, C172S, C182T, PA-28-181), typical profiles for 22 more types (labelled unverified), or the profile you give. Where the briefing uses a typical or default value, it says so and lists the data to ask the user for.
 
 The bundled datasets and live sources, with their licences and attribution, are listed in [DATA-SOURCES.md](DATA-SOURCES.md). Some sources limit commercial use (adsb.fi, OpenSky Network, RainViewer, the free Open-Meteo API): check their terms before you build a commercial service on them.
@@ -237,6 +238,7 @@ npm run build          # TypeScript and data files to dist/
 npm test               # vitest
 npm run lint           # ESLint (strict rules on the reviewed tools and utilities)
 npm run docs:tools     # regenerate docs/tools-reference.md and the table above
+npm run docs:coverage  # regenerate docs/coverage.md (aircraft, regions, airports, datasets)
 npm run examples       # type-check the examples and run the keyless ones
 ```
 

@@ -94,6 +94,7 @@
     "test:coverage": "vitest run --coverage",
     "mcp": "node dist/mcp-server.js",
     "docs:tools": "tsx scripts/generate-tool-docs.ts",
+    "docs:coverage": "tsx scripts/generate-coverage-docs.ts",
     "examples": "tsc -p examples/tsconfig.json && tsx --tsconfig examples/tsconfig.json examples/pure-calculators.ts && tsx --tsconfig examples/tsconfig.json examples/ifr-route-pipeline.ts && tsx --tsconfig examples/tsconfig.json examples/cvfr-route.ts"
   },
   "keywords": [
