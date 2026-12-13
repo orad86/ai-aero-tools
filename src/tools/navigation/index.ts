@@ -9,3 +9,4 @@ export { findAirwayExitFixesTool } from "./find-airway-exit-fixes";
 export { findAirwayEntryFixesTool } from "./find-airway-entry-fixes";
 export { calculateMinimumSafeAltitudeTool } from "./calculate-minimum-safe-altitude";
 export { generateNavLogTool } from "./generate-nav-log";
+export { getOceanicTracksTool } from "./get-oceanic-tracks";

@@ -284,7 +284,7 @@ type DataProvenance = {
 
 Shortest airway route through two or more points: A\* over the bundled airway graph, leg by leg. An endpoint that is not on the graph (an airport, usually), or whose same-named graph fix is more than 5 nm away (the graph is keyed by bare identifier), joins an airway fix within 200 nm by a direct leg: of the eight nearest, the pair at the two ends that share a connected piece of the graph and give the shortest route. Where no airway connects the two sides (an ocean), each side is flown on its airways toward the other and the gap is flown direct. No SIDs or STARs.
 
-Oceanic tracks: pass the track's points as waypoints, by name or as coordinates, e.g. a NAT track `["EGLL", "DOGAL", "54N020W", "54N030W", "53N040W", "51N050W", "PORTI", "KJFK"]`. The oceanic legs are flown direct; the airways take over at each coast. The North Pacific fixed routes (R220, R580, A590 …) are in the graph.
+Oceanic tracks: pass the track's points as waypoints, by name or as coordinates, e.g. a NAT track `["EGLL", "DOGAL", "54N020W", "54N030W", "53N040W", "51N050W", "PORTI", "KJFK"]` (`get_oceanic_tracks` gives the tracks in force). Two consecutive points with no airway between them are flown direct, point to point; the airways take over at each coast. The North Pacific fixed routes (R220, R580, A590 …) are in the graph.
 
 | Parameter          | Type                                                | Notes                                                                                                                                    |
 | ------------------ | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -329,6 +329,20 @@ await handlers.find_enroute_route({ waypoints: ["EDDF", "RKSI"], avoidCountries:
 await handlers.find_enroute_route({ waypoints: ["LCLK", "LGAV"], cruiseAltitudeFt: 35000 });
 // routeString: "LCLK DCT OTESA M601 EXELA UM601 RDS UL995 KEA UL607 ATV DCT LGAV"
 ```
+
+### `get_oceanic_tracks`
+
+The North Atlantic organised track system (NAT OTS) in force and the next set, from the FAA NOTAM Management Service's copy of the track messages (`nms.aim.faa.gov`, keyless, cached 10 minutes). Shanwick (EGGX) publishes the westbound tracks for the day, Gander (CZQX) the eastbound tracks for the night; each message comes in several parts, which the tool joins.
+
+| Parameter   | Type                               | Notes                                   |
+| ----------- | ---------------------------------- | --------------------------------------- |
+| `direction` | `any`, `east`, `west`, default any | Only the tracks flown in that direction |
+
+Returns `{ source, messages, trackCount, notes }`. Each message: `issuedBy` (`EGGX` / `CZQX`), `notamNumber`, `tmi` (track message identifier), `validFromUtc`, `validToUtc`, `tracks`, `remarks`. Each track: `id` (letter), `direction`, `waypoints` (entry point, coordinates such as `54N020W`, exit point), `eastFlightLevels`, `westFlightLevels`, `europeanRoutes`, `northAmericanRoutes`.
+
+Route a track with `find_enroute_route({ waypoints: [departure, ...track.waypoints, destination] })`: the airways take you to the entry point and from the exit point, and the oceanic part is flown point to point. Check the validity window against the time you cross 30W.
+
+Limits: North Atlantic only (no PACOTS or polar tracks). The North American Routes (`N710B` …) come as names only: the bundled graph does not have them, and it is thin in eastern Canada, so the domestic part from a Labrador exit point can come out far longer than flown (a note gives the excess); add intermediate waypoints there. The feed is undocumented and may change shape; the tool fails with the reason when it does. Planning aid only: the official source is the track message itself, and its remarks (PBCS tracks, RCL timing) apply.
 
 ### `find_airway_exit_fixes`
 

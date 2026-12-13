@@ -2,6 +2,16 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.4] - Unreleased
+
+### Added
+
+- `get_oceanic_tracks`: the North Atlantic organised tracks in force and the next set, from the FAA NOTAM Management Service's copy of the Shanwick and Gander track messages (keyless, cached 10 minutes). Each track's waypoints go straight into `find_enroute_route` between the departure and the destination; levels, validity, entry/exit routes and remarks come with them.
+
+### Fixed
+
+- `find_enroute_route`: two consecutive points with no airway between them (two oceanic coordinates, say) are flown direct, instead of through whichever fixes the joins happened to touch.
+
 ## [3.1.3] - 2026-12-13
 
 ### Added

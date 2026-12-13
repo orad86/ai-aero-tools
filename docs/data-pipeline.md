@@ -116,6 +116,21 @@ npx tsx scripts/build-oceanic.ts --nasr <dir> --uk EG-ENR-4.4-en-GB.html --ie EI
 
 Then update `builtAt` of `oceanic` in `src/data/data-meta.ts`.
 
+### North Atlantic tracks (live, not bundled)
+
+`get_oceanic_tracks` reads the tracks live; nothing is bundled. Sources checked on 2026-12-13:
+
+| Source                                                                   | Result                                                                                                                    |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| FAA NOTAM Management Service, `https://nms.aim.faa.gov/datanat/nat.json` | **Used.** Keyless JSON, US Government. Both Shanwick and Gander messages, split into parts per NOTAM number (`NAT-1/3` …) |
+| SkyLink NOTAMs for EGGX / CZQX                                           | No track messages                                                                                                         |
+| NAV CANADA CFPS                                                          | No NAT product for automated clients                                                                                      |
+| `notams.aim.faa.gov/nat.html`                                            | Refuses automated clients (HTTP 403)                                                                                      |
+| FlightPlanDatabase NAT endpoint                                          | Empty                                                                                                                     |
+| `tracks.ganderoceanic.ca`                                                | Server error                                                                                                              |
+
+The feed is undocumented. If its shape changes, the tool's zod check fails with the reason; `tests/fixtures/nat-tracks-2026-12-13.json` holds a real day's feed for the parser tests.
+
 ### Airway graph and waypoints
 
 They cannot be rebuilt: airac.net, the graph's source, is gone, and the waypoint list has no reproducible build. Replacing them needs a navigation data source with clear terms and worldwide coverage. If you know one, open an issue: it is the most valuable data contribution the project could get. A replacement would need to provide:

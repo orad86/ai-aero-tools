@@ -9,7 +9,7 @@ How the package is put together, for contributors. To use the tools, start with 
             │ src/mcp-server.ts  CLI: stdio or --http (src/server/)
             └──────────────────────┬─────────────────────┘
                                    │
-              src/tools/index.ts   PUBLIC_TOOL_DOMAINS (8 domains, 50 tools)
+              src/tools/index.ts   PUBLIC_TOOL_DOMAINS (8 domains, 51 tools)
               src/tools/registry.ts  createToolRegistry, filterToolDomains
                                    │
               src/tools/<domain>/<tool-name>/   one folder per tool, built with defineTool

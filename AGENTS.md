@@ -35,6 +35,7 @@ Done means: the tool passes all four with no new lint warnings in its folder.
 - The graph is keyed by bare identifier, and many identifiers exist in several places. `resolvePoint(id, { near })` picks the nearest copy, and `resolveRoute` uses each point's neighbour.
 - The graph is fragmented (965 pieces in the US). Routing anchors both ends in one connected piece (`navigation/search/anchors.ts`, `graph/components.ts`); never anchor at "the nearest fix" alone.
 - `src/data/oceanic.json` (oceanic routes and North Atlantic entry points) is merged into the graph and the waypoint list by the loaders. Rebuild it with `scripts/build-oceanic.ts`; never edit it by hand.
+- `get_oceanic_tracks` reads an undocumented FAA feed (`nms.aim.faa.gov/datanat/nat.json`). If its shape changes, update `get-oceanic-tracks/feed.ts` and `parse.ts` and replace `tests/fixtures/nat-tracks-*.json` with a real copy of the new feed; never write a fixture by hand.
 - `avoidCountries` and `countriesCrossed` work on countries (Natural Earth, de facto boundaries, `src/data/countries.ts`, built by `scripts/build-countries.ts`), not FIRs: no FIR dataset allows reuse. Never bundle a list of closed airspace; the caller supplies the countries.
 - `getAirwayGraph()` throws until `loadAirwayGraph()` has resolved: await the loader at the tool boundary.
 - ES2020 lib: `Array.prototype.at`, `String.prototype.replaceAll` and `Object.hasOwn` are unavailable.

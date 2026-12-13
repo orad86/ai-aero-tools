@@ -41,6 +41,10 @@ async function legsBetween(
   notes: string[],
 ): Promise<{ legs: RouteLeg[]; isDirect: boolean }> {
   const result = await findAirwayRoute(ends.from, ends.to, filters);
+  // Only join legs and no airway (two oceanic points, say): fly the given points direct rather
+  // than through the fixes the joins happened to touch.
+  if (result.legs?.every((leg) => leg.airway === null))
+    return { legs: [{ ...ends, airway: null }], isDirect: true };
   if (result.legs) {
     notes.push(...result.notes);
     return { legs: result.legs, isDirect: result.hasDirectGap };

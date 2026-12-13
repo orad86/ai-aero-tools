@@ -10,7 +10,7 @@ import {
   filterToolDomains,
 } from "../../src/tools";
 
-const PUBLIC_TOOL_COUNT = 50;
+const PUBLIC_TOOL_COUNT = 51;
 
 describe("public tool registration", () => {
   it(`registers exactly ${PUBLIC_TOOL_COUNT} tools, each with a handler`, () => {

@@ -195,3 +195,15 @@ describe("find_enroute_route: countries", () => {
     }
   });
 });
+
+describe("find_enroute_route: oceanic tracks", () => {
+  it("flies consecutive track points direct, without detours through nearby fixes", async () => {
+    const result = await findEnrouteRouteTool.execute({
+      waypoints: ["KJFK", "NICSO", "48N050W", "50N040W", "52N030W", "54N020W", "DOGAL", "EGLL"],
+    });
+    if (!result.success) throw new Error(result.error);
+    expect(result.data.routeString).toContain(
+      "NICSO DCT 48N050W DCT 50N040W DCT 52N030W DCT 54N020W DCT DOGAL",
+    );
+  });
+});
