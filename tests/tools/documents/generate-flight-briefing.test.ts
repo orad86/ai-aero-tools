@@ -319,8 +319,16 @@ describe("generate_flight_briefing", () => {
     if (!result.success) expect(result.error).toContain("rateFpm or angleDeg");
   });
 
-  it("asks for the fuel flow and a profile when the type has none built in", async () => {
+  it("takes a jet's typical fuel flow from the EUROCONTROL table, labelled unverified", async () => {
     const flight = { ...FLIGHT, aircraftType: "B744", cruiseTasKt: 480, cruiseLevel: "F350" };
+    const data = await brief({ flight });
+    const note = data.notes.find((item) => item.startsWith("Cruise fuel flow"));
+    expect(note).toContain("21130 pph is the typical value for the B744");
+    expect(note).toContain("EUROCONTROL");
+  });
+
+  it("asks for the fuel flow and a profile when the type has none built in", async () => {
+    const flight = { ...FLIGHT, aircraftType: "CONC", cruiseTasKt: 1150, cruiseLevel: "F350" };
     const data = await brief({ flight });
     expect(data.navLog?.source).toBe("computed");
     expect(data.fuel?.tripLbs ?? null).toBeNull();
@@ -328,7 +336,7 @@ describe("generate_flight_briefing", () => {
       expect.arrayContaining([
         {
           section: "weight_balance",
-          needs: expect.stringContaining("B744's weight-and-balance profile"),
+          needs: expect.stringContaining("CONC's weight-and-balance profile"),
         },
         { section: "fuel", needs: expect.stringContaining("cruise fuel flow") },
       ]),

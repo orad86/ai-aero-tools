@@ -5,7 +5,7 @@
 // cruise, 5 % contingency and a 30 min (VFR) or 45 min (IFR) final reserve. Each default used is named
 // in notes and listed as data to ask the user for.
 
-import { typicalCruiseFuelFlowPph } from "../../aircraft/typical-performance";
+import { typicalCruiseFuelFlow } from "../../aircraft/typical-performance";
 import type { GenerateNavLogInput } from "../../navigation/generate-nav-log/schema";
 import type { FlightInput } from "../shared/flight-schema";
 import type { MissingData } from "./missing";
@@ -44,7 +44,7 @@ export const pathRateFpm = (tasKt: number, angleDeg: number) =>
 function cruiseFuelFlow(flight: FlightInput, options: PlanOptions, perf: Performance) {
   const given = options.performance?.cruise?.fuelFlowPph;
   if (given !== undefined) return given;
-  const typical = typicalCruiseFuelFlowPph(flight.aircraftType);
+  const typical = typicalCruiseFuelFlow(flight.aircraftType);
   const ask = "(performance.cruise: powerSetting, tasKt, fuelFlowPph)";
   if (typical === null) {
     perf.missing.push({
@@ -55,14 +55,14 @@ function cruiseFuelFlow(flight: FlightInput, options: PlanOptions, perf: Perform
     return undefined;
   }
   perf.notes.push(
-    `Cruise fuel flow ${String(typical)} pph is the typical value for the ${flight.aircraftType} (unverified).`,
+    `Cruise fuel flow ${String(typical.pph)} pph is the typical value for the ${flight.aircraftType} (unverified: ${typical.source}).`,
   );
   perf.missing.push({
     section: "fuel",
-    ask: `the ${flight.aircraftType}'s cruise power setting with its TAS and fuel flow from the AFM/POH ${ask}; a typical ${String(typical)} pph was used`,
+    ask: `the ${flight.aircraftType}'s cruise power setting with its TAS and fuel flow from the AFM/POH ${ask}; a typical ${String(typical.pph)} pph was used`,
     isRequired: false,
   });
-  return typical;
+  return typical.pph;
 }
 
 const scaled = (flowPph: number | undefined, factor: number) =>

@@ -13,11 +13,11 @@ function definedFields<T extends object>(value: T): Partial<T> {
 }
 
 function newStation(change: StationChange): Station {
-  if (change.name === undefined || change.armIn === undefined)
+  if (change.name === undefined)
     throw new Error(
-      `Station "${change.id}" is not in the profile: a new station needs name and armIn.`,
+      `Station "${change.id}" is not in the profile: a new station needs name (and armIn).`,
     );
-  return { ...change, name: change.name, armIn: change.armIn };
+  return { ...change, name: change.name };
 }
 
 function mergedStations(stations: readonly Station[], changes: readonly StationChange[]) {

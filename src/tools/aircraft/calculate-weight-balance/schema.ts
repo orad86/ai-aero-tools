@@ -28,7 +28,9 @@ export const station = z
   .object({
     id: stationId,
     name: z.string().min(1).max(60).describe("Station name, e.g. Rear seats"),
-    armIn: arm("Arm, inches aft of datum"),
+    armIn: arm(
+      "Arm, inches aft of datum (unknown only in a profile without cgEnvelope)",
+    ).optional(),
     armRangeIn: armRange(
       "Arms a load may use here (adjustable seat, baggage area), inches aft of datum",
     ),
@@ -59,42 +61,56 @@ export const combinedLimit = z.object({
   maxWeightLbs: pounds("Maximum combined load, pounds"),
 });
 
-export const aircraftProfile = z.object({
-  name: z.string().min(1).max(80).describe("Aircraft name, e.g. Cessna 172S"),
-  maxRampWeightLbs: pounds("Maximum ramp (taxi) weight, pounds").optional(),
-  maxTakeoffWeightLbs: pounds("Maximum takeoff weight, pounds"),
-  maxLandingWeightLbs: pounds("Maximum landing weight, pounds").optional(),
-  maxZeroFuelWeightLbs: pounds("Maximum zero-fuel weight, pounds").optional(),
-  stations: z.array(station).min(1).max(30).describe("Loading stations"),
-  combinedLimits: z
-    .array(combinedLimit)
-    .max(10)
-    .default([])
-    .describe("Limits on the sum of several stations, e.g. baggage areas"),
-  fuelArmIn: arm("Fuel arm, inches aft of datum"),
-  usableFuelGal: gallons("Usable fuel capacity, US gallons"),
-  fuelDensityLbsPerGal: z
-    .number()
-    .positive()
-    .max(10)
-    .default(6)
-    .describe("Fuel weight per US gallon, pounds (6.0 avgas, 6.7 jet fuel)"),
-  cgEnvelope: z
-    .array(envelopePoint)
-    .min(2)
-    .max(50)
-    .describe(
-      "CG limits by weight, linear between points; the lightest point's limits apply below it",
-    ),
-  typicalEmpty: z
-    .object({
-      weightLbs: pounds("Typical empty weight, pounds"),
-      armIn: arm("Typical empty-weight CG, inches aft of datum"),
-    })
-    .optional()
-    .describe("Typical empty weight and CG, used when the loading gives none"),
-  source: z.string().max(500).optional().describe("Where these figures come from"),
-});
+export const aircraftProfile = z
+  .object({
+    name: z.string().min(1).max(80).describe("Aircraft name, e.g. Cessna 172S"),
+    maxRampWeightLbs: pounds("Maximum ramp (taxi) weight, pounds").optional(),
+    maxTakeoffWeightLbs: pounds("Maximum takeoff weight, pounds"),
+    maxLandingWeightLbs: pounds("Maximum landing weight, pounds").optional(),
+    maxZeroFuelWeightLbs: pounds("Maximum zero-fuel weight, pounds").optional(),
+    stations: z.array(station).min(1).max(30).describe("Loading stations"),
+    combinedLimits: z
+      .array(combinedLimit)
+      .max(10)
+      .default([])
+      .describe("Limits on the sum of several stations, e.g. baggage areas"),
+    fuelArmIn: arm(
+      "Fuel arm, inches aft of datum (unknown only in a profile without cgEnvelope)",
+    ).optional(),
+    usableFuelGal: gallons("Usable fuel capacity, US gallons"),
+    fuelDensityLbsPerGal: z
+      .number()
+      .positive()
+      .max(10)
+      .default(6)
+      .describe("Fuel weight per US gallon, pounds (6.0 avgas, 6.7 jet fuel)"),
+    cgEnvelope: z
+      .array(envelopePoint)
+      .min(2)
+      .max(50)
+      .optional()
+      .describe(
+        "CG limits by weight, linear between points; the lightest point's limits apply below it. Without it (and the arms) only weights are checked",
+      ),
+    typicalEmpty: z
+      .object({
+        weightLbs: pounds("Typical empty weight, pounds"),
+        armIn: arm("Typical empty-weight CG, inches aft of datum").optional(),
+      })
+      .optional()
+      .describe("Typical empty weight and CG, used when the loading gives none"),
+    source: z.string().max(500).optional().describe("Where these figures come from"),
+  })
+  .refine(
+    (profile) =>
+      !profile.cgEnvelope ||
+      (profile.fuelArmIn !== undefined &&
+        profile.stations.every((item) => item.armIn !== undefined)),
+    {
+      error: "a profile with cgEnvelope needs fuelArmIn and every station's armIn",
+      path: ["cgEnvelope"],
+    },
+  );
 
 export type AircraftProfile = z.output<typeof aircraftProfile>;
 
@@ -179,7 +195,7 @@ export const calculateWeightBalanceInput = z
         "Basic empty weight from the aircraft's own W&B record, pounds. Default: the profile's typical empty weight",
       ),
     emptyArmIn: arm(
-      "Empty-weight CG from the aircraft's own W&B record, inches aft of datum (with emptyWeightLbs)",
+      "Empty-weight CG from the aircraft's own W&B record, inches aft of datum (with emptyWeightLbs; without it the CG is not checked)",
     ).optional(),
     profileOverrides: profileOverrides
       .optional()
@@ -197,9 +213,9 @@ export const calculateWeightBalanceInput = z
     error: "give exactly one of aircraftModel or aircraft",
     path: ["aircraftModel"],
   })
-  .refine((input) => (input.emptyWeightLbs === undefined) === (input.emptyArmIn === undefined), {
-    error: "give emptyWeightLbs and emptyArmIn together",
-    path: ["emptyArmIn"],
+  .refine((input) => input.emptyArmIn === undefined || input.emptyWeightLbs !== undefined, {
+    error: "emptyArmIn needs emptyWeightLbs",
+    path: ["emptyWeightLbs"],
   })
   .refine(
     (input) =>
@@ -207,7 +223,7 @@ export const calculateWeightBalanceInput = z
       (input.aircraft ?? (input.aircraftModel && BUILT_IN_PROFILES[input.aircraftModel]))
         ?.typicalEmpty !== undefined,
     {
-      error: "give emptyWeightLbs and emptyArmIn: this profile has no typical empty weight",
+      error: "give emptyWeightLbs (and emptyArmIn): this profile has no typical empty weight",
       path: ["emptyWeightLbs"],
     },
   )

@@ -212,7 +212,7 @@ describe("calculate_weight_balance", () => {
     const empty = await fails({ ...c172, emptyWeightLbs: 0, fuelGal: -1 });
     expect(empty).toContain("emptyWeightLbs");
     expect(empty).toContain("fuelGal");
-    const model = await fails({ ...c172, aircraftModel: "B744", fuelGal: 10 });
+    const model = await fails({ ...c172, aircraftModel: "B752", fuelGal: 10 });
     expect(model).toContain("aircraftModel");
     const envelope = await fails({
       ...c172,
@@ -232,7 +232,7 @@ describe("calculate_weight_balance", () => {
 
 describe("built-in profiles (type-certificate data sheets)", () => {
   const limits = (model: (typeof BUILT_IN_MODELS)[number], weightLbs: number) => {
-    const found = cgLimitsAt(BUILT_IN_PROFILES[model].cgEnvelope, weightLbs);
+    const found = cgLimitsAt(BUILT_IN_PROFILES[model].cgEnvelope ?? [], weightLbs);
     return [found.forwardLimitIn, found.aftLimitIn];
   };
 
@@ -294,8 +294,20 @@ describe("built-in profiles (type-certificate data sheets)", () => {
   it.each(BUILT_IN_MODELS)("%s cites its source and runs a light loading", async (model) => {
     const profile = BUILT_IN_PROFILES[model];
     expect(profile.source?.length).toBeGreaterThan(20);
-    const lightest = Math.min(...profile.cgEnvelope.map((point) => point.weightLbs));
-    const middle = cgLimitsAt(profile.cgEnvelope, lightest);
+    const envelope = profile.cgEnvelope;
+    if (!envelope) {
+      // weights only (no published envelope): the weight checks run, the CG is not checked
+      const data = await ok({
+        aircraftModel: model,
+        stationLoads: [{ station: profile.stations[0]?.id ?? "", weightLbs: 50000 }],
+        fuelGal: 20000,
+      });
+      expect(data.isCgChecked).toBe(false);
+      expect(data.checks.length).toBeGreaterThan(2);
+      return;
+    }
+    const lightest = Math.min(...envelope.map((point) => point.weightLbs));
+    const middle = cgLimitsAt(envelope, lightest);
     const data = await ok({
       aircraftModel: model,
       emptyWeightLbs: lightest - 300,
@@ -335,7 +347,8 @@ describe("typical profiles (original ai-aero-tools reference values)", () => {
     expect(builtInModelFor("c650")).toBe("C650");
     expect(builtInModelFor("P28A")).toBe("P28A");
     expect(BUILT_IN_PROFILES.P28A).toEqual(BUILT_IN_PROFILES["PA-28-181"]);
-    expect(builtInModelFor("B744")).toBeNull();
+    expect(builtInModelFor("B744")).toBe("B744");
+    expect(builtInModelFor("B752")).toBeNull();
   });
 
   it("refuses an omitted empty weight when the profile has no typical one", async () => {
@@ -366,7 +379,7 @@ describe("profileOverrides", () => {
     expect(data.limits.usableFuelGal).toBe(BUILT_IN_PROFILES.C172S.usableFuelGal);
   });
 
-  it("adds a station with a name and arm, and refuses one without", async () => {
+  it("adds a station with a name, and refuses one without", async () => {
     const added = await ok({
       ...c172,
       fuelGal: 40,
@@ -379,7 +392,7 @@ describe("profileOverrides", () => {
       fuelGal: 40,
       profileOverrides: { stations: [{ id: "cargoPod", maxWeightLbs: 50 }] },
     });
-    expect(error).toContain("a new station needs name and armIn");
+    expect(error).toContain("a new station needs name");
   });
 
   it("takes armRangeIn as [forward, aft] and refuses a reversed or wrong-length range", async () => {

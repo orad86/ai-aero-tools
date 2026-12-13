@@ -3,7 +3,10 @@
 import { escapeXml } from "../../../utils/escape-xml";
 import { envelopeOutline } from "./envelope";
 import type { LoadingCondition } from "./logic";
-import type { AircraftProfile } from "./schema";
+import type { AircraftProfile, EnvelopePoint } from "./schema";
+
+/** A loading condition whose CG is known. */
+type Plotted = LoadingCondition & { cgIn: number };
 
 const WIDTH = 560;
 const HEIGHT = 380;
@@ -17,8 +20,12 @@ interface Scale {
   weights: [number, number];
 }
 
-function scaleFor(profile: AircraftProfile, conditions: readonly LoadingCondition[]): Scale {
-  const outline = envelopeOutline(profile.cgEnvelope);
+function scaleFor(
+  profile: AircraftProfile,
+  envelope: readonly EnvelopePoint[],
+  conditions: readonly Plotted[],
+): Scale {
+  const outline = envelopeOutline(envelope);
   const arms = [...outline.map((point) => point.armIn), ...conditions.map((item) => item.cgIn)];
   const weights = [
     ...outline.map((point) => point.weightLbs),
@@ -62,7 +69,7 @@ function axes(scale: Scale): string {
   ].join("");
 }
 
-function markers(scale: Scale, conditions: readonly LoadingCondition[]): string {
+function markers(scale: Scale, conditions: readonly Plotted[]): string {
   const path = conditions
     .map((item) => `${scale.x(item.cgIn).toFixed(1)},${scale.y(item.weightLbs).toFixed(1)}`)
     .join(" ");
@@ -76,13 +83,19 @@ function markers(scale: Scale, conditions: readonly LoadingCondition[]): string 
   return `<polyline points="${path}" fill="none" stroke="#94a3b8" stroke-dasharray="4 3"/>${dots.join("")}`;
 }
 
-/** The envelope polygon, the maximum takeoff weight line and the takeoff / landing / zero-fuel points. */
+/**
+ * The envelope polygon, the maximum takeoff weight line and the takeoff / landing / zero-fuel points;
+ * empty when the CG was not checked (no envelope, or an unknown arm).
+ */
 export function envelopeChartSvg(
   profile: AircraftProfile,
   conditions: readonly LoadingCondition[],
 ): string {
-  const scale = scaleFor(profile, conditions);
-  const outline = envelopeOutline(profile.cgEnvelope)
+  const envelope = profile.cgEnvelope;
+  const plotted = conditions.filter((item): item is Plotted => item.cgIn !== null);
+  if (!envelope || plotted.length !== conditions.length) return "";
+  const scale = scaleFor(profile, envelope, plotted);
+  const outline = envelopeOutline(envelope)
     .map((point) => `${scale.x(point.armIn).toFixed(1)},${scale.y(point.weightLbs).toFixed(1)}`)
     .join(" ");
   const mtowY = scale.y(profile.maxTakeoffWeightLbs).toFixed(1);
@@ -93,7 +106,7 @@ export function envelopeChartSvg(
     `<polygon points="${outline}" fill="#dbeafe" stroke="#1e3a8a" stroke-width="1.5"/>` +
     `<line x1="${String(MARGIN.left)}" y1="${mtowY}" x2="${String(WIDTH - MARGIN.right)}" y2="${mtowY}" stroke="#dc2626" stroke-dasharray="6 4"/>` +
     `<text x="${String(WIDTH - MARGIN.right - 4)}" y="${(Number(mtowY) - 4).toFixed(1)}" font-size="11" fill="#dc2626" text-anchor="end">MTOW ${String(profile.maxTakeoffWeightLbs)} lbs</text>` +
-    markers(scale, conditions) +
+    markers(scale, plotted) +
     `</svg>`
   );
 }
