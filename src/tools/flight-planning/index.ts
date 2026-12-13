@@ -12,3 +12,4 @@ export * from "./calculate-optimal-altitude";
 export * from "./calculate-fuel-profile";
 export * from "./find-weather-deviation";
 export * from "./compare-speed-profiles";
+export * from "./calculate-flight-duty-period";

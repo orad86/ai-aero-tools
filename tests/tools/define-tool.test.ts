@@ -108,6 +108,6 @@ describe("defineTool", () => {
     ];
     expect(createToolRegistry(domains).tools).toHaveLength(1);
     expect(isDefinedTool({ definition: {}, execute: () => 1 })).toBe(false);
-    expect(createTools({ hideUnconfigured: true, env: {} }).tools.length).toBe(50); // get_notams needs a key
+    expect(createTools({ hideUnconfigured: true, env: {} }).tools.length).toBe(51); // get_notams needs a key
   });
 });
