@@ -7,14 +7,27 @@ import { getNotams as fetchNotamify } from "../../../utils/notam-api";
 import { fetchSkylinkNotams, SKYLINK_KEY_ENV } from "../../../utils/notam/skylink";
 import { fromNotamify, fromSkylink, type Notam } from "./normalize";
 import type { GetNotamsInput } from "./schema";
+import {
+  shapeNotams,
+  type CategorizedNotam,
+  type CategoryCounts,
+  type CompactNotam,
+} from "./shape";
 
 type SourceName = "SkyLink" | "Notamify";
 
 export interface NotamsResult {
   icao: string;
   source: SourceName;
+  /** NOTAMs returned, after the caller's filters and cap. */
   count: number;
-  notams: Notam[];
+  /** NOTAMs the source returned, before any filter. */
+  totalCount: number;
+  /** Categories of all totalCount NOTAMs, filtered or not. */
+  countsByCategory: CategoryCounts;
+  /** True when maxResults left matching NOTAMs out. */
+  isTruncated: boolean;
+  notams: CategorizedNotam[] | CompactNotam[];
   /** True when the preferred source failed and the fallback found none: NOTAMs may be missing. */
   isPossiblyIncomplete: boolean;
   notes: string[];
@@ -52,7 +65,7 @@ function configuredSources(preferred: GetNotamsInput["preferredSource"]): Source
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** Names the NOTAMs filed for another location, e.g. the FIR's NOTAMs returned with an airport. */
-function otherLocationNote(icao: string, notams: Notam[]): string[] {
+function otherLocationNote(icao: string, notams: { location: string | null }[]): string[] {
   const others = notams.filter((notam) => notam.location && notam.location !== icao);
   if (others.length === 0) return [];
   const locations = [...new Set(others.map((notam) => notam.location))].join(", ");
@@ -68,10 +81,22 @@ interface Answer {
   notes: string[];
 }
 
-function result(icao: string, answer: Answer): NotamsResult {
-  const { source, notams, isPossiblyIncomplete } = answer;
-  const notes = [...answer.notes, ...otherLocationNote(icao, notams)];
-  return { icao, source: source.name, count: notams.length, notams, isPossiblyIncomplete, notes };
+function result(input: GetNotamsInput, answer: Answer): NotamsResult {
+  const { source, isPossiblyIncomplete } = answer;
+  const shaped = shapeNotams(answer.notams, input);
+  const { notams } = shaped;
+  const notes = [...answer.notes, ...otherLocationNote(input.icao, notams), ...shaped.notes];
+  return {
+    icao: input.icao,
+    source: source.name,
+    count: notams.length,
+    totalCount: shaped.totalCount,
+    countsByCategory: shaped.countsByCategory,
+    isTruncated: shaped.isTruncated,
+    notams,
+    isPossiblyIncomplete,
+    notes,
+  };
 }
 
 /** NOTAMs in force for the location, from the first configured source that answers. */
@@ -81,7 +106,7 @@ export async function getNotams(input: GetNotamsInput): Promise<NotamsResult> {
   let firstFailure: string;
   try {
     const notams = await first.fetch(input.icao);
-    return result(input.icao, { source: first, notams, isPossiblyIncomplete: false, notes: [] });
+    return result(input, { source: first, notams, isPossiblyIncomplete: false, notes: [] });
   } catch (error) {
     firstFailure = reasonOf(error);
     if (!second) {
@@ -107,5 +132,5 @@ export async function getNotams(input: GetNotamsInput): Promise<NotamsResult> {
         ]
       : []),
   ];
-  return result(input.icao, { source: second, notams, isPossiblyIncomplete, notes });
+  return result(input, { source: second, notams, isPossiblyIncomplete, notes });
 }

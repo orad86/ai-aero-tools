@@ -915,7 +915,7 @@ Example:
 
 ### `get_notams`
 
-Get the NOTAMs in force for an airport or FIR/UIR by ICAO code (e.g. LLBG, LLLL). Needs SKYLINK_NOTAM_API_KEY (SkyLink, FAA SWIM feed: worldwide where the FAA receives them, strongest in the US) or NOTAMIFY_API_KEY; with both, the second is the fallback. An airport answer from SkyLink includes its FIR's NOTAMs (see each NOTAM's location). Returns notams[] with id, location, qcode, startUtc, endUtc, isPermanent, text, summary (Notamify only) and geo (centre, radius, polygon and altitude bounds parsed from the Q-line and text), plus the source and isPossiblyIncomplete. Pairs well with: get_airport, render_notam_map.
+Get the NOTAMs in force for an airport or FIR/UIR by ICAO code (e.g. LLBG, LLLL). Needs SKYLINK_NOTAM_API_KEY (SkyLink, FAA SWIM feed: worldwide where the FAA receives them, strongest in the US) or NOTAMIFY_API_KEY; with both, the second is the fallback. An airport answer from SkyLink includes its FIR's NOTAMs (see each NOTAM's location). Returns notams[] with id, location, qcode, category (critical, operational or informational, from the ICAO NOTAM code), startUtc, endUtc, isPermanent, text, summary (Notamify only) and geo (centre, radius, polygon and altitude bounds parsed from the Q-line and text), plus the source, isPossiblyIncomplete, totalCount and countsByCategory of the whole set. Busy airports and FIRs return hundreds: categories, activeAt, maxResults (critical first; isTruncated) and compact (no geo, text cut to 200 characters) shrink the answer. Pairs well with: get_airport, render_notam_map.
 
 - **Requires:** `SKYLINK_NOTAM_API_KEY` or `NOTAMIFY_API_KEY`
 - **Optional:** `AERO_CACHE_DYNAMODB_TABLE`
@@ -925,12 +925,22 @@ Get the NOTAMs in force for an airport or FIR/UIR by ICAO code (e.g. LLBG, LLLL)
 |---|---|---|---|---|
 | `icao` | string `^[A-Za-z0-9]{4}$` | yes |  | ICAO location: an airport (e.g. LLBG, KJFK) or an FIR/UIR (e.g. LLLL, EHAA, EDUU) |
 | `preferredSource` | `"auto"` \| `"skylink"` \| `"notamify"` |  | `"auto"` | Source to try first when both have a key; the other is tried if it fails. auto = skylink first. A source without its key is skipped |
+| `categories` | (`"critical"` \| `"operational"` \| `"informational"`)[] 1–3 items |  |  | Keep only these categories (from the ICAO NOTAM code): critical = runway, aerodrome, ILS or navaid out of use; informational = checklists; operational = the rest. Default: all |
+| `activeAt` | string (date-time) |  |  | Keep only NOTAMs in force at this ISO-8601 time, e.g. 2026-12-14T09:00:00Z. NOTAMs without a known start are kept |
+| `maxResults` | integer 1–500 |  |  | Most NOTAMs to return, critical first, then operational, then informational, each by start time. Default: all |
+| `compact` | boolean |  | `false` | Omit geo and cut text to its first 200 characters, for busy airports and FIRs. Not for render_notam_map, which needs geo |
 
 Example:
 
 ```json
 {
-  "icao": "LLBG"
+  "icao": "LHBP",
+  "categories": [
+    "critical",
+    "operational"
+  ],
+  "maxResults": 30,
+  "compact": true
 }
 ```
 
