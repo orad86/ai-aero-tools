@@ -1,4 +1,4 @@
-// Public tool registry: the 50 generic aviation tools.
+// Public tool registry: the 53 generic aviation tools.
 // Deployment-specific tools (a flight store, messaging, ...) are never imported here.
 
 import {
@@ -47,7 +47,7 @@ import {
   getAircraftPositionTool,
 } from "./aircraft";
 import { getAviationNewsTool, getSunriseSunsetTool } from "./utilities";
-import { getCfrSectionTool, searchCfrRegulationsTool } from "./reference";
+import { getCfrSectionTool, searchCfrRegulationsTool, searchKnowledgeBaseTool } from "./reference";
 import {
   generateFlightBriefingTool,
   generateFlightPlanTool,
@@ -168,11 +168,12 @@ export const PUBLIC_TOOL_DOMAINS: ToolDomainConfig[] = [
   {
     id: "intelligence",
     label: "Knowledge & Intelligence",
-    description: "Regulations and aviation news.",
+    description: "Regulations, aviation news, and a deployment's own knowledge base.",
     tools: [
       { tool: searchCfrRegulationsTool },
       { tool: getCfrSectionTool },
       { tool: getAviationNewsTool },
+      { tool: searchKnowledgeBaseTool },
     ],
   },
   {
