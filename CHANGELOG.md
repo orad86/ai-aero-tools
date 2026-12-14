@@ -2,6 +2,12 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.8] - 2026-12-14
+
+### Added
+
+- `search_knowledge_base`: search a deployment's own knowledge base (a training library, an ops manual) over HTTP. Forwards `collection`, `query` and optional `maxResultsCount` to `AERO_KNOWLEDGE_BASE_URL` with `AERO_KNOWLEDGE_BASE_API_KEY` as a bearer token, and returns `passages[]` (`passageText`, `citationText`, `authorityLabel`, `isGeneralReference`, `relevanceScore`). Requires both variables; the endpoint contract is in [docs/knowledge-base-tools.md](docs/knowledge-base-tools.md). 53 public tools.
+
 ## [3.1.7] - 2026-12-13
 
 ### Added

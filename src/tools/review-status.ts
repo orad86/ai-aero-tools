@@ -60,6 +60,8 @@ export const REVIEWED_TOOLS: readonly string[] = [
   "get_cfr_section",
   "get_aviation_news",
   "get_sunrise_sunset",
+  // knowledge base (#37)
+  "search_knowledge_base",
   // visualization (R8)
   "render_route_map",
   "render_vertical_profile",

@@ -84,6 +84,10 @@ own parameters are fine (e.g. a required time window).
 - **No deployment code:** a tool imports nothing a single deployment provides (a flight store, user
   records). A deployment that needs one wraps the tool and passes the data in as arguments.
 
+For a deployment's own material (a training library, an ops manual), see
+[knowledge-base-tools.md](knowledge-base-tools.md): `search_knowledge_base` calls out to an endpoint
+the deployment runs itself, so the material and its retrieval logic never need to live here.
+
 ## Declaring a tool
 
 Build every tool with `defineTool` (`src/tools/define-tool.ts`):

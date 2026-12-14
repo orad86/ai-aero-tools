@@ -10,7 +10,7 @@ import {
   filterToolDomains,
 } from "../../src/tools";
 
-const PUBLIC_TOOL_COUNT = 52;
+const PUBLIC_TOOL_COUNT = 53;
 
 describe("public tool registration", () => {
   it(`registers exactly ${PUBLIC_TOOL_COUNT} tools, each with a handler`, () => {
@@ -88,13 +88,18 @@ describe("createTools", () => {
     expect(subsetHandlers).not.toHaveProperty("get_winds_aloft");
   });
 
-  it("hides only get_notams without a NOTAM key, and keeps it with either key", () => {
+  it("hides only get_notams and search_knowledge_base without their keys", () => {
     const listed = (env: Record<string, string>) =>
       createTools({ hideUnconfigured: true, env }).tools.map((tool) => tool.function.name);
-    expect(listed({})).toHaveLength(PUBLIC_TOOL_COUNT - 1);
+    const knowledgeBase = { AERO_KNOWLEDGE_BASE_URL: "u", AERO_KNOWLEDGE_BASE_API_KEY: "k" };
+    expect(listed({})).toHaveLength(PUBLIC_TOOL_COUNT - 2);
     expect(listed({})).not.toContain("get_notams");
-    expect(listed({ SKYLINK_NOTAM_API_KEY: "k" })).toHaveLength(PUBLIC_TOOL_COUNT);
+    expect(listed({})).not.toContain("search_knowledge_base");
+    expect(listed({ SKYLINK_NOTAM_API_KEY: "k", ...knowledgeBase })).toHaveLength(
+      PUBLIC_TOOL_COUNT,
+    );
     expect(listed({ NOTAMIFY_API_KEY: "k" })).toContain("get_notams");
+    expect(listed({ AERO_KNOWLEDGE_BASE_URL: "u" })).not.toContain("search_knowledge_base");
     expect(createTools({ env: {} }).tools).toHaveLength(PUBLIC_TOOL_COUNT);
   });
 
