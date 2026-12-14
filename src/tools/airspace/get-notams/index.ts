@@ -13,11 +13,15 @@ export const getNotamsTool = defineTool({
     "SKYLINK_NOTAM_API_KEY (SkyLink, FAA SWIM feed: worldwide where the FAA receives them, " +
     "strongest in the US) or NOTAMIFY_API_KEY; with both, the second is the fallback. An airport " +
     "answer from SkyLink includes its FIR's NOTAMs (see each NOTAM's location). Returns notams[] " +
-    "with id, location, qcode, startUtc, endUtc, isPermanent, text, summary (Notamify only) and " +
-    "geo (centre, radius, polygon and altitude bounds parsed from the Q-line and text), plus the " +
-    "source and isPossiblyIncomplete. Pairs well with: get_airport, render_notam_map.",
+    "with id, location, qcode, category (critical, operational or informational, from the ICAO " +
+    "NOTAM code), startUtc, endUtc, isPermanent, text, summary (Notamify only) and geo (centre, " +
+    "radius, polygon and altitude bounds parsed from the Q-line and text), plus the source, " +
+    "isPossiblyIncomplete, totalCount and countsByCategory of the whole set. Busy airports and " +
+    "FIRs return hundreds: categories, activeAt, maxResults (critical first; isTruncated) and " +
+    "compact (no geo, text cut to 200 characters) shrink the answer. Pairs well with: " +
+    "get_airport, render_notam_map.",
   input: getNotamsInput,
-  example: { icao: "LLBG" },
+  example: { icao: "LHBP", categories: ["critical", "operational"], maxResults: 30, compact: true },
   requiresEnv: [`${SKYLINK_KEY_ENV}|NOTAMIFY_API_KEY`],
   optionalEnv: ["AERO_CACHE_DYNAMODB_TABLE"],
   network: [SKYLINK_HOST, NOTAMIFY_HOST],
@@ -27,3 +31,4 @@ export const getNotamsTool = defineTool({
 export { getNotamsInput, type GetNotamsInput } from "./schema";
 export type { NotamsResult } from "./logic";
 export type { Notam } from "./normalize";
+export type { CategorizedNotam, CompactNotam, CategoryCounts } from "./shape";

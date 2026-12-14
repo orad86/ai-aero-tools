@@ -2,6 +2,12 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.10] - 2026-12-14
+
+### Added
+
+- `get_notams`: optional `categories` (`critical` / `operational` / `informational`, from the ICAO NOTAM code, as in the briefing and `render_notam_map`), `activeAt` (in force at that time), `maxResults` (critical first, then by start time; `isTruncated`) and `compact` (no `geo`, `text` cut to 200 characters with `isTextTruncated`), so a busy airport or FIR (LHBP) fits in a chat client. Each NOTAM now carries its `category`, and the result its `totalCount` and `countsByCategory` over the whole set, filtered or not. Without the new inputs the NOTAMs returned are unchanged.
+
 ## [3.1.9] - 2026-12-14
 
 ### Changed

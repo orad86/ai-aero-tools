@@ -613,16 +613,33 @@ NOTAMs in force for an airport or FIR/UIR. Needs a key: SkyLink (`SKYLINK_NOTAM_
 
 US domestic NOTAMs have no Q-line, so their `qcode` and `geo` are null.
 
-| Parameter         | Type                                              | Notes                                                |
-| ----------------- | ------------------------------------------------- | ---------------------------------------------------- |
-| `icao`            | 4 letters/digits                                  | Airport (`LLBG`) or FIR (`LLLL`)                     |
-| `preferredSource` | `auto` \| `skylink` \| `notamify`, default `auto` | Tried first when both keys are set; `auto` = SkyLink |
+| Parameter         | Type                                                | Notes                                                                                 |
+| ----------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `icao`            | 4 letters/digits                                    | Airport (`LLBG`) or FIR (`LLLL`)                                                      |
+| `preferredSource` | `auto` \| `skylink` \| `notamify`, default `auto`   | Tried first when both keys are set; `auto` = SkyLink                                  |
+| `categories`      | (`critical` \| `operational` \| `informational`)[]? | Keep only these; default all                                                          |
+| `activeAt`        | ISO-8601 time?                                      | Keep only NOTAMs in force then; a NOTAM with no known start or end is kept            |
+| `maxResults`      | 1–500?                                              | Cap the list: critical, then operational, then informational, each by start time      |
+| `compact`         | boolean, default `false`                            | Omit `geo` and cut `text` to 200 characters (`isTextTruncated`); not for the map tool |
 
-Returns `{ icao, source, count, notams, isPossiblyIncomplete, notes }`. Each NOTAM: `id`, `location`, `qcode`, `startUtc`, `endUtc` (null when permanent), `isPermanent`, `isEndEstimated`, `text` (full ICAO text), `summary` (Notamify's plain-language excerpt; null from SkyLink) and `geo` (centre, radius, polygon and altitude bounds from the Q-line and E) text). `isPossiblyIncomplete` is true when the preferred source failed and the fallback found none.
+Returns `{ icao, source, count, totalCount, countsByCategory, isTruncated, notams, isPossiblyIncomplete, notes }`. Each NOTAM: `id`, `location`, `qcode`, `category`, `startUtc`, `endUtc` (null when permanent), `isPermanent`, `isEndEstimated`, `text` (full ICAO text), `summary` (Notamify's plain-language excerpt; null from SkyLink) and `geo` (centre, radius, polygon and altitude bounds from the Q-line and E) text). `isPossiblyIncomplete` is true when the preferred source failed and the fallback found none.
+
+- **Categories** are those of the briefing and `render_notam_map` (`notamCategory`, from the ICAO NOTAM Code of Doc 8126; see `generate_flight_briefing`): a runway, movement area, aerodrome, rescue service, fuel, ILS or navaid out of use is `critical`, checklists are `informational`, the rest `operational`.
+- **Shrinking a large answer**: a busy airport or FIR (LHBP with LHCC, EGLL with EGTT) can return hundreds of NOTAMs, more than a chat client reads. `categories`, `activeAt`, `maxResults` and `compact` cut it down. `count` is what is returned; `totalCount` and `countsByCategory` always cover everything the source returned, so the agent knows what it left out, and a note says what each filter removed. Without these inputs the answer is as before, in source order. The list is sorted only when `maxResults` is given.
 
 ```ts
 const { notams } = (await handlers.get_notams({ icao: "LLBG" })).data;
 await handlers.render_notam_map({ notams });
+
+// A busy FIR in a chat: what matters now, short.
+const { data } = await handlers.get_notams({
+  icao: "LHBP",
+  categories: ["critical", "operational"],
+  activeAt: "2026-12-14T09:00:00Z",
+  maxResults: 30,
+  compact: true,
+});
+// data.countsByCategory counts every NOTAM the source returned; data.isTruncated says the cap cut some.
 ```
 
 ### `get_airport_traffic`
