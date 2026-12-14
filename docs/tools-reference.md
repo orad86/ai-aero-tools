@@ -2057,9 +2057,10 @@ Example:
 
 ### `search_knowledge_base`
 
-Search a deployment's own knowledge base (a training library, an ops manual, a product's documentation) over HTTP. Inputs: collection (the deployment's own vocabulary for which part to search, e.g. a course id), query, optional maxResultsCount. Returns passages[] with passageText, citationText, authorityLabel (who the rule binds, when one in particular), isGeneralReference and relevanceScore. Unconfigured without AERO_KNOWLEDGE_BASE_URL and AERO_KNOWLEDGE_BASE_API_KEY.
+Search a deployment's own knowledge base (a training library, an ops manual, a product's documentation) over HTTP. Inputs: collection (the deployment's own vocabulary for which part to search, e.g. a course id), query, optional maxResultsCount. Returns passages[] with passageText, citationText, authorityLabel (who the rule binds, when one in particular), isGeneralReference and relevanceScore. Unconfigured without AERO_KNOWLEDGE_BASE_URL and AERO_KNOWLEDGE_BASE_API_KEY. An unknown collection's error lists the valid ones.
 
 - **Requires:** `AERO_KNOWLEDGE_BASE_URL`, `AERO_KNOWLEDGE_BASE_API_KEY`
+- **Optional:** `AERO_KNOWLEDGE_BASE_COLLECTIONS`
 - **Calls:** `the deployment's AERO_KNOWLEDGE_BASE_URL`
 
 | Parameter | Type | Required | Default | Description |

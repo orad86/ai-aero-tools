@@ -48,15 +48,25 @@ async function postJson(
   }
 }
 
+const errorBody = z.object({ message: z.string().min(1) });
+
+/** A non-OK answer: the endpoint's own message when it gives one (e.g. the valid collections). */
+function refusal(status: number, body: unknown): string {
+  const message = errorBody.safeParse(body).data?.message;
+  if (status >= 500) {
+    return `The knowledge base answered HTTP ${String(status)}${message ? `: ${message}` : ""}. Try again shortly.`;
+  }
+  return `The knowledge base refused the request (HTTP ${String(status)})${message ? `: ${message}` : "."}`;
+}
+
 /** The deployment's own material matching `input.query`, from the endpoint it configured. */
 export async function searchKnowledgeBase(
   input: SearchKnowledgeBaseInput,
 ): Promise<SearchKnowledgeBaseResult> {
   const { url, apiKey } = requireConfig();
   const res = await postJson(url, apiKey, input);
-  if (!res.ok)
-    throw new Error(`The knowledge base answered HTTP ${String(res.status)}. Try again shortly.`);
   const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(refusal(res.status, body));
   const parsed = response.safeParse(body);
   if (!parsed.success) throw new Error("The knowledge base answered in an unexpected format.");
   return { passages: parsed.data.passages };

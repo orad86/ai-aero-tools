@@ -9,10 +9,11 @@ that endpoint answers.
 
 ## Configuring it
 
-| Environment variable          | Required | Use                                    |
-| ----------------------------- | -------- | -------------------------------------- |
-| `AERO_KNOWLEDGE_BASE_URL`     | yes      | The deployment's own search endpoint.  |
-| `AERO_KNOWLEDGE_BASE_API_KEY` | yes      | Sent as `Authorization: Bearer <key>`. |
+| Environment variable              | Required | Use                                                                                                                                                                                                                |
+| --------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AERO_KNOWLEDGE_BASE_URL`         | yes      | The deployment's own search endpoint.                                                                                                                                                                              |
+| `AERO_KNOWLEDGE_BASE_API_KEY`     | yes      | Sent as `Authorization: Bearer <key>`.                                                                                                                                                                             |
+| `AERO_KNOWLEDGE_BASE_COLLECTIONS` | no       | The deployment's collections as `id: what it covers; …`, added to the tool description so an agent knows which to call. List one first, and say so, to have it searched first. Read once, when the tool is loaded. |
 
 Without both, the tool answers `{ success: false, error }` naming the two variables, and
 `createTools({ hideUnconfigured: true })` leaves it out, as for any tool with `requiresEnv`.
@@ -44,7 +45,9 @@ Without both, the tool answers `{ success: false, error }` naming the two variab
   };
   ```
 
-  Any other status, or a body of another shape, becomes a tool error. The tool waits 20 s.
+  Any other status, or a body of another shape, becomes a tool error. On an error status, a JSON
+  body's `message` is passed to the caller — e.g. for an unknown collection, the valid ones — and
+  only a 5xx asks to try again. The tool waits 20 s.
 
 The tool is standalone ([conventions.md](conventions.md), "no instance-bound inputs"): no history,
 no session, just `collection` and `query` per call.
