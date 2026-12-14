@@ -2,6 +2,12 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.9] - 2026-12-14
+
+### Changed
+
+- `search_knowledge_base`: optional `AERO_KNOWLEDGE_BASE_COLLECTIONS` (`id: what it covers; …`) is added to the tool description, so an agent knows which collection to call. On an error status the endpoint's `message` is passed through (e.g. the valid collections for an unknown one), and only a 5xx asks to try again.
+
 ## [3.1.8] - 2026-12-14
 
 ### Added

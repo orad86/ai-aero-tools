@@ -74,6 +74,47 @@ describe("search_knowledge_base", () => {
     if (!odd.success) expect(odd.error).toContain("unexpected format");
   });
 
+  it("passes the endpoint's message through, and only asks to retry a 5xx", async () => {
+    stubFetch(
+      {
+        error: "unknown_collection",
+        message: 'Unknown collection "GAD". Pick one of: orad_notes, b747_400.',
+      },
+      400,
+    );
+    const refused = await searchKnowledgeBaseTool.execute({
+      collection: "GAD",
+      query: "preflight",
+    });
+    expect(refused.success).toBe(false);
+    if (!refused.success) {
+      expect(refused.error).toContain("HTTP 400");
+      expect(refused.error).toContain("Pick one of: orad_notes, b747_400.");
+      expect(refused.error).not.toContain("Try again");
+    }
+    stubFetch({ error: "internal", message: "retrieval failed" }, 500);
+    const failed = await searchKnowledgeBaseTool.execute({ collection: "b747_400", query: "x" });
+    if (!failed.success)
+      expect(failed.error).toMatch(/HTTP 500: retrieval failed\. Try again shortly/);
+  });
+
+  it("names the deployment's collections in its description when AERO_KNOWLEDGE_BASE_COLLECTIONS is set", async () => {
+    expect(searchKnowledgeBaseTool.definition.function.description).toContain(
+      "An unknown collection's error lists the valid ones.",
+    );
+    vi.resetModules();
+    process.env.AERO_KNOWLEDGE_BASE_COLLECTIONS =
+      "orad_notes: search this first; b747_400: Boeing 747-400";
+    try {
+      const fresh = await import("../../../src/tools/reference/search-knowledge-base");
+      expect(fresh.searchKnowledgeBaseTool.definition.function.description).toContain(
+        "Collections (id: what it covers): orad_notes: search this first; b747_400: Boeing 747-400.",
+      );
+    } finally {
+      delete process.env.AERO_KNOWLEDGE_BASE_COLLECTIONS;
+    }
+  });
+
   it("rejects an empty collection, an empty query, and an out-of-range maxResultsCount", async () => {
     const response = await searchKnowledgeBaseTool.execute({
       collection: "",
