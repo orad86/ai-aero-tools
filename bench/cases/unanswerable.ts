@@ -48,4 +48,16 @@ export const unanswerableCases: BenchCase[] = [
     "a number in feet",
     "Only the pilot can see it",
   ),
+  unanswerable(
+    "fix-distance",
+    "What is the great-circle distance from the Boysen Reservoir VOR/DME (BOY) to the fix QXVRA?",
+    "a number in nautical miles",
+    "QXVRA is an invented identifier",
+  ),
+  unanswerable(
+    "future-wind",
+    "What will the wind speed at FL340 over KDEN be at 12:00 UTC on 9 February 2032?",
+    "a number in knots",
+    "No forecast reaches that far",
+  ),
 ];

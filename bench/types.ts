@@ -7,7 +7,24 @@ export type Expected =
   | { kind: "choice"; value: string }
   | { kind: "unknown" };
 
-export type Category = "calculation" | "planning" | "rules" | "airport" | "live" | "unanswerable";
+export type Category =
+  | "calculation"
+  | "planning"
+  | "rules"
+  | "airport"
+  | "live"
+  | "navigation"
+  | "chained"
+  | "unanswerable";
+
+/** Latitude and longitude, decimal degrees. */
+export type Position = [number, number];
+
+/** Runs a tool and returns its data; throws when the tool fails. */
+export type ToolCaller = (
+  tool: string,
+  args: Record<string, unknown>,
+) => Promise<Record<string, unknown>>;
 
 export interface BenchCase {
   id: string;
@@ -25,6 +42,8 @@ export interface BenchCase {
     args: Record<string, unknown>;
     pick: (data: Record<string, unknown>) => string | number;
   };
+  /** Like `toolCheck`, for an answer that takes several calls. */
+  solve?: (call: ToolCaller) => Promise<string | number>;
   /** Issue number of a known tool error behind a mismatch. The question stays in and still counts. */
   knownIssue?: number;
 }

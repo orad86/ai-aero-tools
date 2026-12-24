@@ -10,6 +10,8 @@ const CATEGORIES: Category[] = [
   "planning",
   "rules",
   "airport",
+  "navigation",
+  "chained",
   "live",
   "unanswerable",
 ];

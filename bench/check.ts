@@ -5,7 +5,7 @@
 import { setLogLevel, handlers } from "../src/index";
 import { CASES } from "./cases";
 import { gradeAnswer } from "./grade";
-import type { BenchCase, Expected } from "./types";
+import type { BenchCase, Expected, ToolCaller } from "./types";
 
 export interface CheckResult {
   id: string;
@@ -13,23 +13,37 @@ export interface CheckResult {
   detail: string;
 }
 
-/** Runs the case's reference tool call and grades it like a model's answer. */
+const callTool: ToolCaller = async (tool, args) => {
+  const handler = handlers[tool];
+  if (!handler) throw new Error(`no tool ${tool}`);
+  const result = await handler(args);
+  if (!result.success) throw new Error(result.error ?? `${tool} failed`);
+  return result.data as Record<string, unknown>;
+};
+
+async function answerWithTools({ solve, toolCheck }: BenchCase): Promise<string> {
+  if (solve) return String(await solve(callTool));
+  if (!toolCheck) throw new Error("The case has no tool check");
+  return String(toolCheck.pick(await callTool(toolCheck.tool, toolCheck.args)));
+}
+
+/** Runs the case's reference tool calls and grades the result like a model's answer. */
 export async function checkCase(testCase: BenchCase): Promise<CheckResult> {
-  const { id, toolCheck } = testCase;
-  if (!toolCheck) return { id, status: "no_tool_check", detail: "" };
+  const { id, toolCheck, solve, knownIssue } = testCase;
+  if (!toolCheck && !solve) return { id, status: "no_tool_check", detail: "" };
   const expected =
     typeof testCase.expected === "function" ? await testCase.expected() : testCase.expected;
-  const handler = handlers[toolCheck.tool];
-  if (!handler) return { id, status: "disagrees", detail: `no tool ${toolCheck.tool}` };
-  const result = await handler(toolCheck.args);
-  if (!result.success) return { id, status: "disagrees", detail: result.error ?? "tool failed" };
-  const answer = String(toolCheck.pick(result.data as Record<string, unknown>));
-  const agrees = gradeAnswer(answer, expected) === "correct";
-  return {
-    id,
-    status: agrees ? "agrees" : testCase.knownIssue ? "known_issue" : "disagrees",
-    detail: `tool ${answer}, answer key ${describeExpected(expected)}`,
-  };
+  const failed = knownIssue ? "known_issue" : "disagrees";
+  try {
+    const answer = await answerWithTools(testCase);
+    return {
+      id,
+      status: gradeAnswer(answer, expected) === "correct" ? "agrees" : failed,
+      detail: `tool ${answer}, answer key ${describeExpected(expected)}`,
+    };
+  } catch (error) {
+    return { id, status: failed, detail: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 export function describeExpected(expected: Expected): string {
