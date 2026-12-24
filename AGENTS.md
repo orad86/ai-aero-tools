@@ -1,6 +1,6 @@
 # AGENTS.md
 
-`ai-aero-tools`: aviation tools for AI agents, in OpenAI function-calling format, plus an MCP server. TypeScript, CommonJS, ES2020 lib, zod 4, vitest. The commands are in `package.json`. Run the CI set before calling a change done: `format:check`, `lint`, `tsc --noEmit`, `typecheck:strict`, `test`, `docs:tools -- --check`, `examples`.
+`ai-aero-tools`: aviation tools for AI agents, in OpenAI function-calling format, plus an MCP server. TypeScript, CommonJS, ES2020 lib, zod 4, vitest. The commands are in `package.json`. Run the CI set before calling a change done: `format:check`, `lint`, `tsc --noEmit`, `typecheck:strict`, `test`, `docs:tools -- --check`, `examples`, `bench:check -- --offline`. The benchmark (`bench/README.md`) has a paid run, `npm run bench`: never start it without the user's approval.
 
 ## Rules no config enforces
 

@@ -2,6 +2,16 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.12] - 2026-12-24
+
+### Added
+
+- Benchmark ([bench/](bench/README.md)): 44 aviation questions to one model (Claude or GPT) with no tools, with code execution, and with these tools, graded in code against answers from outside the package. `npm run bench:check` compares the answer key with the tools and runs offline in CI; `npm run bench` is the paid run, with a cost cap. Not part of the npm package.
+
+### Known issues
+
+- `calculate_e6b`: `true_airspeed` and `calibrated_airspeed` ignore compressibility, about 5 % at jet speeds ([#54](https://github.com/orad86/ai-aero-tools/issues/54)). Found by the answer key.
+
 ## [3.1.11] - 2026-12-24
 
 ### Added
