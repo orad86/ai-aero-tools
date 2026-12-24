@@ -117,7 +117,7 @@ export function buildReport(rows: ResultRow[], info: ReportInfo): string {
           missed.map((r) => [
             r.caseId,
             r.outcome,
-            (r.answer ?? "-").replace(/\|/g, "\\|").slice(0, 80),
+            (r.answer ?? "-").replace(/[\\|]/g, "\\$&").slice(0, 80),
             r.toolCalls.join(", ") || "none",
           ]),
         ),

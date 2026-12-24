@@ -3,10 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type Anthropic from "@anthropic-ai/sdk";
+import type OpenAI from "openai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MessagesClient } from "../../bench/agent";
 import { CASES } from "../../bench/cases";
+import type { ResponsesClient } from "../../bench/openai-agent";
 import { costUsd } from "../../bench/pricing";
 import { wilson } from "../../bench/report";
 import { runBenchmark, type RunConfig } from "../../bench/run";
@@ -146,6 +148,7 @@ describe("runBenchmark", () => {
       outputTokens: 100,
       cacheReadTokens: 0,
       cacheWriteTokens: 0,
+      containers: 0,
     });
     const rows = await run(
       fakeClient(() => say("ANSWER: 237")),
@@ -164,6 +167,67 @@ describe("runBenchmark", () => {
   });
 });
 
+describe("runBenchmark with an OpenAI model", () => {
+  const model = "gpt-6.2-sol";
+  const respond = (output: unknown[], extra: object = {}) =>
+    ({
+      model,
+      status: "completed",
+      output,
+      usage: {
+        input_tokens: 1000,
+        output_tokens: 100,
+        input_tokens_details: { cached_tokens: 600, cache_write_tokens: 300 },
+      },
+      ...extra,
+    }) as unknown as OpenAI.Responses.Response;
+  const message = (text: string) => ({ type: "message", content: [{ type: "output_text", text }] });
+  const client = (...replies: OpenAI.Responses.Response[]) => {
+    const bodies: OpenAI.Responses.ResponseCreateParamsNonStreaming[] = [];
+    const create: ResponsesClient["responses"]["create"] = (body) => {
+      bodies.push(structuredClone(body));
+      return Promise.resolve(replies[bodies.length - 1] as OpenAI.Responses.Response);
+    };
+    return { responses: { create }, bodies };
+  };
+
+  it("runs a tool call and keeps the reasoning in the conversation", async () => {
+    const { tool: name, args } = heading.toolCheck as { tool: string; args: object };
+    const reasoning = { type: "reasoning", id: "r1", encrypted_content: "x", summary: [] };
+    const call = { type: "function_call", call_id: "c1", name, arguments: JSON.stringify(args) };
+    const fake = client(respond([reasoning, call]), respond([message("ANSWER: 237")]));
+    const [row] = await run(fake, { model, arms: ["aero"] });
+
+    expect(row).toMatchObject({ outcome: "correct", turns: 2, toolCalls: ["calculate_e6b"] });
+    expect(row?.usage).toMatchObject({ inputTokens: 200, cacheReadTokens: 1200 });
+    const sent = fake.bodies[1]?.input as { type?: string; output?: string }[];
+    expect(sent.map((item) => item.type)).toEqual([
+      undefined,
+      "reasoning",
+      "function_call",
+      "function_call_output",
+    ]);
+    expect(sent[3]?.output).toContain('"trueHeadingDeg":237');
+  });
+
+  it("bills a code container once and accepts a dated snapshot", async () => {
+    const code = { type: "code_interpreter_call", container_id: "k1" };
+    const output = [code, code, message("ANSWER: 237")];
+    const fake = client(respond(output, { model: `${model}-2026-12-01` }));
+    const [row] = await run(fake, { model, arms: ["code"] });
+    expect(row?.usage.containers).toBe(1);
+    expect(row?.toolCalls).toEqual(["code_interpreter", "code_interpreter"]);
+  });
+
+  it("marks a cut-off reply as truncated and drops another model's reply", async () => {
+    const cut = { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } };
+    const [row] = await run(client(respond([message("ANSWER: 1")], cut)), { model });
+    expect(row?.outcome).toBe("truncated");
+    const other = client(respond([message("ANSWER: 237")], { model: "gpt-6-luna" }));
+    expect(await run(other, { model })).toEqual([]);
+  });
+});
+
 it("prices input, output and cache tokens", () => {
   const million = 1_000_000;
   const usage = {
@@ -171,8 +235,10 @@ it("prices input, output and cache tokens", () => {
     outputTokens: million,
     cacheReadTokens: million,
     cacheWriteTokens: million,
+    containers: 2,
   };
   expect(costUsd(MODEL, usage)).toBeCloseTo(4 + 20 + 0.2 + 5, 6);
+  expect(costUsd("gpt-6.2-sol", usage)).toBeCloseTo(2 + 10 + 0.1 + 2.5 + 0.06, 6);
 });
 
 it("computes the Wilson interval", () => {

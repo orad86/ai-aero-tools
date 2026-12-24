@@ -2,11 +2,11 @@
 
 Does a model answer aviation questions better with these tools? The same 44 questions go to the same model, in the same words, three times:
 
-| Arm    | What the model gets                                                |
-| ------ | ------------------------------------------------------------------ |
-| `none` | Nothing but the question                                           |
-| `code` | Anthropic's code execution tool                                    |
-| `aero` | Every ai-aero-tools tool, less those whose required key is not set |
+| Arm    | What the model gets                                                                   |
+| ------ | ------------------------------------------------------------------------------------- |
+| `none` | Nothing but the question                                                              |
+| `code` | The provider's own code sandbox (Anthropic code execution or OpenAI code interpreter) |
+| `aero` | Every ai-aero-tools tool, less those whose required key is not set                    |
 
 **No results are published yet.** They will be added here with the model, date and failures.
 
@@ -34,7 +34,7 @@ The reply must end with `ANSWER: <value>` or `ANSWER: UNKNOWN`. Code compares th
 - The `airport` and `live` answers and the `aero` arm share a source, aviationweather.gov, so those questions test whether the model fetches and reads the data, not whether the source is right.
 - 44 questions give wide intervals. Repeats (`--reps`) show how steady the model is; they do not add questions.
 - One question exposes a known tool error ([#54](https://github.com/orad86/ai-aero-tools/issues/54)). It stays in and counts against the tools.
-- Code execution runs in a sandbox without internet access, so the `code` arm cannot look anything up.
+- The `code` arm gets no search or fetch tool, so it cannot be expected to answer the live questions.
 
 ## Check the answer key (free)
 
@@ -56,7 +56,7 @@ npm run bench -- --max-cost 10
 | Option          | Default           |                                                                                                                 |
 | --------------- | ----------------- | --------------------------------------------------------------------------------------------------------------- |
 | `--max-cost`    | required          | USD. No new question starts once it is reached; those already running finish, so the total can pass it slightly |
-| `--model`       | `claude-opus-5-6` | A model with a price in [pricing.ts](pricing.ts)                                                                |
+| `--model`       | `claude-opus-5-6` | A Claude or GPT model with a price in [pricing.ts](pricing.ts). GPT models need `OPENAI_API_KEY`                |
 | `--effort`      | `medium`          | `low`, `medium` or `high`                                                                                       |
 | `--arms`        | all               | Comma-separated                                                                                                 |
 | `--cases`       | all               | Start of the question id                                                                                        |

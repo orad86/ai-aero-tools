@@ -3,10 +3,11 @@
 import type Anthropic from "@anthropic-ai/sdk";
 
 import { createTools, toAnthropicToolResult, toAnthropicTools } from "../src/index";
+import type { ToolEnvelope } from "../src/adapters/types";
 import type { Arm, BenchCase, Usage } from "./types";
 
-const MAX_TOKENS = 16_000;
-const MAX_TURNS = 20;
+export const MAX_TOKENS = 16_000;
+export const MAX_TURNS = 20;
 
 export type Effort = "low" | "medium" | "high";
 /** The part of the client the loop uses, so a test can pass a fake. */
@@ -21,17 +22,17 @@ export interface MessagesClient {
 
 export interface AgentRun {
   text: string;
-  stopReason: Anthropic.Message["stop_reason"];
+  stop: "done" | "truncated" | "refused";
   servedModel: string;
   toolCalls: string[];
   turns: number;
   usage: Usage;
   modelSeconds: number;
-  transcript: Anthropic.MessageParam[];
+  transcript: unknown[];
 }
 
-export interface AgentOptions {
-  client: MessagesClient;
+export interface AgentOptions<Client> {
+  client: Client;
   model: string;
   effort: Effort;
   arm: Arm;
@@ -42,7 +43,7 @@ export interface AgentOptions {
 }
 
 // As a user gets them: every tool, less those whose required key is not set.
-const aero = createTools({ hideUnconfigured: true });
+export const aero = createTools({ hideUnconfigured: true });
 const aeroTools = toAnthropicTools(aero.tools);
 
 function toolsFor(arm: Arm): Anthropic.ToolUnion[] {
@@ -67,6 +68,8 @@ function readUsage(usage: Anthropic.Usage): Usage {
     outputTokens: usage.output_tokens,
     cacheReadTokens: usage.cache_read_input_tokens ?? 0,
     cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
+    // Billed by the hour after a free monthly allowance: not counted.
+    containers: 0,
   };
 }
 
@@ -76,6 +79,7 @@ export function addUsage(total: Usage, part: Usage): Usage {
     outputTokens: total.outputTokens + part.outputTokens,
     cacheReadTokens: total.cacheReadTokens + part.cacheReadTokens,
     cacheWriteTokens: total.cacheWriteTokens + part.cacheWriteTokens,
+    containers: total.containers + part.containers,
   };
 }
 
@@ -84,17 +88,24 @@ export const NO_USAGE: Usage = {
   outputTokens: 0,
   cacheReadTokens: 0,
   cacheWriteTokens: 0,
+  containers: 0,
 };
 
-async function runTool(call: Anthropic.ToolUseBlock): Promise<Anthropic.ToolResultBlockParam> {
-  const handler = aero.handlers[call.name];
-  const result = handler
-    ? await handler(call.input).catch((error: unknown) => ({
-        success: false,
-        error: error instanceof Error ? error.message : String(error),
-      }))
-    : { success: false, error: `Unknown tool: ${call.name}` };
-  return toAnthropicToolResult(call.id, result);
+export async function callTool(name: string, input: unknown): Promise<ToolEnvelope> {
+  const handler = aero.handlers[name];
+  if (!handler) return { success: false, error: `Unknown tool: ${name}` };
+  return handler(input).catch((error: unknown) => ({
+    success: false,
+    error: error instanceof Error ? error.message : String(error),
+  }));
+}
+
+const runTool = async (call: Anthropic.ToolUseBlock): Promise<Anthropic.ToolResultBlockParam> =>
+  toAnthropicToolResult(call.id, await callTool(call.name, call.input));
+
+function stopOf(reason: Anthropic.Message["stop_reason"]): AgentRun["stop"] {
+  if (reason === "max_tokens") return "truncated";
+  return reason === "refusal" ? "refused" : "done";
 }
 
 const isToolUse = (block: Anthropic.ContentBlock): block is Anthropic.ToolUseBlock =>
@@ -106,7 +117,7 @@ function toolNames(content: Anthropic.ContentBlock[]): string[] {
   );
 }
 
-export async function runAgent(options: AgentOptions): Promise<AgentRun> {
+export async function runAgent(options: AgentOptions<MessagesClient>): Promise<AgentRun> {
   const { client, model, effort, arm, testCase, signal, onUsage } = options;
   const transcript: Anthropic.MessageParam[] = [{ role: "user", content: buildPrompt(testCase) }];
   const toolCalls: string[] = [];
@@ -149,7 +160,7 @@ export async function runAgent(options: AgentOptions): Promise<AgentRun> {
 
     return {
       text: response.content.flatMap((b) => (b.type === "text" ? b.text : [])).join("\n"),
-      stopReason: response.stop_reason,
+      stop: stopOf(response.stop_reason),
       servedModel: response.model,
       toolCalls,
       turns: turn,

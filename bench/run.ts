@@ -5,12 +5,14 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 
 import { version as packageVersion } from "../package.json";
 import { setLogLevel } from "../src/index";
 import { runAgent, type AgentRun, type Effort, type MessagesClient } from "./agent";
 import { CASES } from "./cases";
 import { extractAnswer, gradeAnswer, sameExpected } from "./grade";
+import { runOpenAiAgent, type ResponsesClient } from "./openai-agent";
 import { costUsd, PRICED_MODELS } from "./pricing";
 import { buildReport } from "./report";
 import {
@@ -20,12 +22,13 @@ import {
   type Expected,
   type Outcome,
   type ResultRow,
+  type Usage,
 } from "./types";
 
 const CASE_TIMEOUT_MS = 5 * 60_000;
 
 export interface RunConfig {
-  client: MessagesClient;
+  client: MessagesClient | ResponsesClient;
   model: string;
   effort: Effort;
   arms: readonly Arm[];
@@ -46,8 +49,7 @@ const resolveExpected = async (testCase: BenchCase): Promise<Expected> =>
   typeof testCase.expected === "function" ? testCase.expected() : testCase.expected;
 
 function outcomeOf(run: AgentRun, expected: Expected): Outcome {
-  if (run.stopReason === "max_tokens") return "truncated";
-  if (run.stopReason === "refusal") return "refused";
+  if (run.stop !== "done") return run.stop;
   return gradeAnswer(extractAnswer(run.text), expected);
 }
 
@@ -58,17 +60,20 @@ async function runJob(
 ): Promise<{ row: ResultRow; run: AgentRun }> {
   const { testCase, arm, rep } = job;
   const expected = await resolveExpected(testCase);
-  const run = await runAgent({
-    client: config.client,
+  const { client } = config;
+  const options = {
     model: config.model,
     effort: config.effort,
     arm,
     testCase,
     signal: AbortSignal.timeout(CASE_TIMEOUT_MS),
-    onUsage: (usage) => {
+    onUsage: (usage: Usage) => {
       addCost(costUsd(config.model, usage));
     },
-  });
+  };
+  const run = await ("responses" in client
+    ? runOpenAiAgent({ ...options, client })
+    : runAgent({ ...options, client }));
   // A new METAR during the question makes the answer key ambiguous: drop the attempt, do not grade it.
   if (!sameExpected(expected, await resolveExpected(testCase)))
     throw new Error("The live source changed during the question");
@@ -125,7 +130,11 @@ export async function runBenchmark(config: RunConfig): Promise<ResultRow[]> {
           `${row.outcome.padEnd(10)}${name}  ${row.answer ?? "-"}  ($${spent.toFixed(2)})`,
         );
       } catch (error) {
-        if (error instanceof Anthropic.AuthenticationError) throw error;
+        if (
+          error instanceof Anthropic.AuthenticationError ||
+          error instanceof OpenAI.AuthenticationError
+        )
+          throw error;
         errors += 1;
         const message = error instanceof Error ? error.message : String(error);
         appendFileSync(
@@ -193,7 +202,7 @@ async function main(): Promise<void> {
   setLogLevel("error");
   const outDir = join(__dirname, "results", new Date().toISOString().replace(/[:.]/g, "-"));
   await runBenchmark({
-    client: new Anthropic(),
+    client: values.model.startsWith("claude-") ? new Anthropic() : new OpenAI(),
     model: values.model,
     effort,
     arms: pickArms(values.arms),

@@ -37,6 +37,8 @@ export interface Usage {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  /** Code containers started, where the provider bills them per session. */
+  containers: number;
 }
 
 export interface ResultRow {

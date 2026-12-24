@@ -6,7 +6,7 @@ All notable changes to `ai-aero-tools` are documented here. The project follows 
 
 ### Added
 
-- Benchmark ([bench/](bench/README.md)): 44 aviation questions to one model with no tools, with code execution, and with these tools, graded in code against answers from outside the package. `npm run bench:check` compares the answer key with the tools and runs offline in CI; `npm run bench` is the paid run, with a cost cap. Not part of the npm package.
+- Benchmark ([bench/](bench/README.md)): 44 aviation questions to one model (Claude or GPT) with no tools, with code execution, and with these tools, graded in code against answers from outside the package. `npm run bench:check` compares the answer key with the tools and runs offline in CI; `npm run bench` is the paid run, with a cost cap. Not part of the npm package.
 
 ### Known issues
 
