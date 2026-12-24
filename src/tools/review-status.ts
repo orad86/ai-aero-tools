@@ -29,6 +29,8 @@ export const REVIEWED_TOOLS: readonly string[] = [
   "get_weather_forecast",
   "check_precipitation",
   "calculate_cloud_base",
+  // RVR conversion (#51)
+  "calculate_rvr_conversion",
   "get_winds_aloft",
   "analyze_sigwx_charts",
   "get_weather_chart",

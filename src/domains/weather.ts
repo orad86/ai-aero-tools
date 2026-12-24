@@ -4,6 +4,7 @@ export {
   getWeatherForecastTool,
   checkPrecipitationTool,
   calculateCloudBaseTool,
+  calculateRvrConversionTool,
   getWindsAloftTool,
   analyzeSigwxChartsTool,
   getWeatherChartTool,

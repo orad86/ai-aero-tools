@@ -31,7 +31,7 @@ These are the JSON property names the model sends and receives.
 - **camelCase** for every property, input and output, at every nesting level.
 - **Physical quantities carry a unit suffix:** `Ft`, `Nm`, `Kt`, `Fpm`, `Deg` (true; `MagDeg` if
   magnetic), `C`, `Hpa`, `InHg`, `Lbs`, `Kg`, `Gal`, `Pph`, `Gph`, `Sm` (statute miles, for
-  visibility), `Mm` (millimetres, for precipitation), `Pct` (percent, 0–100), `Dbz` (radar reflectivity), `Min`, `Hr`, `Sec`, `In` (inches, for weight-and-balance arms and CG), `LbIn`
+  visibility), `M` (metres, for ICAO visibility and RVR), `Mm` (millimetres, for precipitation), `Pct` (percent, 0–100), `Dbz` (radar reflectivity), `Min`, `Hr`, `Sec`, `In` (inches, for weight-and-balance arms and CG), `LbIn`
   (pound-inches, for moments). Examples: `groundSpeedKt`, `fuelOnboardLbs`, `windDirectionDeg`,
   `radiusNm`, `visibilitySm`, `emptyArmIn`, `totalMomentLbIn`. Booleans carry no unit (`hasFuel`).
 - **One unit per quantity.** No `fuel` + `fuelUnit` pairs: pick `fuelGal` or `fuelLbs`.
