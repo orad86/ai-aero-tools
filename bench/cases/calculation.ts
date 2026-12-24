@@ -60,7 +60,6 @@ export const calculationCases: BenchCase[] = [
     source: "Compressible airspeed equations (bench/reference.ts)",
     expected: near(ref.trueAirspeedKt(280, 31000, -38), 3),
     toolCheck: e6b("true_airspeed", { casKt: 280, pressureAltitudeFt: 31000, oatC: -38 }, "tasKt"),
-    knownIssue: 54,
   },
   {
     id: "calc-mach",

@@ -33,7 +33,6 @@ The reply must end with `ANSWER: <value>` or `ANSWER: UNKNOWN`. Code compares th
 - Without tools the `live` questions cannot be answered. Read the category table, not only the total.
 - The `airport` and `live` answers and the `aero` arm share a source, aviationweather.gov, so those questions test whether the model fetches and reads the data, not whether the source is right.
 - 44 questions give wide intervals. Repeats (`--reps`) show how steady the model is; they do not add questions.
-- One question exposes a known tool error ([#54](https://github.com/orad86/ai-aero-tools/issues/54)). It stays in and counts against the tools.
 - The `code` arm gets no search or fetch tool, so it cannot be expected to answer the live questions.
 
 ## Check the answer key (free)

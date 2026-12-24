@@ -58,26 +58,46 @@ export function trueAltitude(
 
 // ── Airspeed Conversions ────────────────────────────────────────────
 
+/** Speed of sound at 15 °C, knots. The same constant as `machNumber`, so CAS equals TAS at sea level ISA. */
+const SEA_LEVEL_SOUND_KT = 38.967 * Math.sqrt(288.15);
+
+/** Impact pressure over static pressure at a subsonic Mach number (isentropic flow, γ = 1.4). */
+const impactRatio = (mach: number): number => Math.pow(1 + 0.2 * mach * mach, 3.5) - 1;
+
+/** The inverse of `impactRatio`. */
+const machFromImpactRatio = (ratio: number): number =>
+  Math.sqrt(5 * (Math.pow(ratio + 1, 1 / 3.5) - 1));
+
+/** Above Mach 1 a shock forms ahead of the pitot tube and the subsonic equations no longer hold. */
+function assertSubsonic(mach: number): void {
+  if (mach > 1)
+    throw new Error(
+      `These inputs give Mach ${mach.toFixed(2)}; the CAS/TAS conversion covers subsonic flight only (up to Mach 1). Check the airspeed, pressureAltitudeFt and oatC.`,
+    );
+}
+
 /**
- * Density ratio (sigma) at a given pressure altitude and OAT.
- * sigma = delta / theta where delta = P/P0 and theta = T/T0
+ * Mach number from CAS, compressibility included: CAS gives the impact pressure at sea level ISA, and
+ * impact pressure over the static pressure at the pressure altitude gives Mach. Not rounded.
  */
-function densityRatio(pressureAltitudeFt: number, oatC: number): number {
-  const pressureRatio = isaPressureHpa(pressureAltitudeFt) / 1013.25;
-  const temperatureRatio = (oatC + 273.15) / 288.15;
-  return pressureRatio / temperatureRatio;
+export function machFromCas(casKt: number, pressureAltitudeFt: number): number {
+  const delta = isaPressureHpa(pressureAltitudeFt) / 1013.25;
+  const mach = machFromImpactRatio(impactRatio(casKt / SEA_LEVEL_SOUND_KT) / delta);
+  assertSubsonic(mach);
+  return mach;
 }
 
-/** True airspeed from CAS: CAS / √σ (incompressible; slightly high above about 200 kt). */
+/** True airspeed from CAS: `machFromCas` times the speed of sound at `oatC`, the static air temperature. */
 export function tasFromCas(casKt: number, pressureAltitudeFt: number, oatC: number): number {
-  const sigma = densityRatio(pressureAltitudeFt, oatC);
-  return Math.round(casKt / Math.sqrt(sigma));
+  return Math.round(machFromCas(casKt, pressureAltitudeFt) * 38.967 * Math.sqrt(oatC + 273.15));
 }
 
-/** Calibrated Airspeed from True Airspeed, pressure altitude, and OAT. */
+/** Calibrated airspeed from true airspeed: the inverse of `tasFromCas`. */
 export function casFromTas(tasKt: number, pressureAltitudeFt: number, oatC: number): number {
-  const sigma = densityRatio(pressureAltitudeFt, oatC);
-  return Math.round(tasKt * Math.sqrt(sigma));
+  const delta = isaPressureHpa(pressureAltitudeFt) / 1013.25;
+  const mach = tasKt / (38.967 * Math.sqrt(oatC + 273.15));
+  assertSubsonic(mach);
+  return Math.round(SEA_LEVEL_SOUND_KT * machFromImpactRatio(impactRatio(mach) * delta));
 }
 
 /** Mach number from TAS (knots) and OAT (°C). */

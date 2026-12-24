@@ -66,7 +66,9 @@ A missing input fails with the field name and an example, e.g. `density_altitude
 
 **Inputs:** `casKt`, `pressureAltitudeFt`, `oatC`.
 
-**Method:** TAS = CAS / √σ, with σ the density ratio from the ISA pressure at that altitude and the actual temperature. Incompressible: it reads a little high above about 200 kt; also returns Mach.
+**Method:** the subsonic compressible equations, so it holds at jet speeds too. Impact pressure from CAS at sea level: qc/P0 = (1 + 0.2 × (CAS / a0)²)^3.5 − 1, with a0 = 661.5 kt. Mach from qc over the ISA static pressure P at the pressure altitude: M = √(5 × ((qc/P + 1)^(1/3.5) − 1)). TAS = M × speed of sound at `oatC`, the static air temperature. Also returns Mach. An airspeed above Mach 1 returns an error.
+
+A flight computer without a compressibility correction (TAS = CAS / √σ) reads higher: 475 kt instead of 452 kt for 280 kt CAS at FL310 and -38 °C.
 
 ```json
 // input
@@ -87,7 +89,7 @@ A missing input fails with the field name and an example, e.g. `density_altitude
 
 **Inputs:** `tasKt`, `pressureAltitudeFt`, `oatC`.
 
-**Method:** The inverse of true_airspeed.
+**Method:** The inverse of true_airspeed, also subsonic only.
 
 ```json
 // input
