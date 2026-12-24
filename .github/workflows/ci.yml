@@ -58,6 +58,10 @@ jobs:
       - name: Examples (type-check all, run the keyless ones)
         run: npm run examples
 
+      # Types and the answer key only. The live sources and the paid run are manual.
+      - name: Benchmark answer key (offline)
+        run: npm run bench:check -- --offline
+
       - name: Run tests with coverage
         run: npm run test:coverage
         env:

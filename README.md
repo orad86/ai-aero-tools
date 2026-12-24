@@ -3,7 +3,7 @@
 > [!WARNING]
 > **Not for operational navigation.** These tools are planning and study aids. Weather, NOTAMs and traffic come from third-party sources that can be late, incomplete or wrong; the navigation data is a frozen snapshot that is already out of date. Verify everything against official sources. The pilot in command decides.
 
-Aviation tools for AI agents: 52 tools for weather, NOTAMs, routing, airports, aircraft performance, flight-planning calculations, flight documents, regulations and maps. Each tool takes one JSON object and returns `{ success, data }` or `{ success: false, error }`, so any model that can call functions can use it alone or chain it with the others.
+Aviation tools for AI agents: 55 tools for weather, NOTAMs, routing, airports, aircraft performance, flight-planning calculations, flight documents, regulations and maps. Each tool takes one JSON object and returns `{ success, data }` or `{ success: false, error }`, so any model that can call functions can use it alone or chain it with the others.
 
 - **MCP server** for Claude Desktop, Claude Code, Cursor or any MCP client: stdio by default, or Streamable HTTP with Docker.
 - **Library** with the tools in OpenAI function-calling format, adapters for the Anthropic Messages API and MCP, and a handler for each tool.
@@ -241,9 +241,10 @@ npm test               # vitest
 npm run lint           # ESLint (strict rules on the reviewed tools and utilities)
 npm run docs:tools     # regenerate docs/tools-reference.md and the table above
 npm run examples       # type-check the examples and run the keyless ones
+npm run bench:check    # check the benchmark answer key against the tools
 ```
 
-How it fits together: [docs/architecture.md](docs/architecture.md). Where the bundled data comes from and how to rebuild it: [docs/data-pipeline.md](docs/data-pipeline.md). Runnable examples: [examples/](examples/).
+How it fits together: [docs/architecture.md](docs/architecture.md). Where the bundled data comes from and how to rebuild it: [docs/data-pipeline.md](docs/data-pipeline.md). Runnable examples: [examples/](examples/). Whether the tools improve a model's answers: [bench/](bench/).
 
 New tools are declared with `defineTool` and a zod schema: read [CONTRIBUTING.md](CONTRIBUTING.md), [docs/conventions.md](docs/conventions.md) and [docs/tool-review-checklist.md](docs/tool-review-checklist.md). To report a security issue, see [SECURITY.md](SECURITY.md).
 

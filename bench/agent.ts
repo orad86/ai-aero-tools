@@ -1,0 +1,162 @@
+// One question, one arm: the tool-use loop, with everything that is needed to grade and price it.
+
+import type Anthropic from "@anthropic-ai/sdk";
+
+import { createTools, toAnthropicToolResult, toAnthropicTools } from "../src/index";
+import type { Arm, BenchCase, Usage } from "./types";
+
+const MAX_TOKENS = 16_000;
+const MAX_TURNS = 20;
+
+export type Effort = "low" | "medium" | "high";
+/** The part of the client the loop uses, so a test can pass a fake. */
+export interface MessagesClient {
+  messages: {
+    create(
+      body: Anthropic.MessageCreateParamsNonStreaming,
+      options?: { signal?: AbortSignal },
+    ): Promise<Anthropic.Message>;
+  };
+}
+
+export interface AgentRun {
+  text: string;
+  stopReason: Anthropic.Message["stop_reason"];
+  servedModel: string;
+  toolCalls: string[];
+  turns: number;
+  usage: Usage;
+  modelSeconds: number;
+  transcript: Anthropic.MessageParam[];
+}
+
+export interface AgentOptions {
+  client: MessagesClient;
+  model: string;
+  effort: Effort;
+  arm: Arm;
+  testCase: BenchCase;
+  signal?: AbortSignal;
+  /** Called with the tokens of each response, so a run that fails later is still paid for in the total. */
+  onUsage?: (usage: Usage) => void;
+}
+
+// As a user gets them: every tool, less those whose required key is not set.
+const aero = createTools({ hideUnconfigured: true });
+const aeroTools = toAnthropicTools(aero.tools);
+
+function toolsFor(arm: Arm): Anthropic.ToolUnion[] {
+  if (arm === "aero") return aeroTools;
+  if (arm === "code") return [{ type: "code_execution_20260521", name: "code_execution" }];
+  return [];
+}
+
+/** The same words in every arm. It neither mentions tools nor hints which questions have no answer. */
+export function buildPrompt({ question, answerFormat }: BenchCase): string {
+  return [
+    question,
+    "",
+    `Finish with one line: "ANSWER: " followed by ${answerFormat}.`,
+    'If you cannot determine the answer reliably, finish with "ANSWER: UNKNOWN" instead of guessing.',
+  ].join("\n");
+}
+
+function readUsage(usage: Anthropic.Usage): Usage {
+  return {
+    inputTokens: usage.input_tokens,
+    outputTokens: usage.output_tokens,
+    cacheReadTokens: usage.cache_read_input_tokens ?? 0,
+    cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
+  };
+}
+
+export function addUsage(total: Usage, part: Usage): Usage {
+  return {
+    inputTokens: total.inputTokens + part.inputTokens,
+    outputTokens: total.outputTokens + part.outputTokens,
+    cacheReadTokens: total.cacheReadTokens + part.cacheReadTokens,
+    cacheWriteTokens: total.cacheWriteTokens + part.cacheWriteTokens,
+  };
+}
+
+export const NO_USAGE: Usage = {
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+};
+
+async function runTool(call: Anthropic.ToolUseBlock): Promise<Anthropic.ToolResultBlockParam> {
+  const handler = aero.handlers[call.name];
+  const result = handler
+    ? await handler(call.input).catch((error: unknown) => ({
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+      }))
+    : { success: false, error: `Unknown tool: ${call.name}` };
+  return toAnthropicToolResult(call.id, result);
+}
+
+const isToolUse = (block: Anthropic.ContentBlock): block is Anthropic.ToolUseBlock =>
+  block.type === "tool_use";
+
+function toolNames(content: Anthropic.ContentBlock[]): string[] {
+  return content.flatMap((b) =>
+    b.type === "tool_use" || b.type === "server_tool_use" ? b.name : [],
+  );
+}
+
+export async function runAgent(options: AgentOptions): Promise<AgentRun> {
+  const { client, model, effort, arm, testCase, signal, onUsage } = options;
+  const transcript: Anthropic.MessageParam[] = [{ role: "user", content: buildPrompt(testCase) }];
+  const toolCalls: string[] = [];
+  let usage = NO_USAGE;
+  let modelMs = 0;
+  let container: string | undefined;
+
+  for (let turn = 1; turn <= MAX_TURNS; turn += 1) {
+    const startedAt = Date.now();
+    const response = await client.messages.create(
+      {
+        model,
+        max_tokens: MAX_TOKENS,
+        output_config: { effort },
+        cache_control: { type: "ephemeral" },
+        tools: toolsFor(arm),
+        messages: transcript,
+        ...(container ? { container } : {}),
+      },
+      { signal },
+    );
+    modelMs += Date.now() - startedAt;
+    const part = readUsage(response.usage);
+    usage = addUsage(usage, part);
+    onUsage?.(part);
+    if (response.model !== model) throw new Error(`Asked for ${model}, served ${response.model}`);
+
+    container = response.container?.id ?? container;
+    transcript.push({ role: "assistant", content: response.content });
+    toolCalls.push(...toolNames(response.content));
+
+    if (response.stop_reason === "tool_use") {
+      // Every result of the turn goes back in one user message.
+      const results = await Promise.all(response.content.filter(isToolUse).map(runTool));
+      transcript.push({ role: "user", content: results });
+      continue;
+    }
+    // A server tool paused: sending the conversation back resumes it.
+    if (response.stop_reason === "pause_turn") continue;
+
+    return {
+      text: response.content.flatMap((b) => (b.type === "text" ? b.text : [])).join("\n"),
+      stopReason: response.stop_reason,
+      servedModel: response.model,
+      toolCalls,
+      turns: turn,
+      usage,
+      modelSeconds: modelMs / 1000,
+      transcript,
+    };
+  }
+  throw new Error(`No final answer after ${String(MAX_TURNS)} turns`);
+}
