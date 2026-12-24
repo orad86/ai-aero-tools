@@ -2,6 +2,12 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.13] - 2026-12-24
+
+### Fixed
+
+- `calculate_e6b`: `true_airspeed` and `calibrated_airspeed` use the subsonic compressible equations. They ignored compressibility, so TAS (and its Mach number) read about 5 % high at jet speeds: 280 kt CAS at FL310 and -38 °C gave 475 kt, now 452 kt. At light-aircraft speeds the change is 1 kt or less. An airspeed above Mach 1 now returns an error ([#54](https://github.com/orad86/ai-aero-tools/issues/54)).
+
 ## [3.1.12] - 2026-12-24
 
 ### Added
