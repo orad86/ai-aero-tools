@@ -18,6 +18,8 @@ export const REVIEWED_TOOLS: readonly string[] = [
   "find_weather_deviation",
   "compare_speed_profiles",
   "calculate_flight_duty_period",
+  // cold temperature correction (#50)
+  "calculate_cold_temperature_correction",
   // aircraft (R2)
   "get_aircraft_performance",
   "get_aircraft_position",

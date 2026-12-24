@@ -1,6 +1,6 @@
 # Flight planning tools
 
-Thirteen calculators for flight planning, in-flight contingencies and crew duty. They are pure: they work only on the arguments they are given and make no network calls (overwater detection reads bundled coastline data). Gather the inputs with other tools (weather, airports, performance) and pass them in.
+Fourteen calculators for flight planning, in-flight contingencies, crew duty and cold temperature altimetry. They are pure: they work only on the arguments they are given and make no network calls (overwater detection reads bundled coastline data). Gather the inputs with other tools (weather, airports, performance) and pass them in.
 
 Every tool returns `{ success: true, data }` or `{ success: false, error }`. Invalid arguments fail with every problem listed and a valid example. Names follow [conventions.md](conventions.md): camelCase parameters with unit suffixes (`Ft`, `Nm`, `Kt`, `Fpm`, `Deg` true, `Lbs`, `Pph`, `Sm`, `Min`, `Hr`), points as `{ latitude, longitude, identifier? }`, routes as `routePoints`.
 
@@ -19,6 +19,7 @@ These are planning aids, NOT FOR OPERATIONAL NAVIGATION. The pilot in command de
 11. [`find_weather_deviation`](#find_weather_deviation)
 12. [`compare_speed_profiles`](#compare_speed_profiles)
 13. [`calculate_flight_duty_period`](#calculate_flight_duty_period)
+14. [`calculate_cold_temperature_correction`](#calculate_cold_temperature_correction)
 
 ## calculate_e6b
 
@@ -1081,3 +1082,17 @@ Flightcrew duty limits under 14 CFR Part 117 (US Part 121 passenger operations) 
 | `history.longestRestLast168HoursHr` | number         |          | Longest time free from all duty in the 168 hours before this FDP (117.25(b), at least 30) |
 
 Example: 07:30 report, one segment, 3 pilots with a class 1 rest facility, 12.5 h flight time, 14 h FDP: flight time at most 13 h (117.11(a)(2)), FDP at most 17 h (117.17(a), Table C), both pass.
+
+## calculate_cold_temperature_correction
+
+Correct published minimum altitudes for low temperature with the ICAO PANS-OPS equation behind its cold temperature table (Doc 8168 Vol III 4.3.3, Table 2-4-1). Inputs: aerodromeTemperatureC (at the altimeter setting source), aerodromeElevationFt, altitudes. Returns isaTemperatureC, isaDeviationC, isCorrectionRequired, altitudes (heightAboveAerodromeFt, correctionFt, correctedAltitudeFt), method and notes. Pairs well with: get_metar_taf, get_airport.
+
+**Method and limits.** `Correction = H × (15 − t0) / (273 + t0 − 0.5 × L0 × (H + Hss))`, with H the height above the aerodrome, t0 the aerodrome temperature adjusted to sea level and L0 = 0.00198 °C/ft, rounded up to the next 10 ft (Table 2-4-1 Note 1). For a sea-level aerodrome it reproduces every cell of Table 2-4-1 b); higher aerodromes get the smaller, specific correction. Zero at or above ISA (cold only) and for altitudes not above the aerodrome. Within 5 % for setting sources up to 10,000 ft and heights up to 5,000 ft above them (4.3.3), with a note outside that range; it assumes a standard lapse rate (4.3.5). The notes repeat which altitudes to correct (Vol I 1.7.1), the 20 % of MOC guidance (4.3.6) and the baro-VNAV limits (Vol I 5.4.3.7). Full derivation, worked example and validation: [cold-temperature-correction.md](cold-temperature-correction.md).
+
+| Parameter               | Type                 | Required | Description                                                                         |
+| ----------------------- | -------------------- | -------- | ----------------------------------------------------------------------------------- |
+| `aerodromeTemperatureC` | number (−70–50)      | yes      | Temperature at the altimeter setting source (normally the aerodrome), °C            |
+| `aerodromeElevationFt`  | number (−1500–15000) | yes      | Elevation of the altimeter setting source and temperature reporting point, feet MSL |
+| `altitudes`             | array (1–20)         | yes      | Published minimum altitudes: `{ label?, altitudeFt }`, feet MSL                     |
+
+Example: aerodrome 2,000 ft at −20 °C (ISA−31): IF 5,000 → 5,370, FAF 3,500 → 3,690, MDA 2,460 → 2,520, missed approach 6,000 → 6,500 ft.

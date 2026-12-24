@@ -942,6 +942,22 @@ await handlers.calculate_flight_duty_period({
 // 168-hour FDP 54 of 60, rest 14 of 10: pass; isWithinLimits null (three totals not given)
 ```
 
+### `calculate_cold_temperature_correction`
+
+Raises published minimum altitudes for a cold aerodrome, by ICAO PANS-OPS (Doc 8168 Vol III 4.3.3): `Correction = H × (15 − t0) / (273 + t0 − 0.5 × L0 × (H + Hss))`, the equation ICAO's Table 2-4-1 is computed from, rounded up to the next 10 ft. H is the altitude's height above the aerodrome; t0 the aerodrome temperature adjusted to sea level. For a sea-level aerodrome it gives the table's values exactly (all 84 cells of Table 2-4-1 b) are tested); at a higher aerodrome it gives the specific, smaller correction. No correction at or above ISA, or for an altitude not above the aerodrome. The notes list which altitudes PANS-OPS corrects (initial, intermediate, DA/MDA, missed approach), the 20 % of MOC guidance, baro-VNAV limits, and when a height or setting source is outside the equation's 5 % accuracy range. It assumes a standard lapse rate, so inversions are not modelled. Derivation and validation: [cold-temperature-correction.md](cold-temperature-correction.md).
+
+```ts
+await handlers.calculate_cold_temperature_correction({
+  aerodromeTemperatureC: -20,
+  aerodromeElevationFt: 2000,
+  altitudes: [
+    { label: "FAF", altitudeFt: 3500 },
+    { label: "MDA", altitudeFt: 2460 },
+  ],
+});
+// isaDeviationC -31; FAF +190 → 3,690 ft, MDA +60 → 2,520 ft
+```
+
 ---
 
 ### `generate_flight_plan`
