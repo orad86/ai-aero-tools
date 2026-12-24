@@ -75,6 +75,28 @@ await handlers.calculate_cloud_base({ temperatureC: 25, dewpointC: 15, fieldElev
 // spread 10 °C → 4,000 ft AGL, 4,140 ft MSL
 ```
 
+### `calculate_rvr_conversion`
+
+Converts between reported meteorological visibility and RVR by ICAO Doc 9365 (Manual of All-Weather Operations) Appendix E, Table E-1: CMV (converted meteorological visibility, a value equivalent to an RVR) = visibility × factor. No network.
+
+| Lighting in operation (`lighting`)                            | Day | Night          |
+| ------------------------------------------------------------- | --- | -------------- |
+| `high_intensity`: high intensity approach and runway lighting | 1.5 | 2.0            |
+| `other`: any other lighting installation                      | 1.0 | 1.5            |
+| `none`                                                        | 1.0 | not applicable |
+
+Give `visibilityM` for `cmvM`, `requiredRvrM` for `minimumVisibilityM` (RVR ÷ factor, rounded up to the metre), or both for `meetsMinimum`. Not permitted (`isConversionPermitted: false`, with `reasons`) for a required RVR below 800 m or with no lighting at night. Every result lists the `conditions` the tool cannot see: not for take-off, and not when RVR is reported ("RVR more than …" does not count as reported). Doc 9365 does not define night; `get_sunrise_sunset` gives civil twilight. Method, examples and validation: [rvr-conversion.md](rvr-conversion.md).
+
+```ts
+await handlers.calculate_rvr_conversion({
+  visibilityM: 1000,
+  requiredRvrM: 1500,
+  lighting: "high_intensity",
+  period: "night",
+});
+// factor 2.0, cmvM 2000, minimumVisibilityM 750, meetsMinimum true
+```
+
 ### `get_winds_aloft`
 
 Forecast wind and temperature at a flight level from NOAA GFS through Open-Meteo. The flight level's ICAO standard-atmosphere pressure is bracketed by two GFS pressure levels and the wind components and temperature are interpolated in ln(p).

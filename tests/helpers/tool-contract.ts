@@ -85,6 +85,7 @@ const QUANTITY_WORDS = [
   "temperature",
   "elevation",
   "visibility",
+  "rvr",
   "ceiling",
   "duration",
   "track",

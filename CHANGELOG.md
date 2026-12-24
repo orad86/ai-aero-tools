@@ -2,6 +2,16 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.11] - 2026-12-24
+
+### Added
+
+- `calculate_rvr_conversion`: converts between reported meteorological visibility and RVR by ICAO Doc 9365 (Manual of All-Weather Operations) Appendix E, Table E-1: CMV = visibility × 1.0, 1.5 or 2.0 by lighting (`high_intensity`, `other`, `none`) and `period` (`day`, `night`). Give `visibilityM` for `cmvM`, `requiredRvrM` for `minimumVisibilityM` (rounded up), or both for `meetsMinimum`. Refused below 800 m RVR and with no lighting at night; take-off and reported-RVR conditions are listed on every result. Method and validation in [docs/rvr-conversion.md](docs/rvr-conversion.md). 55 public tools.
+
+### Changed
+
+- Conventions: `M` (metres) is a unit suffix, for ICAO visibility and RVR; the contract test treats `rvr` as a quantity word.
+
 ## [3.1.10] - 2026-12-24
 
 ### Added
