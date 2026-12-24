@@ -1,4 +1,4 @@
-// Public tool registry: the 53 generic aviation tools.
+// Public tool registry: the 54 generic aviation tools.
 // Deployment-specific tools (a flight store, messaging, ...) are never imported here.
 
 import {
@@ -67,6 +67,7 @@ import {
   findWeatherDeviationTool,
   compareSpeedProfilesTool,
   calculateFlightDutyPeriodTool,
+  calculateColdTemperatureCorrectionTool,
 } from "./flight-planning";
 import { renderNotamMapTool, renderRouteMapTool, renderVerticalProfileTool } from "./visualization";
 
@@ -161,6 +162,7 @@ export const PUBLIC_TOOL_DOMAINS: ToolDomainConfig[] = [
       { tool: findWeatherDeviationTool },
       { tool: compareSpeedProfilesTool },
       { tool: calculateFlightDutyPeriodTool },
+      { tool: calculateColdTemperatureCorrectionTool },
       { tool: generateFlightPlanTool },
       { tool: generateGeneralDeclarationTool },
     ],

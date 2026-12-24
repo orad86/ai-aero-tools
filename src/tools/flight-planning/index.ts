@@ -13,3 +13,4 @@ export * from "./calculate-fuel-profile";
 export * from "./find-weather-deviation";
 export * from "./compare-speed-profiles";
 export * from "./calculate-flight-duty-period";
+export * from "./calculate-cold-temperature-correction";

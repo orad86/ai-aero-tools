@@ -2,6 +2,12 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.10] - 2026-12-24
+
+### Added
+
+- `calculate_cold_temperature_correction`: raises published minimum altitudes for a cold aerodrome with the ICAO PANS-OPS equation behind its cold temperature table (Doc 8168 Vol III 4.3.3, Table 2-4-1). Inputs: `aerodromeTemperatureC`, `aerodromeElevationFt`, `altitudes[]` (feet MSL, optional `label`). Returns the ISA deviation and, per altitude, `heightAboveAerodromeFt`, `correctionFt` (rounded up to the next 10 ft) and `correctedAltitudeFt`, with notes on the segments to correct, the 20 % of MOC guidance, baro-VNAV limits and accuracy. The equation reproduces all 84 cells of Table 2-4-1 b); method and validation in [docs/cold-temperature-correction.md](docs/cold-temperature-correction.md). 54 public tools.
+
 ## [3.1.9] - 2026-12-14
 
 ### Changed
