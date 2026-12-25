@@ -1,12 +1,13 @@
 # Benchmark
 
-Does a model answer aviation questions better with these tools? The same 62 questions go to the same model, in the same words, three times:
+Does a model answer aviation questions better with these tools? The same 62 questions go to the same model, in the same words, four times:
 
-| Arm    | What the model gets                                                                   |
-| ------ | ------------------------------------------------------------------------------------- |
-| `none` | Nothing but the question                                                              |
-| `code` | The provider's own code sandbox (Anthropic code execution or OpenAI code interpreter) |
-| `aero` | Every ai-aero-tools tool, less those whose required key is not set                    |
+| Arm    | What the model gets                                                                                                             |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `none` | Nothing but the question                                                                                                        |
+| `code` | The provider's own code sandbox (Anthropic code execution or OpenAI code interpreter)                                           |
+| `web`  | The provider's web search and page reading, plus the code sandbox. GitHub is blocked, because this repository holds the answers |
+| `aero` | Every ai-aero-tools tool, less those whose required key is not set                                                              |
 
 **No results are published yet.** They will be added here with the model, date and failures.
 
@@ -34,10 +35,10 @@ The reply must end with `ANSWER: <value>` or `ANSWER: UNKNOWN`. Code compares th
 - The questions were written by the author of the tools, with the tools in mind. They show whether the tools help where they apply, not how a model does on aviation in general.
 - Without tools the `live` questions cannot be answered. Read the category table, not only the total.
 - The `airport` and `live` answers and the `aero` arm share a source, aviationweather.gov, so those questions test whether the model fetches and reads the data, not whether the source is right.
-- Many `navigation` and `chained` questions need data that a model without tools cannot look up. They show what access to the data is worth, not that these tools beat a web search: there is no arm with one.
+- Many `navigation` and `chained` questions need data that the `none` and `code` arms cannot look up. The fair comparison there is with `web`.
 - Questions that the tools fail stay in. Two need US fixes that `get_waypoint` does not have ([#57](https://github.com/orad86/ai-aero-tools/issues/57)), and no tool has navaid frequencies.
 - 62 questions give wide intervals. Repeats (`--reps`) show how steady the model is; they do not add questions.
-- The `code` arm gets no search or fetch tool, so it cannot be expected to answer the live questions.
+- The `code` arm on its own gets no search or fetch tool, so it cannot be expected to answer the live questions.
 
 ## Check the answer key (free)
 

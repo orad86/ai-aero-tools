@@ -6,10 +6,23 @@ import type { Expected, Position } from "./types";
 const BASE = "https://aviationweather.gov/api/data";
 const FEET_PER_METRE = 3.28084;
 
+/** Reads JSON, trying three times: a dropped connection would otherwise waste a paid answer. */
+export async function fetchJson(url: string, retryDelayMs = 1000): Promise<unknown> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+      if (!response.ok)
+        throw new Error(`${new URL(url).host} answered HTTP ${String(response.status)}`);
+      return await response.json();
+    } catch (error) {
+      if (attempt === 3) throw error;
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs * attempt));
+    }
+  }
+}
+
 async function fetchFirst(path: string): Promise<Record<string, unknown>> {
-  const response = await fetch(`${BASE}/${path}`, { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`aviationweather.gov answered HTTP ${String(response.status)}`);
-  const rows = (await response.json()) as Record<string, unknown>[];
+  const rows = (await fetchJson(`${BASE}/${path}`)) as Record<string, unknown>[];
   if (!rows[0]) throw new Error(`aviationweather.gov has no data for ${path}`);
   return rows[0];
 }
@@ -65,18 +78,13 @@ export function densityAltitudeNow(icao: string, tolerance: number) {
   };
 }
 
-/** `runwayId` as the source names it, e.g. "01/19"; its alignment is true, for the first end. */
-export function crosswindNow(icao: string, runwayId: string, tolerance: number) {
+/** The caller gives the true heading: the source's `alignment` is magnetic outside the US. */
+export function crosswindNow(icao: string, runwayTrueDeg: number, tolerance: number) {
   return async (): Promise<Expected> => {
-    const [airport, metar] = await Promise.all([
-      fetchFirst(`airport?ids=${icao}&format=json`),
-      fetchFirst(`metar?ids=${icao}&format=json`),
-    ]);
-    const runway = (airport.runways as Record<string, unknown>[]).find((r) => r.id === runwayId);
-    if (!runway) throw new Error(`No runway ${runwayId} at ${icao}`);
+    const metar = await fetchFirst(`metar?ids=${icao}&format=json`);
     // A variable wind has no numeric direction: the attempt is dropped.
     const wind = numberOf(metar, "wdir");
-    const value = ref.crosswindKt(numberOf(runway, "alignment"), wind, numberOf(metar, "wspd"));
+    const value = ref.crosswindKt(runwayTrueDeg, wind, numberOf(metar, "wspd"));
     return { kind: "number", value, tolerance };
   };
 }
@@ -106,11 +114,9 @@ async function windAt250hPa([latitude, longitude]: Position): Promise<[number, n
     start_hour: hour,
     end_hour: hour,
   });
-  const response = await fetch(`https://api.open-meteo.com/v1/gfs?${query.toString()}`, {
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!response.ok) throw new Error(`Open-Meteo answered HTTP ${String(response.status)}`);
-  const { hourly } = (await response.json()) as { hourly: Record<string, unknown[]> };
+  const { hourly } = (await fetchJson(`https://api.open-meteo.com/v1/gfs?${query.toString()}`)) as {
+    hourly: Record<string, unknown[]>;
+  };
   const [direction, speed] = [hourly.wind_direction_250hPa?.[0], hourly.wind_speed_250hPa?.[0]];
   if (typeof direction !== "number" || typeof speed !== "number")
     throw new Error("Open-Meteo has no wind for that hour");

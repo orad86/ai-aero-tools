@@ -3,6 +3,7 @@ import { ARMS, type Arm, type Category, type Outcome, type ResultRow } from "./t
 const ARM_NAMES: Record<Arm, string> = {
   none: "No tools",
   code: "Code execution",
+  web: "Web search and code",
   aero: "ai-aero-tools",
 };
 const CATEGORIES: Category[] = [
@@ -108,7 +109,7 @@ export function buildReport(rows: ResultRow[], info: ReportInfo): string {
       ]),
     ),
     "",
-    "Without tools, the `live` questions cannot be answered; there the thing to compare is wrong against unknown.",
+    "Without data access (no tools, code execution), the `live` questions cannot be answered; there the thing to compare is wrong against unknown.",
     "",
     "## What ai-aero-tools got wrong",
     "",

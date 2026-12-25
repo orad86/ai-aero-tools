@@ -7,6 +7,7 @@ All notable changes to `ai-aero-tools` are documented here. The project follows 
 ### Added
 
 - Benchmark: 18 harder questions (62 in total) on airway routes, fixes, navaids and winds aloft, and tasks that take several lookups and a calculation. Answers come from the Federal Register, aviationweather.gov and Open-Meteo, read directly.
+- Benchmark: a fourth arm, `web`, gives the model the provider's web search and code sandbox, with GitHub blocked and the search fee counted.
 
 ### Known issues
 

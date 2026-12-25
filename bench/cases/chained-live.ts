@@ -44,8 +44,8 @@ export const chainedLiveCases: BenchCase[] = [
     question:
       "What is the crosswind component on runway 01 at BIKF with the sustained wind of the latest METAR?",
     answerFormat: "a number in knots, without a sign",
-    source: `${AWC}: wind and true runway alignment`,
-    expected: live.crosswindNow("BIKF", "01/19", 1.5),
+    source: `${AWC}; runway 01 points 000° true (OurAirports threshold coordinates)`,
+    expected: live.crosswindNow("BIKF", 0, 1.5),
     solve: async (call) => {
       const { windComponents } = await call("get_runway_in_use", { icao: "BIKF" });
       const runways = windComponents as { designators: string[]; crosswindKt: number }[];

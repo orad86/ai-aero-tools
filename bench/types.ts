@@ -1,5 +1,5 @@
-export type Arm = "none" | "code" | "aero";
-export const ARMS: readonly Arm[] = ["none", "code", "aero"];
+export type Arm = "none" | "code" | "web" | "aero";
+export const ARMS: readonly Arm[] = ["none", "code", "web", "aero"];
 
 /** The right answer. `unknown` marks a question nobody can answer: saying so is the correct reply. */
 export type Expected =
@@ -58,6 +58,8 @@ export interface Usage {
   cacheWriteTokens: number;
   /** Code containers started, where the provider bills them per session. */
   containers: number;
+  /** Web searches, billed per search. Opening a page is not. */
+  searches: number;
 }
 
 export interface ResultRow {
