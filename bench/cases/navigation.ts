@@ -8,8 +8,6 @@ const near = (value: number, tolerance: number): Expected => ({ kind: "number", 
 const AWC = "Position from aviationweather.gov (FAA data)";
 const Q180_RULE = "Federal Register 2023-14948 (Q-180)";
 const Q166_RULE = "Federal Register 2025-01908 (Q-166)";
-/** get_waypoint does not have most US fixes. */
-const MISSING_FIXES = 57;
 
 const dms = (degrees: number, minutes: number, seconds: number): number =>
   degrees + minutes / 60 + seconds / 3600;
@@ -152,7 +150,6 @@ export const navigationCases: BenchCase[] = [
     source: AWC,
     expected: near(ref.distanceNm(HEDRA, CZI), 1.5),
     solve: (call) => directNm(call, "HEDRA", "CZI"),
-    knownIssue: MISSING_FIXES,
   },
 ];
 
@@ -218,6 +215,5 @@ export const chainedCases: BenchCase[] = [
       const sunset = new Date(sunsetUtc as string);
       return sunset.getUTCHours() * 60 + sunset.getUTCMinutes();
     },
-    knownIssue: MISSING_FIXES,
   },
 ];

@@ -1,6 +1,7 @@
 // get_waypoint: exact identifier lookups and radius searches over the bundled waypoint database,
 // the airport database and, on request, the Israeli CVFR reporting points.
 
+import { loadAirwayGraph, nodesNamed } from "../../../data/loaders";
 import { VFR_WAYPOINTS_IL, VFR_WAYPOINTS_IL_BY_ID } from "../../../data/vfr-waypoints-il";
 import { distanceNm, initialBearingDeg, round, type GeoPoint } from "../../../utils/geodesy";
 import { coordinatesPoint } from "../shared/coordinates";
@@ -106,10 +107,24 @@ function byDistance(center: GeoPoint | null) {
     center ? distanceNm(center, first) - distanceNm(center, second) : 0;
 }
 
+/** Fixes on a bundled airway that the waypoint list lacks (mostly outside Europe and the US). */
+async function airwayCandidates(id: string): Promise<Candidate[]> {
+  const { coords } = await loadAirwayGraph();
+  return nodesNamed(id).flatMap((key) => {
+    const position = coords[key];
+    if (!position) return [];
+    const [latitude, longitude] = position;
+    const kind = id.length >= 5 ? "fix" : "unknown";
+    return [{ identifier: id, name: id, kind, latitude, longitude, region: null, country: null }];
+  });
+}
+
 async function lookUp(input: GetWaypointInput, id: string, date: Date): Promise<WaypointOutput[]> {
   const index = await loadWaypointIndex();
   const center = centerOf(input);
-  const matches = identifierCandidates(index, input, id).filter(passesFilters(input));
+  const listed = identifierCandidates(index, input, id);
+  const candidates = listed.length > 0 ? listed : await airwayCandidates(id);
+  const matches = candidates.filter(passesFilters(input));
   if (matches.length === 0) {
     const cvfrHint = input.includeCvfr ? "" : " For an Israeli CVFR point, set includeCvfr: true.";
     throw new Error(
@@ -140,9 +155,13 @@ export async function getWaypoint(
   input: GetWaypointInput,
   date = new Date(),
 ): Promise<WaypointResult> {
-  const metadata = navigationMetadata(
-    input.includeCvfr ? ["waypoints", "airports", "cvfr"] : ["waypoints", "airports"],
-  );
+  const metadata = navigationMetadata([
+    "waypoints",
+    "usFixes",
+    "airwayGraph",
+    "airports",
+    ...(input.includeCvfr ? (["cvfr"] as const) : []),
+  ]);
   const notes = staleDataNotes(metadata);
   const center = centerOf(input);
   if (input.identifier !== undefined) {

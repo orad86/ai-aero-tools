@@ -7,6 +7,7 @@ export type DatasetId =
   | "airwayGraph"
   | "airwaySupplement"
   | "waypoints"
+  | "usFixes"
   | "airports"
   | "runwayLengths"
   | "cvfr"
@@ -52,6 +53,15 @@ export const DATASETS: Record<DatasetId, DatasetMeta> = {
     builtAt: "2026-02-15T22:35:43.298Z",
     followsAirac: true,
     frozen: true,
+  },
+  usFixes: {
+    dataSource: "faa_nasr_fixes",
+    source:
+      "FAA NASR 28-day subscription, FIX (every fix the FAA publishes), AIRAC 2026-12-24; scripts/build-us-fixes.ts",
+    license: "Public domain",
+    builtAt: "2026-12-24T00:00:00.000Z",
+    followsAirac: true,
+    frozen: false,
   },
   airports: {
     dataSource: "bundled_airport_database",

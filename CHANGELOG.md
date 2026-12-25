@@ -2,6 +2,13 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.15] - 2026-12-25
+
+### Fixed
+
+- `get_waypoint` and route points find every fix the FAA publishes (70,170, AIRAC 2026-12-24): enroute, terminal, approach and VFR. It had fewer than 800 of them ([#57](https://github.com/orad86/ai-aero-tools/issues/57)). The new dataset `us-fixes.json` comes from the FAA NASR subscription, which is in the public domain, and adds about 0.8 MB to the package download.
+- `get_waypoint` also finds the fixes on the bundled airways that the waypoint database lacks, so it no longer denies a point that `get_airway` returns.
+
 ## [3.1.14] - 2026-12-24
 
 ### Added
