@@ -34,7 +34,7 @@ Does a model answer aviation questions better with these tools? The same 62 ques
 - **The tools and web search are level on accuracy.** One question apart is no difference. The tools cost about a third as much per question, and the model took a little over half the time. Model time includes the provider's own search and code, but not the time our tools take to run.
 - **The model needs no help with calculations, planning or US rules.** It got all of those right with no tools at all.
 - **No arm gave a wrong answer.** Every miss was `UNKNOWN`, so this run does not show that the tools prevent wrong answers.
-- **`aero` missed** `nav-fix-distance` and `chain-fix-sunset`: `get_waypoint` does not have the two US fixes ([#57](https://github.com/orad86/ai-aero-tools/issues/57)). It gave the navaid frequency in `nav-navaid-frequency` from the model's memory, not from a tool.
+- **`aero` missed** `nav-fix-distance` and `chain-fix-sunset`: `get_waypoint` does not have the two US fixes ([#57](https://github.com/orad86/ai-aero-tools/issues/57)). Version 3.1.15 adds them; these results are from before that and have not been rerun. It gave the navaid frequency in `nav-navaid-frequency` from the model's memory, not from a tool.
 - **`web` missed** `chain-live-density-altitude`, `chain-live-wind-aloft` and `chain-live-ground-speed`: it could not confirm the latest METAR for KLXV or read the GFS wind.
 
 This is one run of one model. An [earlier run](https://github.com/orad86/ai-aero-tools/pull/55) had 44 easier questions and no `web` arm; its scores do not compare with these.

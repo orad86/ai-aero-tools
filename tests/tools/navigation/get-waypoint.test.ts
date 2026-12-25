@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { loadAirwayGraph } from "../../../src/data/loaders";
 import { getWaypointTool } from "../../../src/tools/navigation";
+import { loadWaypointIndex } from "../../../src/tools/navigation/shared/waypoint-index";
 
 describe("get_waypoint", () => {
   it("looks up a fix by exact identifier, with kind and WMM2025 variation", async () => {
@@ -14,6 +16,45 @@ describe("get_waypoint", () => {
       "bundled_waypoint_database",
     );
   }, 60_000);
+
+  it("finds US fixes on and off the airways, under North America", async () => {
+    // Positions as aviationweather.gov gives them.
+    const expected = { HEDRA: [43.6245, -108.2421], EVCIL: [43.5049, -109.5686] };
+    for (const [identifier, [latitude = 0, longitude = 0]] of Object.entries(expected)) {
+      const result = await getWaypointTool.execute({ identifier, region: "NORTH_AMERICA" });
+      const point = result.success ? result.data.waypoints[0] : undefined;
+      expect(point).toMatchObject({ identifier, kind: "fix", country: "US" });
+      expect(point?.latitude).toBeCloseTo(latitude, 3);
+      expect(point?.longitude).toBeCloseTo(longitude, 3);
+    }
+    const onAirway = await getWaypointTool.execute({ identifier: "MOHAK" });
+    expect(onAirway.success && onAirway.data.count).toBe(1);
+  });
+
+  it("returns both places when a US fix shares its name with one elsewhere", async () => {
+    const result = await getWaypointTool.execute({
+      identifier: "ALICE",
+      latitude: 33,
+      longitude: -88,
+    });
+    expect(result.success && result.data.waypoints.map((point) => point.country)).toEqual([
+      "US",
+      "JP",
+    ]);
+  });
+
+  it("finds every fix of the bundled airways, outside the US too", async () => {
+    const { coords, edges } = await loadAirwayGraph();
+    const index = await loadWaypointIndex();
+    const missing = Object.keys(edges).filter(
+      (key) => coords[key] && key.length === 5 && !index.byIdentifier.has(key),
+    );
+    expect(missing.length).toBeGreaterThan(0);
+    for (const identifier of missing.slice(0, 5)) {
+      const result = await getWaypointTool.execute({ identifier });
+      expect(result.success && result.data.waypoints[0]).toMatchObject({ identifier, kind: "fix" });
+    }
+  });
 
   it("lists points within a radius, nearest first, with distance and bearing", async () => {
     const result = await getWaypointTool.execute({

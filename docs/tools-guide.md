@@ -440,7 +440,7 @@ await handlers.calculate_minimum_safe_altitude({ latitude: 32.81, longitude: 35.
 
 ### `get_waypoint`
 
-Exact identifier lookup, or a radius search, over the waypoint database, the airport database and (with `includeCvfr`) the Israeli CVFR points.
+Exact identifier lookup, or a radius search, over the waypoint database, every fix the FAA publishes, the airport database and (with `includeCvfr`) the Israeli CVFR points. An identifier none of them has is looked up on the bundled airways.
 
 | Parameter               | Type                                           | Notes                                                                                                          |
 | ----------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
