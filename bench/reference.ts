@@ -1,6 +1,8 @@
 // Reference formulas for the answer key, written from their definitions and importing nothing from src/:
 // a mistake in a tool must show up as a disagreement, not be copied into the expected answer.
 
+import type { Position } from "./types";
+
 const RAD = Math.PI / 180;
 const FEET_PER_NM = 6076.12;
 const ISA_SEA_LEVEL_K = 288.15;
@@ -61,13 +63,30 @@ export function crosswindKt(runwayDeg: number, windFromDeg: number, windKt: numb
 }
 
 /** Great-circle distance (haversine, mean earth radius 3440.065 NM). */
-export function distanceNm(from: [number, number], to: [number, number]): number {
+export function distanceNm(from: Position, to: Position): number {
   const halfLat = ((to[0] - from[0]) * RAD) / 2;
   const halfLon = ((to[1] - from[1]) * RAD) / 2;
   const h =
     Math.sin(halfLat) ** 2 +
     Math.cos(from[0] * RAD) * Math.cos(to[0] * RAD) * Math.sin(halfLon) ** 2;
   return 2 * 3440.065 * Math.asin(Math.sqrt(h));
+}
+
+/** Length of a route flown direct from point to point. */
+export function pathNm(points: readonly Position[]): number {
+  return points
+    .slice(1)
+    .reduce((total, point, i) => total + distanceNm(points[i] as Position, point), 0);
+}
+
+/** Initial great-circle course, degrees true. */
+export function initialCourseDeg(from: Position, to: Position): number {
+  const deltaLon = (to[1] - from[1]) * RAD;
+  const y = Math.sin(deltaLon) * Math.cos(to[0] * RAD);
+  const x =
+    Math.cos(from[0] * RAD) * Math.sin(to[0] * RAD) -
+    Math.sin(from[0] * RAD) * Math.cos(to[0] * RAD) * Math.cos(deltaLon);
+  return (Math.atan2(y, x) / RAD + 360) % 360;
 }
 
 /** Point of equal time, distance from departure: D x H / (O + H). */
@@ -99,7 +118,7 @@ export function glideNm(heightFt: number, glideRatio: number): number {
 export function sunEventUtcMin(
   event: "sunrise" | "sunset",
   date: string,
-  [latitude, longitude]: [number, number],
+  [latitude, longitude]: Position,
 ): number {
   const day = Math.round(Date.parse(`${date}T12:00:00Z`) / 86_400_000 - 10_957.5) + 0.0008;
   const solarNoon = day - longitude / 360;

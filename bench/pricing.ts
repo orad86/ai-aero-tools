@@ -20,6 +20,8 @@ const PRICES: Record<string, Price> = {
 };
 /** The default cache write (5 minutes at Anthropic, 30 at OpenAI) costs 1.25 times the input price. */
 const CACHE_WRITE_FACTOR = 1.25;
+/** USD per web search, the same at Anthropic and OpenAI. */
+const SEARCH_USD = 0.01;
 
 export const PRICED_MODELS = Object.keys(PRICES);
 
@@ -31,5 +33,6 @@ export function costUsd(model: string, usage: Usage): number {
     usage.cacheWriteTokens * price.input * CACHE_WRITE_FACTOR +
     usage.cacheReadTokens * price.cacheRead +
     usage.outputTokens * price.output;
-  return total / 1_000_000 + usage.containers * (price.container ?? 0);
+  const fees = usage.containers * (price.container ?? 0) + usage.searches * SEARCH_USD;
+  return total / 1_000_000 + fees;
 }

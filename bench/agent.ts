@@ -8,6 +8,8 @@ import type { Arm, BenchCase, Usage } from "./types";
 
 export const MAX_TOKENS = 16_000;
 export const MAX_TURNS = 20;
+/** This repository is public and holds the answers. */
+export const BLOCKED_DOMAINS = ["github.com", "githubusercontent.com"] as const;
 
 export type Effort = "low" | "medium" | "high";
 /** The part of the client the loop uses, so a test can pass a fake. */
@@ -48,7 +50,19 @@ const aeroTools = toAnthropicTools(aero.tools);
 
 function toolsFor(arm: Arm): Anthropic.ToolUnion[] {
   if (arm === "aero") return aeroTools;
-  if (arm === "code") return [{ type: "code_execution_20260521", name: "code_execution" }];
+  const code = { type: "code_execution_20260521", name: "code_execution" } as const;
+  if (arm === "code") return [code];
+  if (arm === "web") {
+    const options = {
+      allowed_callers: ["direct" as const, code.type],
+      blocked_domains: [...BLOCKED_DOMAINS],
+    };
+    return [
+      { type: "web_search_20260318", name: "web_search", ...options },
+      { type: "web_fetch_20260318", name: "web_fetch", ...options },
+      code,
+    ];
+  }
   return [];
 }
 
@@ -70,6 +84,7 @@ function readUsage(usage: Anthropic.Usage): Usage {
     cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
     // Billed by the hour after a free monthly allowance: not counted.
     containers: 0,
+    searches: usage.server_tool_use?.web_search_requests ?? 0,
   };
 }
 
@@ -80,6 +95,7 @@ export function addUsage(total: Usage, part: Usage): Usage {
     cacheReadTokens: total.cacheReadTokens + part.cacheReadTokens,
     cacheWriteTokens: total.cacheWriteTokens + part.cacheWriteTokens,
     containers: total.containers + part.containers,
+    searches: total.searches + part.searches,
   };
 }
 
@@ -89,6 +105,7 @@ export const NO_USAGE: Usage = {
   cacheReadTokens: 0,
   cacheWriteTokens: 0,
   containers: 0,
+  searches: 0,
 };
 
 export async function callTool(name: string, input: unknown): Promise<ToolEnvelope> {

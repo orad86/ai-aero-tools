@@ -108,13 +108,16 @@ describe("runBenchmark", () => {
         bodies.push(body);
         return say("ANSWER: 237");
       }),
-      { arms: ["none", "code", "aero"] },
+      { arms: ["none", "code", "aero", "web"] },
     );
     expect(new Set(bodies.map((b) => b.messages[0]?.content)).size).toBe(1);
     const names = bodies.map((b) => (b.tools ?? []).map((t) => ("name" in t ? t.name : "")));
     expect(names[0]).toEqual([]);
     expect(names[1]).toEqual(["code_execution"]);
     expect(names[2]).toContain("calculate_e6b");
+    expect(names[3]).toEqual(["web_search", "web_fetch", "code_execution"]);
+    for (const tool of bodies[3]?.tools?.slice(0, 2) ?? [])
+      expect(tool).toMatchObject({ blocked_domains: ["github.com", "githubusercontent.com"] });
   });
 
   it("keeps infrastructure failures and a substituted model out of the scores", async () => {
@@ -149,6 +152,7 @@ describe("runBenchmark", () => {
       cacheReadTokens: 0,
       cacheWriteTokens: 0,
       containers: 0,
+      searches: 0,
     });
     const rows = await run(
       fakeClient(() => say("ANSWER: 237")),
@@ -219,6 +223,19 @@ describe("runBenchmark with an OpenAI model", () => {
     expect(row?.toolCalls).toEqual(["code_interpreter", "code_interpreter"]);
   });
 
+  it("counts searches but not opened pages, and blocks GitHub", async () => {
+    const action = (type: string) => ({ type: "web_search_call", action: { type } });
+    const output = [action("search"), action("open_page"), message("ANSWER: 237")];
+    const fake = client(respond(output));
+    const [row] = await run(fake, { model, arms: ["web"] });
+    expect(row?.usage.searches).toBe(1);
+    expect(row?.toolCalls).toEqual(["web_search", "web_open_page"]);
+    expect(fake.bodies[0]?.tools?.[0]).toMatchObject({
+      type: "web_search",
+      filters: { blocked_domains: ["github.com", "githubusercontent.com"] },
+    });
+  });
+
   it("marks a cut-off reply as truncated and drops another model's reply", async () => {
     const cut = { status: "incomplete", incomplete_details: { reason: "max_output_tokens" } };
     const [row] = await run(client(respond([message("ANSWER: 1")], cut)), { model });
@@ -236,9 +253,10 @@ it("prices input, output and cache tokens", () => {
     cacheReadTokens: million,
     cacheWriteTokens: million,
     containers: 2,
+    searches: 3,
   };
-  expect(costUsd(MODEL, usage)).toBeCloseTo(4 + 20 + 0.2 + 5, 6);
-  expect(costUsd("gpt-6.2-sol", usage)).toBeCloseTo(2 + 10 + 0.1 + 2.5 + 0.06, 6);
+  expect(costUsd(MODEL, usage)).toBeCloseTo(4 + 20 + 0.2 + 5 + 0.03, 6);
+  expect(costUsd("gpt-6.2-sol", usage)).toBeCloseTo(2 + 10 + 0.1 + 2.5 + 0.06 + 0.03, 6);
 });
 
 it("computes the Wilson interval", () => {

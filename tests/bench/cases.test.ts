@@ -18,7 +18,7 @@ describe("benchmark questions", () => {
     async (_, c) => {
       const { status, detail } = await checkCase(c);
       expect(status, detail).toBe(
-        c.knownIssue ? "known_issue" : c.toolCheck ? "agrees" : "no_tool_check",
+        c.knownIssue ? "known_issue" : c.toolCheck || c.solve ? "agrees" : "no_tool_check",
       );
     },
   );
@@ -48,5 +48,21 @@ describe("reference formulas", () => {
 
   it("put one minute of latitude at one nautical mile", () => {
     expect(ref.distanceNm([0, 0], [1, 0])).toBeCloseTo(60, 0);
+  });
+
+  it("add up a route and give the initial course", () => {
+    expect(
+      ref.pathNm([
+        [0, 0],
+        [1, 0],
+        [1, 1],
+      ]),
+    ).toBeCloseTo(120, 0);
+    expect(ref.initialCourseDeg([0, 0], [0, 10])).toBeCloseTo(90, 6);
+    // Ed Williams' Aviation Formulary: LAX to JFK leaves on 066 degrees, 2144 NM.
+    const lax: [number, number] = [33.95, -118.4];
+    const jfk: [number, number] = [40.6333, -73.7833];
+    expect(ref.initialCourseDeg(lax, jfk)).toBeCloseTo(66, 0);
+    expect(ref.distanceNm(lax, jfk)).toBeCloseTo(2144, -1);
   });
 });

@@ -6,6 +6,7 @@ import { toAnthropicToolResult } from "../src/index";
 import {
   addUsage,
   aero,
+  BLOCKED_DOMAINS,
   buildPrompt,
   callTool,
   MAX_TOKENS,
@@ -42,7 +43,13 @@ const aeroTools = aero.tools.map(
 
 function toolsFor(arm: Arm): OpenAI.Responses.Tool[] {
   if (arm === "aero") return aeroTools;
-  if (arm === "code") return [{ type: "code_interpreter", container: { type: "auto" } }];
+  const code = { type: "code_interpreter", container: { type: "auto" } } as const;
+  if (arm === "code") return [code];
+  // The API takes blocked_domains; the SDK's type does not list it yet.
+  const filters = {
+    blocked_domains: [...BLOCKED_DOMAINS],
+  } as OpenAI.Responses.WebSearchTool.Filters;
+  if (arm === "web") return [{ type: "web_search", filters }, code];
   return [];
 }
 
@@ -57,6 +64,9 @@ function readUsage(response: Responses, newContainers: number): Usage {
     cacheReadTokens: read,
     cacheWriteTokens: written,
     containers: newContainers,
+    searches: response.output.filter(
+      (item) => item.type === "web_search_call" && item.action.type === "search",
+    ).length,
   };
 }
 
@@ -136,6 +146,7 @@ export async function runOpenAiAgent(options: AgentOptions<ResponsesClient>): Pr
     toolCalls.push(
       ...response.output.flatMap((item) => {
         if (item.type === "function_call") return item.name;
+        if (item.type === "web_search_call") return `web_${item.action.type}`;
         return item.type === "code_interpreter_call" ? "code_interpreter" : [];
       }),
     );

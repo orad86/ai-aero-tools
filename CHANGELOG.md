@@ -2,6 +2,18 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.14] - 2026-12-24
+
+### Added
+
+- Benchmark: 18 harder questions (62 in total) on airway routes, fixes, navaids and winds aloft, and tasks that take several lookups and a calculation. Answers come from the Federal Register, aviationweather.gov and Open-Meteo, read directly.
+- Benchmark: a fourth arm, `web`, gives the model the provider's web search and code sandbox, with GitHub blocked and the search fee counted.
+- Benchmark: first published results, in [bench/README.md](bench/README.md#results).
+
+### Known issues
+
+- `get_waypoint` does not find most US fixes, including ones that `get_airway` returns ([#57](https://github.com/orad86/ai-aero-tools/issues/57)).
+
 ## [3.1.13] - 2026-12-24
 
 ### Fixed
