@@ -2,6 +2,12 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.26] - 2026-12-29
+
+### Added
+
+- `calculate_forecast_accuracy`: how the surface wind forecast one day ahead compared with the METARs at an airport over up to three years, overall and by season and 6-hour UTC block: speed bias, mean absolute error, direction error and the number of hours behind each figure. It scores a weather model (Open-Meteo), not the TAF, and compares wind only. Past METARs come from the Iowa Environmental Mesonet; nothing is stored ([#79](https://github.com/orad86/ai-aero-tools/issues/79)).
+
 ## [3.1.25] - 2026-12-29
 
 ### Added

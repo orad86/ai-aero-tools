@@ -20,6 +20,8 @@
     "src/utils/weather/taf-window.ts",
     "src/utils/weather/visibility.ts",
     "src/utils/weather/open-meteo.ts",
+    "src/utils/weather/metar-archive.ts",
+    "src/utils/quick-connect.ts",
     "src/utils/weather/chart-image.ts",
     "src/tools/navigation/get-waypoint/**",
     "src/tools/navigation/get-navaid/**",

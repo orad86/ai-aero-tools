@@ -28,6 +28,7 @@ export const REVIEWED_TOOLS: readonly string[] = [
   // weather (R3)
   "get_metar_taf",
   "get_weather_forecast",
+  "calculate_forecast_accuracy",
   "check_precipitation",
   "calculate_cloud_base",
   // RVR conversion (#51)

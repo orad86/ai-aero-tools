@@ -3,7 +3,7 @@
 > [!WARNING]
 > **Not for operational navigation.** These tools are planning and study aids. Weather, NOTAMs and traffic come from third-party sources that can be late, incomplete or wrong; the navigation data is a frozen snapshot that is already out of date. Verify everything against official sources. The pilot in command decides.
 
-Aviation tools for AI agents: 57 tools for weather, NOTAMs, routing, airports, aircraft performance, flight-planning calculations, flight documents, regulations and maps. Each tool takes one JSON object and returns `{ success, data }` or `{ success: false, error }`, so any model that can call functions can use it alone or chain it with the others.
+Aviation tools for AI agents: 58 tools for weather, NOTAMs, routing, airports, aircraft performance, flight-planning calculations, flight documents, regulations and maps. Each tool takes one JSON object and returns `{ success, data }` or `{ success: false, error }`, so any model that can call functions can use it alone or chain it with the others.
 
 - **MCP server** for Claude Desktop, Claude Code, Cursor or any MCP client: stdio by default, or Streamable HTTP with Docker.
 - **Library** with the tools in OpenAI function-calling format, adapters for the Anthropic Messages API and MCP, and a handler for each tool.
@@ -169,6 +169,7 @@ The parameters, keys and hosts of every tool are in [docs/tools-reference.md](do
 |---|---|---|---|
 | Weather & Environment | [`get_metar_taf`](docs/tools-reference.md#get_metar_taf) | Latest METAR and current TAF for an airport from NOAA's Aviation Weather Center, raw and decoded | — |
 | Weather & Environment | [`get_weather_forecast`](docs/tools-reference.md#get_weather_forecast) | Hourly model forecast (Open-Meteo) for up to 10 airports or points over a window of up to 48 hours | — |
+| Weather & Environment | [`calculate_forecast_accuracy`](docs/tools-reference.md#calculate_forecast_accuracy) | How the surface wind forecast one day ahead by a weather model (Open-Meteo, not the TAF) compared with the METARs at an airport over past months or years | — |
 | Weather & Environment | [`check_precipitation`](docs/tools-reference.md#check_precipitation) | Checks the latest weather radar composite (RainViewer) for precipitation within a radius of a point | — |
 | Weather & Environment | [`calculate_cloud_base`](docs/tools-reference.md#calculate_cloud_base) | Estimate the base of convective (cumuliform) cloud from the surface temperature–dew point spread: 400 ft per °C (FAA Pilot's Handbook of Aeronautical Knowledge) | — |
 | Weather & Environment | [`calculate_rvr_conversion`](docs/tools-reference.md#calculate_rvr_conversion) | Convert between reported meteorological visibility and RVR by ICAO Doc 9365 (Manual of All-Weather Operations) Appendix E, Table E-1: CMV (converted meteorological visibility, equivalent to an RVR) = visibility × 1.0, 1.5 or 2.0 by lighting and day or night | — |

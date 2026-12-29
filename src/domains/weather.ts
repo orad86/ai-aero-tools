@@ -2,6 +2,7 @@
 export {
   getMetarTafTool,
   getWeatherForecastTool,
+  calculateForecastAccuracyTool,
   checkPrecipitationTool,
   calculateCloudBaseTool,
   calculateRvrConversionTool,

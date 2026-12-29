@@ -1,4 +1,4 @@
-// Public tool registry: the 57 generic aviation tools.
+// Public tool registry: the 58 generic aviation tools.
 // Deployment-specific tools (a flight store, messaging, ...) are never imported here.
 
 import {
@@ -12,6 +12,7 @@ import {
 import {
   getMetarTafTool,
   getWeatherForecastTool,
+  calculateForecastAccuracyTool,
   checkPrecipitationTool,
   calculateCloudBaseTool,
   calculateRvrConversionTool,
@@ -94,6 +95,7 @@ export const PUBLIC_TOOL_DOMAINS: ToolDomainConfig[] = [
     tools: [
       { tool: getMetarTafTool },
       { tool: getWeatherForecastTool },
+      { tool: calculateForecastAccuracyTool },
       { tool: checkPrecipitationTool },
       { tool: calculateCloudBaseTool },
       { tool: calculateRvrConversionTool },

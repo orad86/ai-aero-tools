@@ -8,6 +8,11 @@ import type { ToolModule } from "../../src/tools/registry";
 import { isDefinedTool } from "../../src/tools/define-tool";
 import { crosswindTool } from "../fixtures/crosswind-tool";
 
+// The one client that does not go through fetch.
+vi.mock("../../src/utils/quick-connect", () => ({
+  quickConnectGet: async () => new Response("unavailable", { status: 503 }),
+}));
+
 async function freshPublicTools(): Promise<ToolModule[]> {
   vi.resetModules();
   const { PUBLIC_TOOL_DOMAINS } = await import("../../src/tools");

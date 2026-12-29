@@ -10,7 +10,7 @@ import {
   filterToolDomains,
 } from "../../src/tools";
 
-const PUBLIC_TOOL_COUNT = 57;
+const PUBLIC_TOOL_COUNT = 58;
 
 describe("public tool registration", () => {
   it(`registers exactly ${PUBLIC_TOOL_COUNT} tools, each with a handler`, () => {
@@ -76,7 +76,7 @@ describe("public tool registration", () => {
 describe("createTools", () => {
   it("keeps only the requested domains", () => {
     const { tools: weather } = createTools({ domains: ["weather"] });
-    expect(weather).toHaveLength(12);
+    expect(weather).toHaveLength(13);
     expect(weather.map((t) => t.function.name)).toContain("get_metar_taf");
   });
 

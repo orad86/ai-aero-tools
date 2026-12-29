@@ -44,6 +44,36 @@ Returns per location `hours[]`: `timeUtc`, `temperatureC`, `dewpointC`, `windDir
 await handlers.get_weather_forecast({ locations: [{ icao: "LLBG" }, { icao: "LCLK" }] });
 ```
 
+### `calculate_forecast_accuracy`
+
+How the surface wind forecast one day ahead compared with the METARs at an airport, over past months or years. Use it to judge how far to trust the next model forecast there.
+
+**It scores a weather model, not the TAF.** The forecast is what Open-Meteo's best-match models had predicted 24 hours before each hour ([Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api), from January 2024). The observations are the routine METARs in the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) archive.
+
+| Parameter              | Type          | Notes                                                                          |
+| ---------------------- | ------------- | ------------------------------------------------------------------------------ |
+| `icao`                 | string        | An airport that issues METARs                                                  |
+| `startDate`, `endDate` | `YYYY-MM-DD`? | UTC, both included. Default the two years up to yesterday; at most 3 years     |
+| `minSampleCount`       | number?       | Default 100: groups with fewer hours are flagged                               |
+| `minDirectionWindKt`   | number?       | Default 5: direction is compared only when both winds are at least this strong |
+
+Each full hour is compared with the METAR nearest to it (05:50 stands for 06:00). Returns `overall` and `blocks[]`, one per `season` (`dec_feb`, `mar_may`, `jun_aug`, `sep_nov`, the same in both hemispheres) and 6-hour UTC block (`hoursUtc`, e.g. `12-18`), each with:
+
+- `sampleCount` and `hasFewSamples`;
+- `meanForecastSpeedKt` and `meanObservedSpeedKt`;
+- `speedBiasKt`, forecast minus observed: **negative means the forecast was too low**;
+- `speedMeanAbsoluteErrorKt`, the mean size of the error, whichever way;
+- `directionBiasDeg` (positive: the forecast was clockwise of the wind), `directionMeanAbsoluteErrorDeg`, `directionSampleCount` and `hasFewDirectionSamples`.
+
+`hoursInPeriod`, `hoursWithoutForecast` and `hoursWithoutMetar` show how much could be compared. An airport that closes at night has few METARs then.
+
+Limits: wind only, no gusts. The figures are averages, so one day can be much further off. Hours next to each other are alike, so 100 hours are far fewer than 100 independent cases. The models behind the forecast change over the years. The METAR archive drops many connections, so the tool opens its connection in up to 8 short attempts, then reports an error; results are kept in memory for a day.
+
+```ts
+await handlers.calculate_forecast_accuracy({ icao: "LLBG" });
+// 2024-12-29 to 2026-12-28: 17,453 hours, speedBiasKt -2.7; jun_aug 12-18 UTC: forecast 5.7 kt, observed 9.5 kt
+```
+
 ### `check_precipitation`
 
 Precipitation in the latest RainViewer radar composite within a radius of a point. Every radar pixel within the radius (zoom 7, about 1.2 km) is classified against RainViewer's colour table (rain or snow, dBZ range) and its coverage mask.
