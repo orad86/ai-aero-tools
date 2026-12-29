@@ -51,6 +51,15 @@ Then ask, for example: _"What are the METAR and TAF for LLBG, and what is the cr
 
 More clients, the tool filters, keys and troubleshooting: [docs/mcp.md](docs/mcp.md). Ready-made configs: [examples/mcp/](examples/mcp/).
 
+### Agent skill
+
+[`skills/aero-tools`](skills/aero-tools/SKILL.md) teaches an agent how to use the tools together: which source answers which question, which tools to chain, and recipes such as an IFR plan, watching a flight for changes, cross-checking an OFP or arguing against a plan. It is not part of the npm package. For Claude Code, copy the folder into your skills:
+
+```bash
+git clone --depth 1 https://github.com/orad86/ai-aero-tools.git
+mkdir -p ~/.claude/skills && cp -R ai-aero-tools/skills/aero-tools ~/.claude/skills/
+```
+
 ### Try it on Glama
 
 [![ai-aero-tools MCP server](https://glama.ai/mcp/servers/orad86/ai-aero-tools/badges/score.svg)](https://glama.ai/mcp/servers/orad86/ai-aero-tools)

@@ -18,7 +18,7 @@ Build it with `defineTool` (zod input, `example`, `requiresEnv` / `optionalEnv`,
 1. [docs/conventions.md](docs/conventions.md): the `<verb>_<noun>` name from the closed verb list, camelCase parameters with unit suffixes (`radiusNm`, `altitudeFt`), the description template.
 2. [docs/tool-review-checklist.md](docs/tool-review-checklist.md): every box.
 3. Tests in `tests/tools/<domain>/`: normal case, invalid argument, upstream failure (mocked), one aviation edge case. The contract and isolation tests then cover it automatically.
-4. `npm run docs:tools`, and a `CHANGELOG.md` entry.
+4. `npm run docs:tools`, a line in `skills/aero-tools/references/tool-catalog.md`, and a `CHANGELOG.md` entry.
 
 Done means: the tool passes all four with no new lint warnings in its folder.
 

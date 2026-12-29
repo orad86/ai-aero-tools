@@ -2,6 +2,16 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.27] - 2026-12-29
+
+### Added
+
+- `skills/aero-tools`: an agent skill for using the tools together, with setup, a catalog of all 58 tools and recipes. Four recipes are new: watch a flight, brief the assumptions, cross-check an OFP, attack the plan. None of them gives a go / no-go verdict. The skill is in the repository, not in the npm package ([#91](https://github.com/orad86/ai-aero-tools/issues/91)).
+
+### Fixed
+
+- `docs/mcp.md` and `docs/architecture.md` said 52 tools; there are 58.
+
 ## [3.1.26] - 2026-12-29
 
 ### Added
