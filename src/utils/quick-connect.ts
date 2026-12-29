@@ -3,34 +3,35 @@
 // connecting sooner than its 10 s. So the connection is opened in short attempts, and the request sent on it.
 
 import { request } from "node:https";
-import { connect as connectTcp, type Socket } from "node:net";
-import { connect as connectTls } from "node:tls";
+import { connect, type TLSSocket } from "node:tls";
 
 const HTTPS_PORT = 443;
 const CONNECT_TIMEOUT_MS = 2_000;
 const CONNECT_ATTEMPTS = 8;
 const PAUSE_MS = 500;
 
-function connectOnce(host: string): Promise<Socket> {
+/** TCP and TLS together: the host drops connections in the TLS handshake too. */
+function connectOnce(host: string): Promise<TLSSocket> {
   return new Promise((resolve, reject) => {
-    const socket = connectTcp({ host, port: HTTPS_PORT });
+    const socket = connect({ host, port: HTTPS_PORT, servername: host });
     const timer = setTimeout(() => {
       socket.destroy(new Error(`no answer within ${String(CONNECT_TIMEOUT_MS / 1000)} s`));
     }, CONNECT_TIMEOUT_MS);
-    socket.once("error", (error) => {
+    const onError = (error: Error) => {
       clearTimeout(timer);
       reject(error);
-    });
-    socket.once("connect", () => {
+    };
+    socket.once("error", onError);
+    socket.once("secureConnect", () => {
       clearTimeout(timer);
-      socket.removeAllListeners("error");
+      socket.off("error", onError);
       resolve(socket);
     });
   });
 }
 
-/** An open connection to `host`, tried up to 8 times, 2 s each. */
-async function connectQuickly(host: string): Promise<Socket> {
+/** An open TLS connection to `host`, tried up to 8 times, 2 s each. */
+async function connectQuickly(host: string): Promise<TLSSocket> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await connectOnce(host);
@@ -55,7 +56,7 @@ export async function quickConnectGet(
     const outgoing = request(url, {
       headers: options.headers,
       signal: AbortSignal.timeout(options.timeoutMs),
-      createConnection: () => connectTls({ socket, servername: hostname }),
+      createConnection: () => socket,
     });
     outgoing.once("error", reject);
     outgoing.once("response", (incoming) => {
