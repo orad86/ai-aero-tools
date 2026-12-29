@@ -33,7 +33,7 @@ export interface NotamsResult {
   dropped?: DroppedNotam[];
   /** With flight only: the NOTAMs not dropped, before categories and maxResults. */
   countsByRelevance?: RelevanceCounts;
-  /** NOTAMs may be missing: a stale or unavailable feed, or a failed source and an empty fallback. */
+  /** NOTAMs may be missing: a stale or unavailable feed, an empty SkyLink answer, or a failed source and an empty fallback. */
   isPossiblyIncomplete: boolean;
   notes: string[];
 }

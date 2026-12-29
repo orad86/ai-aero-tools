@@ -238,9 +238,9 @@ describe("get_notams", () => {
     expect(data.notes.join(" ")).toMatch(/HTTP 502/);
   });
 
-  it("does not flag an empty answer from the first source", async () => {
-    process.env.SKYLINK_NOTAM_API_KEY = "test";
-    skylinkMock.mockResolvedValue(feed([]));
+  it("does not flag an empty answer from a source that reports no problem", async () => {
+    process.env.NOTAMIFY_API_KEY = "test";
+    notamifyMock.mockResolvedValue(feed([]));
     const data = await ok({ icao: "LLBG" });
     expect(data).toMatchObject({ count: 0, isPossiblyIncomplete: false });
   });

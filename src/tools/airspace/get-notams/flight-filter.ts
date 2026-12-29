@@ -18,6 +18,7 @@ import type { CategorizedNotam } from "./shape";
 export interface DroppedNotam {
   id: string;
   location: string | null;
+  category: CategorizedNotam["category"];
   reason: string;
 }
 
@@ -112,7 +113,8 @@ export function filterByFlight(notams: CategorizedNotam[], flight: FlightContext
     const assessment = assessNotam(notam, flight.path, flight.airportIcaos);
     const { reason } = assessment;
     if (assessment.isDropped) {
-      dropped.push({ id: notam.id, location: notam.location, reason });
+      const { id, location, category } = notam;
+      dropped.push({ id, location, category, reason });
     } else {
       kept.push({ ...notam, relevance: assessment.relevance, reason });
       countsByRelevance[assessment.relevance] += 1;

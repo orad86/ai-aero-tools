@@ -140,7 +140,7 @@ export const checkPlanAssumptionsInput = z.object({
     .min(1)
     .max(20)
     .describe(
-      "What the plan depends on, each with its own limits and time. weather_minima: TAF ceiling and visibility; runway_wind: TAF wind on a runway; facility_available: no NOTAM against a runway, ILS or navaid; no_sigmet: none on the route; other: anything else",
+      "What the plan depends on, each with its own limits and time. weather_minima: TAF ceiling and visibility (give one limit or both); runway_wind: TAF crosswind and tailwind on a runway (one limit or both); facility_available: no NOTAM against a runway, ILS or navaid; no_sigmet: none on the route; other: anything else",
     ),
   preferredSource: z
     .enum(NOTAM_SOURCES)
