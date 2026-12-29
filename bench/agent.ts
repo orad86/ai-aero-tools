@@ -38,7 +38,7 @@ export interface AgentOptions<Client> {
   model: string;
   effort: Effort;
   arm: Arm;
-  testCase: BenchCase;
+  prompt: string;
   signal?: AbortSignal;
   /** Called with the tokens of each response, so a run that fails later is still paid for in the total. */
   onUsage?: (usage: Usage) => void;
@@ -135,8 +135,8 @@ function toolNames(content: Anthropic.ContentBlock[]): string[] {
 }
 
 export async function runAgent(options: AgentOptions<MessagesClient>): Promise<AgentRun> {
-  const { client, model, effort, arm, testCase, signal, onUsage } = options;
-  const transcript: Anthropic.MessageParam[] = [{ role: "user", content: buildPrompt(testCase) }];
+  const { client, model, effort, arm, prompt, signal, onUsage } = options;
+  const transcript: Anthropic.MessageParam[] = [{ role: "user", content: prompt }];
   const toolCalls: string[] = [];
   let usage = NO_USAGE;
   let modelMs = 0;

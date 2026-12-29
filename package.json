@@ -1,7 +1,7 @@
 {
   "name": "ai-aero-tools",
   "mcpName": "io.github.orad86/ai-aero-tools",
-  "version": "3.1.20",
+  "version": "3.1.22",
   "description": "Aviation tools for AI agents: weather, NOTAMs, airway and VFR routing, airports, performance, flight planning, documents and maps. MCP server and library.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -96,6 +96,8 @@
     "docs:tools": "tsx scripts/generate-tool-docs.ts",
     "bench": "tsx bench/run.ts",
     "bench:check": "tsc -p bench/tsconfig.json && tsx bench/check.ts",
+    "bench:briefing": "tsx bench/briefing/run.ts",
+    "bench:briefing:check": "tsx bench/briefing/check.ts",
     "examples": "tsc -p examples/tsconfig.json && tsx --tsconfig examples/tsconfig.json examples/pure-calculators.ts && tsx --tsconfig examples/tsconfig.json examples/ifr-route-pipeline.ts && tsx --tsconfig examples/tsconfig.json examples/cvfr-route.ts"
   },
   "keywords": [

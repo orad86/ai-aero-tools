@@ -40,8 +40,12 @@ const qcodeOf = (text: string): string | null => /\/(Q[A-Z]{4})\//.exec(text)?.[
 const locationOf = (text: string): string | null => /\bA\)\s*([A-Z]{4})\b/.exec(text)?.[1] ?? null;
 const hasEstimatedEnd = (text: string) => /\bC\)\s*\d{10}\s*EST\b/.test(text);
 
-const scheduleOf = (text: string): string | null =>
-  /\bD\)\s*([\s\S]*?)\s*\bE\)/.exec(text)?.[1]?.replace(/\s+/g, " ") ?? null;
+/** The D) item. Only what precedes E) is read: the E) text may have its own list "A) ... D) ...". */
+function scheduleOf(text: string): string | null {
+  const [items = "", ...body] = text.split(/\bE\)/);
+  if (body.length === 0) return null;
+  return /\bD\)\s*([\s\S]*\S)/.exec(items)?.[1]?.replace(/\s+/g, " ") ?? null;
+}
 
 /** True when a start time is later than now; false when it is unknown. */
 export const isLaterThanNow = (startUtc: string | null): boolean =>

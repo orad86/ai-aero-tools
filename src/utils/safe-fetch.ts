@@ -4,6 +4,8 @@
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 
+import { HttpStatusError } from "./retry";
+
 export interface SafeFetchOptions {
   /** Timeout for the whole request, including redirects (default: 30000 ms). */
   timeoutMs?: number;
@@ -209,7 +211,10 @@ export async function safeFetchBuffer(
   const response = await safeFetch(url, options);
 
   if (!response.ok) {
-    throw new Error(`HTTP ${response.status} ${response.statusText} fetching ${url}`);
+    throw new HttpStatusError(
+      `HTTP ${response.status} ${response.statusText} fetching ${url}`,
+      response,
+    );
   }
 
   const buffer = await readBodyWithLimit(response, maxResponseBytes);

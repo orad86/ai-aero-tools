@@ -5,10 +5,9 @@
 import { z } from "zod";
 
 import { distanceNm, round, type GeoPoint } from "../../../utils/geodesy";
-import { USER_AGENT } from "../../../utils/user-agent";
+import { getAviationWeatherJson } from "../../../utils/weather/aviation-weather";
 import { hazard, type WeatherHazard } from "./types";
 
-const TIMEOUT_MS = 15_000;
 /** MOD, MOD-SEV, MOD-EXTM, SEV, SEV-EXTM, EXTM, and HVY icing; not LGT-MOD (light to moderate). */
 const SIGNIFICANT = /^(MOD|SEV|EXT|HVY)/;
 /** Fields of each reported layer. */
@@ -106,14 +105,7 @@ export async function fetchPireps(params: {
   hours: number;
 }): Promise<PirepRecord[]> {
   const query = `id=${encodeURIComponent(params.icao)}&distance=${String(Math.round(params.radiusNm))}&age=${String(params.hours)}&format=json`;
-  const response = await fetch(`https://aviationweather.gov/api/data/pirep?${query}`, {
-    headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (response.status === 204) return [];
-  if (!response.ok) throw new Error(`aviationweather.gov answered HTTP ${String(response.status)}`);
-  const body: unknown = await response.json();
-  return (Array.isArray(body) ? body : []).flatMap((record) => {
+  return (await getAviationWeatherJson(`pirep?${query}`)).flatMap((record) => {
     const parsed = pirepRecord.safeParse(record);
     return parsed.success ? [parsed.data] : [];
   });

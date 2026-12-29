@@ -1,6 +1,6 @@
 import { ARMS, type Arm, type Category, type Outcome, type ResultRow } from "./types";
 
-const ARM_NAMES: Record<Arm, string> = {
+export const ARM_NAMES: Record<Arm, string> = {
   none: "No tools",
   code: "Code execution",
   web: "Web search and code",
@@ -30,9 +30,9 @@ export function wilson(successes: number, total: number): [number, number] {
 
 const count = (rows: ResultRow[], outcome: Outcome): number =>
   rows.filter((r) => r.outcome === outcome).length;
-const mean = (values: number[]): number =>
+export const mean = (values: number[]): number =>
   values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
-const table = (header: string[], body: string[][]): string =>
+export const table = (header: string[], body: string[][]): string =>
   [header, header.map(() => "---"), ...body].map((cells) => `| ${cells.join(" | ")} |`).join("\n");
 
 function score(rows: ResultRow[]): string {

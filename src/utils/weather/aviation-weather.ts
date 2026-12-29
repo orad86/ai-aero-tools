@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 
+import { HttpStatusError, withRetry } from "../retry";
 import { USER_AGENT } from "../user-agent";
 
 export const AVIATION_WEATHER_HOST = "aviationweather.gov";
@@ -231,17 +232,23 @@ function decodeTafPeriod(record: RawTafPeriod): TafPeriod {
   };
 }
 
-/** GET `${BASE_URL}/${path}`; an empty list for 204 (unknown station or no report), throws on other errors. */
-export async function getAviationWeatherJson(path: string): Promise<unknown[]> {
-  const response = await fetch(`${BASE_URL}/${path}`, {
-    headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+/** GET `${BASE_URL}/${path}`, tried twice; an empty list for 204 (unknown station or no report), throws on other errors. */
+export function getAviationWeatherJson(path: string): Promise<unknown[]> {
+  return withRetry(async () => {
+    const response = await fetch(`${BASE_URL}/${path}`, {
+      headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    // 204 No Content: the station is unknown or has no report in the window.
+    if (response.status === 204) return [];
+    if (!response.ok)
+      throw new HttpStatusError(
+        `aviationweather.gov answered HTTP ${String(response.status)}`,
+        response,
+      );
+    const body: unknown = await response.json();
+    return Array.isArray(body) ? (body as unknown[]) : [];
   });
-  // 204 No Content: the station is unknown or has no report in the window.
-  if (response.status === 204) return [];
-  if (!response.ok) throw new Error(`aviationweather.gov answered HTTP ${String(response.status)}`);
-  const body: unknown = await response.json();
-  return Array.isArray(body) ? (body as unknown[]) : [];
 }
 
 export interface MetarReports {

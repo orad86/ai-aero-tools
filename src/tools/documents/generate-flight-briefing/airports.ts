@@ -38,6 +38,8 @@ export interface BriefingNotams {
   notams: BriefingNotam[];
   source: string;
   isPossiblyIncomplete: boolean;
+  /** Notamify is asked for today and tomorrow only, so NOTAMs that start later are not listed. */
+  isNearTermOnly: boolean;
 }
 
 export interface BriefingAirport {
@@ -121,7 +123,11 @@ async function notamsFor(
     const list = given ?? (await getNotams(getNotamsInput.parse({ icao })));
     if (list.isPossiblyIncomplete)
       notes.push("The NOTAM list may be incomplete (see get_notams notes).");
+    const isNearTermOnly = list.source === "Notamify";
+    if (isNearTermOnly)
+      notes.push("NOTAMs from Notamify cover today and tomorrow only; later ones are not listed.");
     return {
+      isNearTermOnly,
       notams: list.notams.map(toBriefingNotam),
       source: given ? `given (${given.source ?? "get_notams"})` : String(list.source),
       isPossiblyIncomplete: list.isPossiblyIncomplete ?? false,

@@ -155,8 +155,10 @@ function notamBox(notam: BriefingNotam): string {
 
 function emptyNotamList(notams: BriefingAirport["notams"]): string {
   const source = escapeHtml(notams?.source ?? "");
-  return notams?.isPossiblyIncomplete
-    ? `<p class="muted">No NOTAMs found (${source}); the list may be incomplete.</p>`
+  if (notams?.isPossiblyIncomplete)
+    return `<p class="muted">No NOTAMs found (${source}); the list may be incomplete.</p>`;
+  return notams?.isNearTermOnly
+    ? `<p class="muted">No NOTAMs for today and tomorrow (${source}).</p>`
     : `<p class="muted">No NOTAMs in force or upcoming (${source}).</p>`;
 }
 

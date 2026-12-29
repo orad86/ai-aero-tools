@@ -3,6 +3,7 @@
 
 import type { ImageMimeType } from "../../types/tool-output";
 import { LRUCache } from "../lru-cache";
+import { withRetry } from "../retry";
 import { safeFetchBuffer } from "../safe-fetch";
 
 /**
@@ -78,11 +79,13 @@ function toIso(httpDate: string | null): string | null {
 
 async function download(url: string): Promise<ChartImage> {
   try {
-    const { buffer, lastModified } = await safeFetchBuffer(url, {
-      timeoutMs: FETCH_TIMEOUT_MS,
-      maxResponseBytes: MAX_CHART_BYTES,
-      allowedDomains: CHART_ALLOWED_DOMAINS,
-    });
+    const { buffer, lastModified } = await withRetry(() =>
+      safeFetchBuffer(url, {
+        timeoutMs: FETCH_TIMEOUT_MS,
+        maxResponseBytes: MAX_CHART_BYTES,
+        allowedDomains: CHART_ALLOWED_DOMAINS,
+      }),
+    );
     const mimeType = sniffImageType(buffer);
     if (!mimeType)
       return { isEmbedded: false, reason: "the URL did not return a PNG, GIF, JPEG or WebP image" };

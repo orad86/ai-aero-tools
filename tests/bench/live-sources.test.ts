@@ -18,9 +18,9 @@ it("retries a dropped connection and an error status", async () => {
   expect(await fetchJson(URL, 0)).toEqual([1]);
 });
 
-it("gives up after three attempts, naming the status", async () => {
+it("gives up after eight attempts, naming the status", async () => {
   const fetchMock = vi.fn(() => Promise.resolve(new Response("", { status: 503 })));
   vi.stubGlobal("fetch", fetchMock);
   await expect(fetchJson(URL, 0)).rejects.toThrow("example.test answered HTTP 503");
-  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(fetchMock).toHaveBeenCalledTimes(8);
 });

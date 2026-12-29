@@ -141,6 +141,14 @@ describe("get_notams", () => {
     expect(data.notes.join(" ")).toMatch(/1 of these is not in force yet/);
   });
 
+  it("does not take a list inside the E) text for a D) schedule", async () => {
+    process.env.SKYLINK_NOTAM_API_KEY = "test";
+    const raw =
+      "A0001/26 NOTAMN\nA) EGLL B) 2612010000 C) 2612312359\nE) STANDS CLSD: A) 201 B) 202 C) 203 D) 204 E) 205";
+    skylinkMock.mockResolvedValue(feed([skylink({ raw })]));
+    expect((await ok({ icao: "EGLL" })).notams[0]).toMatchObject({ schedule: null });
+  });
+
   it("flags NOTAMs from a stale feed and keeps them", async () => {
     process.env.SKYLINK_NOTAM_API_KEY = "test";
     process.env.NOTAMIFY_API_KEY = "test";

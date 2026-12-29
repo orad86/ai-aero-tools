@@ -4,11 +4,9 @@
 
 import { z } from "zod";
 
-import { distanceNm, intermediatePoint, type GeoPoint } from "../geodesy";
-import { USER_AGENT } from "../user-agent";
+import { distanceNm, intermediatePoint, normalizeLongitude, type GeoPoint } from "../geodesy";
+import { getAviationWeatherJson } from "./aviation-weather";
 
-const BASE_URL = "https://aviationweather.gov/api/data";
-const TIMEOUT_MS = 15_000;
 const NM_PER_DEGREE_LATITUDE = 60;
 
 export interface Sigmet {
@@ -96,17 +94,6 @@ function fromUs(record: z.infer<typeof usRecord>): Sigmet {
   };
 }
 
-async function getList(path: string): Promise<unknown[]> {
-  const response = await fetch(`${BASE_URL}/${path}`, {
-    headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (response.status === 204) return [];
-  if (!response.ok) throw new Error(`aviationweather.gov answered HTTP ${String(response.status)}`);
-  const body: unknown = await response.json();
-  return Array.isArray(body) ? (body as unknown[]) : [];
-}
-
 /** Records that fail validation are skipped, so one malformed SIGMET does not hide the others. */
 function parseEach<T>(records: unknown[], schema: z.ZodType<T>): T[] {
   return records.flatMap((record) => {
@@ -118,8 +105,8 @@ function parseEach<T>(records: unknown[], schema: z.ZodType<T>): T[] {
 /** All SIGMETs in force at `now`. Throws only when both lists fail to load. */
 export async function fetchCurrentSigmets(now: Date = new Date()): Promise<Sigmet[]> {
   const [international, us] = await Promise.allSettled([
-    getList("isigmet?format=json"),
-    getList("airsigmet?format=json"),
+    getAviationWeatherJson("isigmet?format=json"),
+    getAviationWeatherJson("airsigmet?format=json"),
   ]);
   if (international.status === "rejected" && us.status === "rejected") {
     throw new Error(`SIGMETs unavailable: ${String(international.reason)}; ${String(us.reason)}`);
@@ -147,13 +134,15 @@ export async function fetchCurrentSigmets(now: Date = new Date()): Promise<Sigme
  */
 export function distanceToAreaNm(point: GeoPoint, area: readonly GeoPoint[]): number {
   const longitudeScale = Math.cos((point.latitude * Math.PI) / 180) * NM_PER_DEGREE_LATITUDE;
-  // Longitude difference wrapped to -180..180, so areas across the antimeridian measure correctly.
-  const deltaLongitude = (longitude: number) =>
-    ((((longitude - point.longitude) % 360) + 540) % 360) - 180;
-  const xy = area.map((vertex) => ({
-    x: deltaLongitude(vertex.longitude) * longitudeScale,
-    y: (vertex.latitude - point.latitude) * NM_PER_DEGREE_LATITUDE,
-  }));
+  // The outline is followed corner to corner, each step the short way round, so an area across the
+  // antimeridian stays in one piece, and so does one on the far side of the world from the point.
+  let from = point.longitude;
+  let east = 0;
+  const xy = area.map(({ latitude, longitude }) => {
+    east += normalizeLongitude(longitude - from);
+    from = longitude;
+    return { x: east * longitudeScale, y: (latitude - point.latitude) * NM_PER_DEGREE_LATITUDE };
+  });
   let isInside = false;
   let nearest = Infinity;
   for (const [index, current] of xy.entries()) {

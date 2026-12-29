@@ -7,7 +7,6 @@ import {
   addUsage,
   aero,
   BLOCKED_DOMAINS,
-  buildPrompt,
   callTool,
   MAX_TOKENS,
   MAX_TURNS,
@@ -106,8 +105,8 @@ function stopOf(response: Responses): AgentRun["stop"] {
 }
 
 export async function runOpenAiAgent(options: AgentOptions<ResponsesClient>): Promise<AgentRun> {
-  const { client, model, effort, arm, testCase, signal, onUsage } = options;
-  const transcript: Item[] = [{ role: "user", content: buildPrompt(testCase) }];
+  const { client, model, effort, arm, prompt, signal, onUsage } = options;
+  const transcript: Item[] = [{ role: "user", content: prompt }];
   const toolCalls: string[] = [];
   const containers = new Set<string>();
   let usage = NO_USAGE;
