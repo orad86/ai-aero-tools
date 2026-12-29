@@ -42,9 +42,11 @@ describe("SkyLink NOTAM client", () => {
     expect((init.headers as Record<string, string>)["x-api-key"]).toBe("test-key");
   });
 
-  it("treats an empty list as an answer", async () => {
-    fetchMock.mockResolvedValue(answer(200, { icao: "ZZZZ", notams: [], total: 0 }));
-    expect(await fetchSkylinkNotams("ZZZZ")).toEqual({ notams: [], feedProblem: null });
+  it("does not read an empty list as no NOTAMs: an unknown code gets the same", async () => {
+    fetchMock.mockResolvedValue(answer(200, { notams: [], total: 0, source_status: "no_notams" }));
+    const { notams, feedProblem } = await fetchSkylinkNotams("LLHZ");
+    expect(notams).toEqual([]);
+    expect(feedProblem).toMatch(/returned nothing for LLHZ.*ask for the FIR too/);
   });
 
   it("reports a stale or unavailable feed and does not cache that answer", async () => {
@@ -53,7 +55,9 @@ describe("SkyLink NOTAM client", () => {
       fetchMock.mockResolvedValueOnce(
         answer(200, { notams: [], source_status, feed_last_message: "2026-12-29T01:00:00Z" }),
       );
-      fetchMock.mockResolvedValueOnce(answer(200, { notams: [], source_status: "no_notams" }));
+      fetchMock.mockResolvedValueOnce(
+        answer(200, { notams: [{ raw: "A0701/26 NOTAMN" }], source_status: "ok" }),
+      );
       const first = await fetchSkylinkNotams("LLBG");
       expect(first.feedProblem).toMatch(new RegExp(`${source_status} .*2026-12-29T01:00:00Z`));
       expect((await fetchSkylinkNotams("LLBG")).feedProblem).toBeNull();
@@ -69,7 +73,7 @@ describe("SkyLink NOTAM client", () => {
     ] as const) {
       clearSkylinkCache();
       fetchMock.mockResolvedValueOnce(answer(status, { code: "x" }));
-      if (status === 429) fetchMock.mockResolvedValueOnce(answer(status, { code: "x" })); // retried once
+      if (status >= 429) fetchMock.mockResolvedValueOnce(answer(status, { code: "x" })); // retried once
       await expect(fetchSkylinkNotams("LLBG")).rejects.toThrow(pattern);
     }
   });
@@ -93,6 +97,27 @@ describe("SkyLink NOTAM client", () => {
     expect(starts).toHaveLength(4); // LCLK twice
     const gaps = starts.slice(1).map((start, index) => start - (starts[index] ?? 0));
     for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(SKYLINK_MIN_GAP_MS);
+  });
+
+  it("asks once more after a dropped connection or a timeout, also while the body arrives", async () => {
+    const timeout = () =>
+      new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    const cutOff = answer(200, {});
+    vi.spyOn(cutOff, "json").mockRejectedValue(timeout());
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(answer(200, { notams: [] }))
+      .mockResolvedValueOnce(cutOff)
+      .mockResolvedValueOnce(answer(200, { notams: [] }));
+    expect((await fetchSkylinkNotams("LGAV")).notams).toEqual([]);
+    expect((await fetchSkylinkNotams("LCLK")).notams).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("names SkyLink when the second try fails too", async () => {
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+    await expect(fetchSkylinkNotams("LGAV")).rejects.toThrow(/SkyLink unreachable: .*fetch failed/);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("fails without the key and never calls the API", async () => {

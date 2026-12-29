@@ -6,11 +6,13 @@ All notable changes to `ai-aero-tools` are documented here. The project follows 
 
 ### Added
 
-- `get_notams`: optional `flight` (airports, route, times, cruise altitude). NOTAMs whose time, position or level can't match the flight move to `dropped` with the reason; the rest come most relevant first, each with its `relevance` and `reason`. What can't be read (a sunrise-to-sunset schedule, a missing position) is kept and marked `not_ruled_out`. The margins are the tool's own and can be changed. Without `flight` the answer is unchanged ([#71](https://github.com/orad86/ai-aero-tools/issues/71)).
+- `get_notams`: optional `flight` (airports, route, times, cruise altitude). NOTAMs whose time, position or level can't match the flight move to `dropped` with their `category` and the reason; the rest come most relevant first, each with its `relevance` and `reason`. What can't be read (a sunrise-to-sunset schedule, a missing position) is kept and marked `not_ruled_out`. The margins are the tool's own and can be changed. Without `flight` the answer is unchanged ([#71](https://github.com/orad86/ai-aero-tools/issues/71)).
 
 ### Fixed
 
 - Notamify answers held only the first 30 NOTAMs of a location, without saying so. All pages are now read, up to 300 NOTAMs, and a longer list is flagged in `isPossiblyIncomplete` and `notes` ([#70](https://github.com/orad86/ai-aero-tools/issues/70)).
+- A SkyLink request that ends in a connection error, a timeout or HTTP 502, 503 or 504 is made once more, as for the weather sources; before, one dropped connection cost the airport's NOTAMs ([#93](https://github.com/orad86/ai-aero-tools/issues/93)).
+- An empty SkyLink answer is flagged in `isPossiblyIncomplete` and `notes`. SkyLink gives the same answer for a code it doesn't know, so LLHZ read as having no NOTAMs while its FIR had some ([#93](https://github.com/orad86/ai-aero-tools/issues/93)).
 
 ## [3.1.23] - 2026-12-29
 

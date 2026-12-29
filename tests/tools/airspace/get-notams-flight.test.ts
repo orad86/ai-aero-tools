@@ -145,9 +145,24 @@ describe("get_notams with a flight", () => {
       ["A0001/26", "other"],
     ]);
     expect(data.dropped).toEqual([
-      { id: "A0005/26", location: "LLLL", reason: expect.stringMatching(/^Position: /) as string },
-      { id: "A0006/26", location: "LLLL", reason: expect.stringMatching(/^Level: /) as string },
-      { id: "A0007/26", location: "LLHA", reason: expect.stringMatching(/^Starts /) as string },
+      {
+        id: "A0005/26",
+        location: "LLLL",
+        category: "operational",
+        reason: expect.stringMatching(/^Position: /) as string,
+      },
+      {
+        id: "A0006/26",
+        location: "LLLL",
+        category: "operational",
+        reason: expect.stringMatching(/^Level: /) as string,
+      },
+      {
+        id: "A0007/26",
+        location: "LLHA",
+        category: "critical",
+        reason: expect.stringMatching(/^Starts /) as string,
+      },
     ]);
     expect(data.countsByRelevance).toEqual({
       airport_outage: 1,
