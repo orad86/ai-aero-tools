@@ -64,29 +64,42 @@ function worst<T>(values: T[], rank: (value: T) => number): T | undefined {
   );
 }
 
+function temporaryOf(group: TafPeriod): TemporaryConditions {
+  const { wind, visibility, ceilingFt, weather } = prevailingOf(group);
+  return {
+    ...(wind.speedKt !== null && { wind }),
+    ...(visibility.visibilitySm !== null && { visibility }),
+    ...(hasCloud(group) && { ceilingFt }),
+    ...(group.weather !== null && { weather }),
+  };
+}
+
+/** Each TEMPO and PROB group at a time, with the elements it mentions. */
+export const temporaryGroupsAt = (taf: DecodedTaf, atMs: number): TemporaryConditions[] =>
+  taf.periods.filter((period) => isTemporary(period) && covers(period, atMs)).map(temporaryOf);
+
 /** The worst of the TEMPO and PROB groups at a time, element by element; null when there are none. */
 export function temporaryAt(taf: DecodedTaf, atMs: number): TemporaryConditions | null {
-  const groups = taf.periods.filter((period) => isTemporary(period) && covers(period, atMs));
+  const groups = temporaryGroupsAt(taf, atMs);
   if (groups.length === 0) return null;
-  const states = groups.map(prevailingOf);
   const wind = worst(
-    states.map((state) => state.wind).filter(({ speedKt }) => speedKt !== null),
+    groups.flatMap((group) => (group.wind ? [group.wind] : [])),
     (value) => -strength(value),
   );
   const visibility = worst(
-    states.map((state) => state.visibility).filter(({ visibilitySm }) => visibilitySm !== null),
+    groups.flatMap((group) => (group.visibility ? [group.visibility] : [])),
     ({ visibilitySm }) => visibilitySm ?? Infinity,
   );
-  const ceilings = groups.filter(hasCloud).map((group) => group.ceilingFt ?? Infinity);
+  const ceilings = groups.flatMap(({ ceilingFt }) =>
+    ceilingFt === undefined ? [] : [ceilingFt ?? Infinity],
+  );
   const ceiling = Math.min(...ceilings);
-  const weather = groups.some((group) => group.weather !== null)
-    ? [...new Set(states.flatMap((state) => state.weather))]
-    : undefined;
+  const weather = groups.flatMap((group) => (group.weather ? [group.weather] : []));
   return {
     ...(wind && { wind }),
     ...(visibility && { visibility }),
     ...(ceilings.length > 0 && { ceilingFt: ceiling === Infinity ? null : ceiling }),
-    ...(weather && { weather }),
+    ...(weather.length > 0 && { weather: [...new Set(weather.flat())] }),
   };
 }
 

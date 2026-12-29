@@ -125,8 +125,8 @@ const failuresOf = (format: Sigmet["format"], result: PromiseSettledResult<unkno
       ]
     : [];
 
-/** The SIGMETs in force now, or at the past time `at` (the source keeps 30 days). Never throws. */
-export async function fetchSigmetLists(at?: Date): Promise<SigmetLists> {
+/** Every SIGMET the source lists now or at the past time `at`, those not yet in force too. Never throws. */
+export async function fetchIssuedSigmetLists(at?: Date): Promise<SigmetLists> {
   const [international, us] = await Promise.allSettled([
     getAviationWeatherJson(`isigmet?format=json${dateParameter(at)}`),
     getAviationWeatherJson(`airsigmet?format=json${dateParameter(at)}`),
@@ -141,12 +141,21 @@ export async function fetchSigmetLists(at?: Date): Promise<SigmetLists> {
           .map(fromUs)
       : []),
   ];
+  return {
+    sigmets,
+    failures: [...failuresOf("international", international), ...failuresOf("us", us)],
+  };
+}
+
+/** The SIGMETs in force now, or at the past time `at` (the source keeps 30 days). Never throws. */
+export async function fetchSigmetLists(at?: Date): Promise<SigmetLists> {
+  const { sigmets, failures } = await fetchIssuedSigmetLists(at);
   const atMs = (at ?? new Date()).getTime();
   return {
     sigmets: sigmets.filter(
       (sigmet) => Date.parse(sigmet.validFromUtc) <= atMs && atMs <= Date.parse(sigmet.validToUtc),
     ),
-    failures: [...failuresOf("international", international), ...failuresOf("us", us)],
+    failures,
   };
 }
 

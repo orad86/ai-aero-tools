@@ -846,7 +846,7 @@ await handlers.get_aircraft_position({ callsign: "ELY5427" });
 
 ## Flight Planning & Risk
 
-Pure calculators: they work only on their arguments and make no network calls. Full parameter tables, methods, sources, limits and live examples: **[flight-planning-tools.md](flight-planning-tools.md)**.
+Pure calculators: they work only on their arguments and make no network calls, except `check_plan_assumptions`, which reads forecasts, NOTAMs and SIGMETs. Full parameter tables, methods, sources, limits and live examples: **[flight-planning-tools.md](flight-planning-tools.md)**.
 
 ### `calculate_e6b`
 
@@ -1063,6 +1063,29 @@ await handlers.calculate_cold_temperature_correction({
   ],
 });
 // isaDeviationC -31; FAF +190 → 3,690 ft, MDA +60 → 2,520 ft
+```
+
+### `check_plan_assumptions`
+
+Checks what a plan depends on against the TAF, NOTAMs and SIGMETs as issued now. Every limit is the caller's. Kinds, statuses and limits: [flight-planning-tools.md](flight-planning-tools.md#check_plan_assumptions).
+
+```ts
+await handlers.check_plan_assumptions({
+  assumptions: [
+    {
+      type: "weather_minima",
+      label: "Alternate stays above planning minima",
+      icao: "LCLK",
+      minCeilingFt: 1000,
+      minVisibilityM: 5000,
+      fromUtc: "2026-12-30T06:00:00Z",
+      toUtc: "2026-12-30T08:00:00Z",
+    },
+    { type: "other", label: "The slot at LGAV holds" },
+  ],
+});
+// → { checkedAtUtc, statusCounts: { holds, at_risk, broken, unknown },
+//     results: [{ type, label, status, summary, limits, evidence, notes }], notes, source }
 ```
 
 ---

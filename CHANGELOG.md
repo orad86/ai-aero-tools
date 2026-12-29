@@ -2,6 +2,16 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.24] - 2026-12-29
+
+### Added
+
+- `check_plan_assumptions`: does what a flight plan depends on still hold? Up to 20 assumptions, each with the caller's limits and time: ceiling and visibility from the TAF (`weather_minima`), crosswind and tailwind on a runway (`runway_wind`), no NOTAM against a runway, ILS or navaid (`facility_available`), no SIGMET on a route at a level (`no_sigmet`). Each gets `holds`, `at_risk`, `broken` or `unknown`, the margin to its limit and the report it rests on. What can't be checked is `unknown`, never `holds`, and there is no go / no-go verdict ([#75](https://github.com/orad86/ai-aero-tools/issues/75)).
+
+### Changed
+
+- Tool schemas write a choice between kinds of object as `anyOf`, not `oneOf`, which OpenAI's strict function calling does not support.
+
 ## [3.1.23] - 2026-12-29
 
 ### Added

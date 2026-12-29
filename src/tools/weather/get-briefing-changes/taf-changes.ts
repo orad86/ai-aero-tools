@@ -9,12 +9,12 @@ import {
   temporaryAt,
   type TafConditions,
 } from "../../../utils/weather/taf-window";
+import { visibilityM } from "../../../utils/weather/visibility";
 import {
   isCeilingChange,
   isVisibilityChange,
   isWeatherChange,
   isWindChange,
-  visibilityM,
 } from "./change-criteria";
 
 export type TafStatus =

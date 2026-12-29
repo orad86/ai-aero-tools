@@ -1,4 +1,5 @@
-// Flight planning tools: pure calculators over the inputs they are given (no network).
+// Flight planning tools: pure calculators over the inputs they are given (no network), except
+// check_plan_assumptions, which reads forecasts, NOTAMs and SIGMETs.
 
 export * from "./calculate-e6b";
 export * from "./calculate-pet";
@@ -14,3 +15,4 @@ export * from "./find-weather-deviation";
 export * from "./compare-speed-profiles";
 export * from "./calculate-flight-duty-period";
 export * from "./calculate-cold-temperature-correction";
+export * from "./check-plan-assumptions";

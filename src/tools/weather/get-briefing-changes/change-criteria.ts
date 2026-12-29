@@ -3,25 +3,15 @@
 // (visibility 5000 m, cloud 1500 ft).
 
 import type { Visibility, Wind } from "../../../utils/weather/aviation-weather";
+import { visibilityM } from "../../../utils/weather/visibility";
 
 const VISIBILITY_LIMITS_M = [150, 350, 600, 800, 1500, 3000, 5000];
 const CEILING_LIMITS_FT = [100, 200, 500, 1000, 1500];
-
-const METRES_PER_SM = 1609.344;
-/** The source converts metres to miles with two decimals; back in metres, 50 m steps undo that. */
-const VISIBILITY_STEP_M = 50;
 
 const MIN_DIRECTION_CHANGE_DEG = 60;
 const MIN_SPEED_FOR_DIRECTION_KT = 10;
 const MIN_SPEED_CHANGE_KT = 10;
 const MIN_SPEED_FOR_GUST_KT = 15;
-
-/** Metres; Infinity for "or more", null when not given. */
-export function visibilityM({ visibilitySm, isOrMore }: Visibility): number | null {
-  if (visibilitySm === null) return null;
-  if (isOrMore) return Infinity;
-  return Math.round((visibilitySm * METRES_PER_SM) / VISIBILITY_STEP_M) * VISIBILITY_STEP_M;
-}
 
 /** True when a value reaches or drops below one of the limits between the two. */
 const crossesLimit = (before: number, after: number, limits: readonly number[]): boolean =>

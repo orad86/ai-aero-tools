@@ -20,6 +20,7 @@ export const REVIEWED_TOOLS: readonly string[] = [
   "calculate_flight_duty_period",
   // cold temperature correction (#50)
   "calculate_cold_temperature_correction",
+  "check_plan_assumptions",
   // aircraft (R2)
   "get_aircraft_performance",
   "get_aircraft_position",

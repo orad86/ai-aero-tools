@@ -53,7 +53,7 @@ const feet = (value: number): string => {
 };
 
 /** "2026-12-30 05:00Z to 07:00Z", with the second date only when it differs. */
-function periodText({ fromMs, toMs }: Period): string {
+export function periodText({ fromMs, toMs }: Period): string {
   const [from, to] = [utc(fromMs), utc(toMs)];
   return `${from} to ${from.slice(0, 10) === to.slice(0, 10) ? to.slice(11) : to}`;
 }
@@ -61,7 +61,12 @@ function periodText({ fromMs, toMs }: Period): string {
 const levelsText = ({ lowest, highest }: { lowest: number; highest: number }): string =>
   lowest === highest ? feet(lowest) : `${feet(lowest)} to ${feet(highest)}`;
 
-interface TimeCheck {
+export type TimedNotam = Pick<
+  ComparableNotam,
+  "startUtc" | "endUtc" | "isEndEstimated" | "schedule"
+>;
+
+export interface TimeCheck {
   /** Why it is not active in the period; null when it is or may be. */
   mismatch: string | null;
   /** What could not be read about its times. */
@@ -69,13 +74,13 @@ interface TimeCheck {
 }
 
 /** B) and C). An estimated end is no end, and a missing start may be any time. */
-const validityOf = ({ startUtc, endUtc, isEndEstimated }: ComparableNotam): Period => ({
+const validityOf = ({ startUtc, endUtc, isEndEstimated }: TimedNotam): Period => ({
   fromMs: startUtc ? Date.parse(startUtc) : -Infinity,
   toMs: endUtc && !isEndEstimated ? Date.parse(endUtc) : Infinity,
 });
 
-/** Its B) to C) validity and D) schedule against the period. */
-function checkTime(notam: ComparableNotam, period: Period, when: string): TimeCheck {
+/** Its B) to C) validity and D) schedule against the period, which the reasons call `when`. */
+export function checkTime(notam: TimedNotam, period: Period, when: string): TimeCheck {
   const { fromMs: startMs, toMs: endMs } = validityOf(notam);
   if (startMs > period.toMs)
     return { mismatch: `Starts ${utc(startMs)}, after ${when}.`, unread: [] };

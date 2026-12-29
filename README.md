@@ -3,7 +3,7 @@
 > [!WARNING]
 > **Not for operational navigation.** These tools are planning and study aids. Weather, NOTAMs and traffic come from third-party sources that can be late, incomplete or wrong; the navigation data is a frozen snapshot that is already out of date. Verify everything against official sources. The pilot in command decides.
 
-Aviation tools for AI agents: 56 tools for weather, NOTAMs, routing, airports, aircraft performance, flight-planning calculations, flight documents, regulations and maps. Each tool takes one JSON object and returns `{ success, data }` or `{ success: false, error }`, so any model that can call functions can use it alone or chain it with the others.
+Aviation tools for AI agents: 57 tools for weather, NOTAMs, routing, airports, aircraft performance, flight-planning calculations, flight documents, regulations and maps. Each tool takes one JSON object and returns `{ success, data }` or `{ success: false, error }`, so any model that can call functions can use it alone or chain it with the others.
 
 - **MCP server** for Claude Desktop, Claude Code, Cursor or any MCP client: stdio by default, or Streamable HTTP with Docker.
 - **Library** with the tools in OpenAI function-calling format, adapters for the Anthropic Messages API and MCP, and a handler for each tool.
@@ -207,6 +207,7 @@ The parameters, keys and hosts of every tool are in [docs/tools-reference.md](do
 | Flight Planning & Risk | [`compare_speed_profiles`](docs/tools-reference.md#compare_speed_profiles) | Compares cruise power settings over a route: wind-corrected ground speed, trip time, trip fuel and fuel on landing for each, the time-for-fuel trade-off, and a recommendation (fastest option that lands with the reserve plus 10%) | — |
 | Flight Planning & Risk | [`calculate_flight_duty_period`](docs/tools-reference.md#calculate_flight_duty_period) | Flightcrew duty limits under 14 CFR Part 117 (US Part 121 passenger operations) for one flight duty period (FDP) | — |
 | Flight Planning & Risk | [`calculate_cold_temperature_correction`](docs/tools-reference.md#calculate_cold_temperature_correction) | Correct published minimum altitudes for low temperature with the ICAO PANS-OPS equation behind its cold temperature table (Doc 8168 Vol III 4.3.3, Table 2-4-1) | — |
+| Flight Planning & Risk | [`check_plan_assumptions`](docs/tools-reference.md#check_plan_assumptions) | Checks whether the assumptions behind a flight plan still hold, each with the caller's own limits and time window | `SKYLINK_NOTAM_API_KEY` (optional), `NOTAMIFY_API_KEY` (optional) |
 | Flight Planning & Risk | [`generate_flight_plan`](docs/tools-reference.md#generate_flight_plan) | Generate an ICAO flight plan (ICAO Doc 4444) from a flight given inline: aircraft, rules, aerodromes, off-block time, speed, level, route, EET, alternates, Field 18 and Field 19 | — |
 | Flight Planning & Risk | [`generate_general_declaration`](docs/tools-reference.md#generate_general_declaration) | Generate an ICAO Annex 9 General Declaration (Gen Dec) for a flight given inline, with the direction (outward or inward), operator name and address, crew (exactly one PIC), passenger counts (checked against the direction), optional manifest, cargo and health declaration | — |
 | Knowledge & Intelligence | [`search_cfr_regulations`](docs/tools-reference.md#search_cfr_regulations) | Search the current text of 14 CFR (U.S. FAA regulations, Title 14) on the eCFR. Inputs: query, optional part (e.g. 91) and maxResults | — |
@@ -220,7 +221,7 @@ The parameters, keys and hosts of every tool are in [docs/tools-reference.md](do
 <!-- tools:end -->
 <!-- prettier-ignore-end -->
 
-Tools that write a document (`generate_*`, `calculate_weight_balance`) return a complete HTML page in `data.formattedHtml`; the `render_*` tools return `data.svg` and `data.html`. The flight-planning calculators, `generate_nav_log`, `generate_flight_plan`, `generate_general_declaration` and the `render_*` tools make no network calls (the maps only link their tiles): give them the data, from other tools or your own.
+Tools that write a document (`generate_*`, `calculate_weight_balance`) return a complete HTML page in `data.formattedHtml`; the `render_*` tools return `data.svg` and `data.html`. The flight-planning calculators (all but `check_plan_assumptions`), `generate_nav_log`, `generate_flight_plan`, `generate_general_declaration` and the `render_*` tools make no network calls (the maps only link their tiles): give them the data, from other tools or your own.
 
 ## Configuration
 

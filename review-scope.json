@@ -18,6 +18,7 @@
     "src/utils/weather/raw-reports.ts",
     "src/utils/weather/sigmets.ts",
     "src/utils/weather/taf-window.ts",
+    "src/utils/weather/visibility.ts",
     "src/utils/weather/open-meteo.ts",
     "src/utils/weather/chart-image.ts",
     "src/tools/navigation/get-waypoint/**",
