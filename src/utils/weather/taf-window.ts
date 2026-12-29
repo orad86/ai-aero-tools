@@ -1,0 +1,101 @@
+// What a TAF forecasts at a given time: the prevailing conditions, and the temporary ones of the
+// TEMPO and PROB groups. The base forecast and each FM or BECMG are full states in the decoded TAF,
+// each ending where the next begins; a TEMPO or PROB group holds only the elements that change.
+// ICAO Annex 3, Appendix 5, 1.3-1.4: a BECMG change happens at an unspecified time in its period, so
+// until it is complete both the state before it and the state after it are possible.
+
+import type { DecodedTaf, TafPeriod, Visibility, Wind } from "./aviation-weather";
+
+export interface TafConditions {
+  wind: Wind;
+  visibility: Visibility;
+  /** Lowest BKN or OVC base, or vertical visibility; null when there is no ceiling. */
+  ceilingFt: number | null;
+  /** Weather codes, e.g. ["-TSRA", "BR"]; empty for none (NSW). */
+  weather: string[];
+}
+
+/** Only the elements the temporary groups mention. */
+export type TemporaryConditions = Partial<TafConditions>;
+
+const isTemporary = (period: TafPeriod): boolean =>
+  period.changeIndicator === "TEMPO" || (period.changeIndicator ?? "").startsWith("PROB");
+
+const covers = (period: TafPeriod, atMs: number): boolean =>
+  Date.parse(period.fromUtc) <= atMs && atMs < Date.parse(period.toUtc);
+
+const weatherCodes = (weather: string | null): string[] =>
+  (weather ?? "").split(/\s+/).filter((code) => code !== "" && code !== "NSW");
+
+function prevailingOf(period: TafPeriod): TafConditions {
+  const { directionDeg, isVariable, speedKt, gustKt, visibilitySm, isOrMore, ceilingFt } = period;
+  return {
+    wind: { directionDeg, isVariable, speedKt, gustKt },
+    visibility: { visibilitySm, isOrMore },
+    ceilingFt,
+    weather: weatherCodes(period.weather),
+  };
+}
+
+/** The possible prevailing conditions at a time: one, or two while a BECMG is under way (before, after). */
+export function prevailingAt(taf: DecodedTaf, atMs: number): TafConditions[] {
+  const states = taf.periods.filter((period) => !isTemporary(period));
+  const index = states.findIndex((period) => covers(period, atMs));
+  const current = states[index];
+  if (!current) return [];
+  const before = states[index - 1];
+  const isChanging =
+    current.changeCompleteUtc !== null && atMs < Date.parse(current.changeCompleteUtc);
+  return before && isChanging
+    ? [prevailingOf(before), prevailingOf(current)]
+    : [prevailingOf(current)];
+}
+
+const strength = ({ speedKt, gustKt }: Wind): number => gustKt ?? speedKt ?? 0;
+
+const hasCloud = (period: TafPeriod): boolean =>
+  period.clouds.length > 0 || period.verticalVisibilityFt !== null;
+
+/** The element in the worst of the groups that mention it; undefined when none does. */
+function worst<T>(values: T[], rank: (value: T) => number): T | undefined {
+  return values.reduce<T | undefined>(
+    (found, value) => (found === undefined || rank(value) < rank(found) ? value : found),
+    undefined,
+  );
+}
+
+/** The worst of the TEMPO and PROB groups at a time, element by element; null when there are none. */
+export function temporaryAt(taf: DecodedTaf, atMs: number): TemporaryConditions | null {
+  const groups = taf.periods.filter((period) => isTemporary(period) && covers(period, atMs));
+  if (groups.length === 0) return null;
+  const states = groups.map(prevailingOf);
+  const wind = worst(
+    states.map((state) => state.wind).filter(({ speedKt }) => speedKt !== null),
+    (value) => -strength(value),
+  );
+  const visibility = worst(
+    states.map((state) => state.visibility).filter(({ visibilitySm }) => visibilitySm !== null),
+    ({ visibilitySm }) => visibilitySm ?? Infinity,
+  );
+  const ceilings = groups.filter(hasCloud).map((group) => group.ceilingFt ?? Infinity);
+  const ceiling = Math.min(...ceilings);
+  const weather = groups.some((group) => group.weather !== null)
+    ? [...new Set(states.flatMap((state) => state.weather))]
+    : undefined;
+  return {
+    ...(wind && { wind }),
+    ...(visibility && { visibility }),
+    ...(ceilings.length > 0 && { ceilingFt: ceiling === Infinity ? null : ceiling }),
+    ...(weather && { weather }),
+  };
+}
+
+/** The times within a window at which any of the TAFs changes, with the window's own start and end. */
+export function changeTimes(tafs: readonly DecodedTaf[], fromMs: number, toMs: number): number[] {
+  const times = tafs
+    .flatMap((taf) => taf.periods)
+    .flatMap(({ fromUtc, toUtc, changeCompleteUtc }) => [fromUtc, toUtc, changeCompleteUtc])
+    .flatMap((time) => (time ? [Date.parse(time)] : []))
+    .filter((time) => time > fromMs && time < toMs);
+  return [...new Set([fromMs, ...times, toMs])].sort((first, second) => first - second);
+}

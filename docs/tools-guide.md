@@ -22,7 +22,7 @@ Latest METAR and current TAF from NOAA's Aviation Weather Center (aviationweathe
 Returns `{ icao, station, metar, metarHistory, taf, notes, source }`.
 
 - `metar`: `raw`, `observedAtUtc`, `directionDeg`, `isVariable`, `speedKt`, `gustKt`, `visibilitySm`, `isOrMore` (for "10+"), `temperatureC`, `dewpointC`, `altimeterHpa`, `verticalVisibilityFt`, `weather`, `clouds` (`cover`, `baseFt`, `cloudType`), `ceilingFt` (lowest BKN/OVC layer or vertical visibility, 14 CFR 1.1) and `flightCategory` (AC 00-45H).
-- `taf`: `raw`, issue and validity times, and `periods` (`fromUtc`, `toUtc`, `changeIndicator`, `probabilityPct`, the same wind and visibility fields, `verticalVisibilityFt`, `weather`, `clouds`, `ceilingFt`, `windShearHeightFt`).
+- `taf`: `raw`, issue and validity times, and `periods` (`fromUtc`, `toUtc`, `changeIndicator`, `changeCompleteUtc` (BECMG only: when the change is complete), `probabilityPct`, the same wind and visibility fields, `verticalVisibilityFt`, `weather`, `clouds`, `ceilingFt`, `windShearHeightFt`).
 - Fails only when the station has neither report; a missing one is named in `notes`.
 
 ```ts
@@ -192,6 +192,48 @@ Returns `{ icao, station, metar, taf, hazards[] (type, source, description, inte
 
 ```ts
 await handlers.detect_weather_hazards({ icao: "LLBG" });
+```
+
+### `get_briefing_changes`
+
+What changed since an earlier briefing: TAFs, SIGMETs and NOTAMs, plus reports that are missing or overdue. The tool stores nothing. aviationweather.gov gives the TAFs and SIGMETs in force at a past time; NOTAM sources don't, so NOTAMs are compared with the IDs of an earlier answer.
+
+| Parameter         | Type                         | Notes                                                                                              |
+| ----------------- | ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `icaos`           | 1–12 codes                   | Airports                                                                                           |
+| `sinceUtc`        | ISO 8601                     | Time of the earlier briefing, at most 30 days ago                                                  |
+| `firIcaos`        | up to 12 codes?              | FIRs whose NOTAMs are compared too                                                                 |
+| `routePoints`     | points?                      | SIGMETs are looked for along these legs too. Default: `flight.routePoints`, else the airports only |
+| `sigmetRadiusNm`  | default 100                  | Distance from the airports and the route                                                           |
+| `previousNotams`  | `{ icao, ids[], source? }[]` | `notamIds` of an earlier answer. Without it NOTAMs are not compared                                |
+| `flight`          | as in `get_notams`           | New NOTAMs that can't match the flight move to `newDropped` with the reason                        |
+| `preferredSource` | `auto`, `skylink`, …         | As in `get_notams`                                                                                 |
+| `maxResults`      | 1–500, default 50            | New NOTAMs returned, most relevant first; `newCount` counts them all                               |
+
+Returns `{ sinceUtc, checkedAtUtc, hasChanges, changeCounts, tafs, sigmets, notams, notamIds, reportIssues, unavailable, notes, source }`.
+
+- **`hasChanges`** is `true` when anything changed, `false` when everything was compared and nothing did, and `null` when nothing was found but something could not be compared (see `unavailable` and `notes`).
+- **`tafs`**, one per airport: `status`, `isSignificant`, issue times, the hours compared, `differences` and the raw texts.
+  - `status` is `unchanged`, `reissued`, `amended`, `cancelled`, `new`, `missing` (there was one, now there is none), `none` (neither time) or `not_compared` (the source failed).
+  - `differences` lists only what meets the ICAO Annex 3 criteria for amending a TAF (Appendix 5, 1.3), from now to the end of the hours both TAFs cover: `fromUtc`, `toUtc`, `kind` (`prevailing`, or `temporary` for TEMPO and PROB groups), `element` (`wind`, `visibility`, `ceiling`, `weather`), `previous` and `current`. While a BECMG is under way both states are possible, so a difference counts only when no state of one TAF matches a state of the other. Hours only the new TAF covers are in its raw text.
+- **`sigmets.changes`**: `new`; `renewed` (same FIR and hazard within 100 NM of the earlier area, or the same volcano or cyclone: this tool's own rule; `previousRaw` has the earlier one); `ended` (gone before its end time); `expired`. `unchangedCount` counts the rest.
+- **`notams`**: `new` (category, `replacesId`, and `relevance` with a `flight`; no `geo`), `newCount`, `isTruncated`, `newDropped`, `gone` and `comparedIcaos`. `gone` stays empty for a location whose answer is incomplete or came from another source than before.
+- **`notamIds`**: every NOTAM listed now, for the next call. A location that failed keeps its earlier IDs.
+- **`reportIssues`**: a METAR older than 75 minutes, a TAF older than its issue cycle (3 hours when valid under 12 hours, else 6) plus an hour, or none at all. A station may also be closed at that hour, or issue no TAF.
+
+```ts
+const first = await handlers.get_briefing_changes({
+  icaos: ["LLBG", "LGAV"],
+  firIcaos: ["LCCC"],
+  sinceUtc: "2026-12-29T06:00:00Z",
+});
+// Later: what changed since the first check
+await handlers.get_briefing_changes({
+  icaos: ["LLBG", "LGAV"],
+  firIcaos: ["LCCC"],
+  sinceUtc: first.data.checkedAtUtc,
+  previousNotams: first.data.notamIds,
+});
 ```
 
 ### `generate_weather_charts`

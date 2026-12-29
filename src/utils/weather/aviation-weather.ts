@@ -48,6 +48,7 @@ const metarRecord = z.object({
 const tafPeriodRecord = z.object({
   timeFrom: z.number(),
   timeTo: z.number(),
+  timeBec: nullableNumber,
   fcstChange: z.string().nullish(),
   probability: nullableNumber,
   wdir: windDirection,
@@ -122,6 +123,8 @@ export interface TafPeriod extends Wind, Visibility {
   toUtc: string;
   /** null for the base forecast; FM, BECMG, TEMPO or PROB otherwise. */
   changeIndicator: string | null;
+  /** BECMG only: when the change is complete; it happens at some time between fromUtc and this. */
+  changeCompleteUtc: string | null;
   probabilityPct: number | null;
   windShearHeightFt: number | null;
   verticalVisibilityFt: number | null;
@@ -221,6 +224,7 @@ function decodeTafPeriod(record: RawTafPeriod): TafPeriod {
     fromUtc: isoFromUnix(record.timeFrom),
     toUtc: isoFromUnix(record.timeTo),
     changeIndicator: record.fcstChange ?? null,
+    changeCompleteUtc: record.timeBec ? isoFromUnix(record.timeBec) : null,
     probabilityPct: record.probability ?? null,
     ...decodeWind(record),
     ...decodeVisibility(record.visib),
@@ -257,17 +261,23 @@ export interface MetarReports {
   metars: DecodedMetar[];
 }
 
+/** The `date` parameter for the reports in force at a past time; empty for the current ones. */
+export const dateParameter = (at: Date | undefined): string =>
+  at ? `&date=${encodeURIComponent(`${at.toISOString().slice(0, 19)}Z`)}` : "";
+
+const idList = (icaos: readonly string[]) => encodeURIComponent(icaos.join(","));
+
+/** METAR records of the last `hours` hours, newest first. */
+async function metarRecords(icaos: readonly string[], hours: number): Promise<RawMetar[]> {
+  const path = `metar?ids=${idList(icaos)}&format=json&hours=${String(hours)}`;
+  const records = z.array(metarRecord).parse(await getAviationWeatherJson(path));
+  return [...records].sort((first, second) => second.obsTime - first.obsTime);
+}
+
 /** METARs of the last `hours` hours (1-24), newest first. Empty when the station has none. */
 export async function fetchMetars(icao: string, hours = 1): Promise<MetarReports> {
-  const records = z
-    .array(metarRecord)
-    .parse(
-      await getAviationWeatherJson(
-        `metar?ids=${encodeURIComponent(icao)}&format=json&hours=${String(hours)}`,
-      ),
-    );
-  const sorted = [...records].sort((first, second) => second.obsTime - first.obsTime);
-  const newest = sorted[0];
+  const records = await metarRecords([icao], hours);
+  const newest = records[0];
   const station: StationInfo | null = newest
     ? {
         icao: newest.icaoId,
@@ -280,16 +290,19 @@ export async function fetchMetars(icao: string, hours = 1): Promise<MetarReports
             : Math.round(newest.elev * FT_PER_M),
       }
     : null;
-  return { station, metars: sorted.map(decodeMetar) };
+  return { station, metars: records.map(decodeMetar) };
 }
 
-/** The current TAF, or null when the station has none. */
-export async function fetchTaf(icao: string): Promise<DecodedTaf | null> {
-  const records = z
-    .array(tafRecord)
-    .parse(await getAviationWeatherJson(`taf?ids=${encodeURIComponent(icao)}&format=json`));
-  const taf = records[0];
-  if (!taf) return null;
+/** The newest METAR of each airport in the last `hours` hours, by ICAO code, in one request. */
+export async function fetchLatestMetars(
+  icaos: readonly string[],
+  hours: number,
+): Promise<Map<string, DecodedMetar>> {
+  const oldestFirst = (await metarRecords(icaos, hours)).reverse();
+  return new Map(oldestFirst.map((record) => [record.icaoId, decodeMetar(record)]));
+}
+
+function decodeTaf(taf: z.infer<typeof tafRecord>): DecodedTaf {
   return {
     raw: taf.rawTAF,
     issuedAtUtc: new Date(taf.issueTime).toISOString(),
@@ -299,50 +312,21 @@ export async function fetchTaf(icao: string): Promise<DecodedTaf | null> {
   };
 }
 
-/** Raw METAR and TAF text with their times, for callers that read the raw reports. */
-export interface RawWeatherReports {
-  metar: string;
-  metarObsTime: number | null;
-  metarReportTime: string | null;
-  metarReceiptTime: string | null;
-  taf: string;
-  tafIssueTime: string | null;
-  tafValidTimeFrom: number | null;
-  tafValidTimeTo: number | null;
-}
-
-const NO_METAR = "No METAR data available";
-const NO_TAF = "No TAF data available";
-
-const unixSeconds = (iso: string) => Date.parse(iso) / 1000;
-
-function rawMetar(metar: DecodedMetar | undefined) {
-  return {
-    metar: metar?.raw ?? NO_METAR,
-    metarObsTime: metar ? unixSeconds(metar.observedAtUtc) : null,
-    metarReportTime: metar?.reportedAtUtc ?? null,
-    metarReceiptTime: metar?.receivedAtUtc ?? null,
-  };
-}
-
-function rawTaf(taf: DecodedTaf | null) {
-  return {
-    taf: taf?.raw ?? NO_TAF,
-    tafIssueTime: taf?.issuedAtUtc ?? null,
-    tafValidTimeFrom: taf ? unixSeconds(taf.validFromUtc) : null,
-    tafValidTimeTo: taf ? unixSeconds(taf.validToUtc) : null,
-  };
-}
-
 /**
- * Latest raw METAR and TAF for an airport. A report that is missing or fails to load comes back as
- * "No METAR data available" / "No TAF data available", so callers can always show something.
+ * The TAF of each airport by ICAO code, in one request: the current one, or the one in force at
+ * `at` (the source keeps 30 days). Airports without a TAF are left out.
  */
-export async function getWeatherData(icaoCode: string): Promise<RawWeatherReports> {
-  if (!/^[A-Za-z0-9]{3,4}$/.test(icaoCode)) throw new Error("Valid ICAO code is required");
-  const icao = icaoCode.toUpperCase();
-  const [metarResult, tafResult] = await Promise.allSettled([fetchMetars(icao), fetchTaf(icao)]);
-  const metar = metarResult.status === "fulfilled" ? metarResult.value.metars[0] : undefined;
-  const taf = tafResult.status === "fulfilled" ? tafResult.value : null;
-  return { ...rawMetar(metar), ...rawTaf(taf) };
+export async function fetchTafs(
+  icaos: readonly string[],
+  at?: Date,
+): Promise<Map<string, DecodedTaf>> {
+  const path = `taf?ids=${idList(icaos)}&format=json${dateParameter(at)}`;
+  const records = z.array(tafRecord).parse(await getAviationWeatherJson(path));
+  // Reversed, so that an airport's first record wins if it has two.
+  return new Map(records.reverse().map((record) => [record.icaoId, decodeTaf(record)]));
+}
+
+/** The current TAF, or null when the station has none. */
+export async function fetchTaf(icao: string): Promise<DecodedTaf | null> {
+  return [...(await fetchTafs([icao])).values()][0] ?? null;
 }

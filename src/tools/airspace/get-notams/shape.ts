@@ -100,9 +100,18 @@ function shapeNotes(counts: Counts, options: ShapeOptions, order: string): strin
 
 /** Sorted by relevance with a flight, by category when capped, else in source order. */
 function ordered(notams: CategorizedNotam[], hasFlight: boolean, isCapped: boolean) {
-  if (hasFlight) return [...notams].sort((a, b) => byRelevance(a, b) || byPriority(a, b));
+  if (hasFlight) return [...notams].sort(byImportance);
   return isCapped ? [...notams].sort(byPriority) : notams;
 }
+
+/** Most relevant first, then by category and start time. */
+export const byImportance = (a: CategorizedNotam, b: CategorizedNotam): number =>
+  byRelevance(a, b) || byPriority(a, b);
+
+export const categorized = (notam: Notam): CategorizedNotam => ({
+  ...notam,
+  category: notamCategory(notam),
+});
 
 /** Categorizes every NOTAM, then applies the flight filter, the caller's categories, cap and compact form. */
 export function shapeNotams(
@@ -110,7 +119,7 @@ export function shapeNotams(
   options: ShapeOptions,
   flight: FlightContext | null = null,
 ): ShapedNotams {
-  const all = notams.map((notam) => ({ ...notam, category: notamCategory(notam) }));
+  const all = notams.map(categorized);
   const {
     kept: candidates,
     notes: flightNotes,

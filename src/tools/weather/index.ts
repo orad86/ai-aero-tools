@@ -8,4 +8,5 @@ export * from "./get-winds-aloft";
 export * from "./analyze-sigwx-charts";
 export * from "./get-weather-chart";
 export * from "./detect-weather-hazards";
+export * from "./get-briefing-changes";
 export * from "./generate-weather-charts";

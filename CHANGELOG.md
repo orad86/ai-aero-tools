@@ -2,6 +2,17 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.23] - 2026-12-29
+
+### Added
+
+- `get_briefing_changes`: what changed since an earlier briefing. TAFs and SIGMETs are compared with those in force at `sinceUtc`, which aviationweather.gov still has for 30 days, so nothing is stored; NOTAMs are compared with the `notamIds` of an earlier answer. TAF differences are those that meet the ICAO Annex 3 criteria for amending a TAF. SIGMETs are `new`, `renewed`, `ended` or `expired`. Missing and overdue METARs and TAFs are in `reportIssues`, and what could not be compared makes `hasChanges` null, never false ([#73](https://github.com/orad86/ai-aero-tools/issues/73)).
+- `get_metar_taf`: a BECMG period gives `changeCompleteUtc`, the time by which its change is complete.
+
+### Fixed
+
+- US SIGMETs whose top is only in the source's second altitude field ("BLW 050") had `topFt` null.
+
 ## [3.1.22] - 2026-12-29
 
 ### Added

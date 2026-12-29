@@ -113,17 +113,18 @@ function endOfPeriod(untilMs: number | undefined): number {
   return Math.ceil(until / DAY_MS) * DAY_MS;
 }
 
-/** NOTAMs for an airport or FIR from now to the end of the day of `untilMs` (default tomorrow). Throws without NOTAMIFY_API_KEY or on failure. */
+/** NOTAMs for an airport or FIR from now to the end of the day of `untilMs` (default tomorrow); `isCacheSkipped` asks Notamify even when a cached answer exists. Throws without NOTAMIFY_API_KEY or on failure. */
 export async function fetchNotamifyNotams(
   icaoCode: string,
   untilMs?: number,
+  { isCacheSkipped = false }: { isCacheSkipped?: boolean } = {},
 ): Promise<NotamifyAnswer> {
   const query = { icao: icaoCode.trim().toUpperCase(), untilMs: endOfPeriod(untilMs) };
   const apiKey = process.env.NOTAMIFY_API_KEY;
   if (!apiKey) throw new Error("NOTAMIFY_API_KEY is not set");
   const untilDay = new Date(query.untilMs).toISOString().slice(0, 10);
   const cacheKey = `notam:v3:${query.icao}:${untilDay}`;
-  const cached = await getCached<NotamifyNotam[]>(cacheKey);
+  const cached = isCacheSkipped ? null : await getCached<NotamifyNotam[]>(cacheKey);
   if (cached) return { notams: cached, feedProblem: null };
   try {
     const answer = await fetchFromNotamify(query, apiKey);

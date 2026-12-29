@@ -73,7 +73,7 @@ describe("HTTP MCP server", () => {
     );
 
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(55);
+    expect(tools).toHaveLength(56);
 
     const result = await client.callTool({
       name: "calculate_e6b",
@@ -111,7 +111,7 @@ describe("HTTP MCP server", () => {
     expect(JSON.parse(health.body)).toMatchObject({
       status: "ok",
       name: "ai-aero-tools",
-      tools: 55,
+      tools: 56,
     });
   });
 

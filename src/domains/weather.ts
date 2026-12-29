@@ -9,6 +9,7 @@ export {
   analyzeSigwxChartsTool,
   getWeatherChartTool,
   detectWeatherHazardsTool,
+  getBriefingChangesTool,
   generateWeatherChartsTool,
 } from "../tools/weather";
 export { generateFlightBriefingTool } from "../tools/documents";

@@ -41,23 +41,23 @@ export interface FilteredNotams {
 const marginsNote = (flight: NotamFlightInput): string =>
   `Margins used (this tool's own, not a published rule; change them in flight): ${String(flight.corridorNm)} NM either side of the route, ${String(flight.verticalMarginFt)} ft above and below cruise, ${String(flight.timeMarginMin)} min before and after each passing time (at a constant ground speed), and every level up to cruise within ${String(flight.terminalRadiusNm)} NM of the airports and on a direct line to each alternate.`;
 
-const coverageNote = (icao: string): string =>
+export const coverageNote = (icao: string): string =>
   `This covers only what the source returned for ${icao}, not the whole route: call again for each other airport and each FIR the flight crosses.`;
 
-/** Resolves the flight's airports; `icao`, when it is an airport, counts as one of them. */
+/** Resolves the flight's airports; those of `icaos` that are airports count as such too. */
 export async function flightContext(
-  icao: string,
+  icaos: readonly string[],
   flight: NotamFlightInput,
 ): Promise<FlightContext> {
   const listed = new Set(flight.airportIcaos);
   const airports: FlightAirport[] = [];
   const unknown: string[] = [];
-  for (const code of new Set([...listed, icao])) {
+  for (const code of new Set([...listed, ...icaos])) {
     const airport = await findBundledAirport(code);
     if (airport) airports.push(airport);
     else if (listed.has(code)) unknown.push(code);
   }
-  const isAdded = !listed.has(icao) && airports.some((airport) => airport.icao === icao);
+  const added = airports.map((airport) => airport.icao).filter((code) => !listed.has(code));
   const path = buildFlightPath({
     ...flight,
     airports,
@@ -68,9 +68,12 @@ export async function flightContext(
     path,
     airportIcaos: new Set([...listed, ...airports.map((airport) => airport.icao)]),
     notes: [
-      coverageNote(icao),
       marginsNote(flight),
-      ...(isAdded ? [`${icao} is treated as one of the flight's airports.`] : []),
+      ...(added.length > 0
+        ? [
+            `${added.join(", ")} ${added.length === 1 ? "is treated as one" : "are treated as some"} of the flight's airports.`,
+          ]
+        : []),
       ...(unknown.length > 0
         ? [
             `No position for ${unknown.join(", ")} in the bundled airport data: their own NOTAMs are kept, but the airspace around them is checked only where the route passes or ends.`,

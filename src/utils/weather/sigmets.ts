@@ -5,7 +5,7 @@
 import { z } from "zod";
 
 import { distanceNm, intermediatePoint, normalizeLongitude, type GeoPoint } from "../geodesy";
-import { getAviationWeatherJson } from "./aviation-weather";
+import { dateParameter, getAviationWeatherJson } from "./aviation-weather";
 
 const NM_PER_DEGREE_LATITUDE = 60;
 
@@ -54,6 +54,7 @@ const usRecord = z.object({
   severity: optionalNumber,
   altitudeLow1: optionalNumber,
   altitudeHi1: optionalNumber,
+  altitudeHi2: optionalNumber,
   validTimeFrom: z.number(),
   validTimeTo: z.number(),
   rawAirSigmet: optionalText,
@@ -79,6 +80,12 @@ function fromInternational(record: z.infer<typeof internationalRecord>): Sigmet 
   };
 }
 
+/** The higher of the two tops; a SIGMET "BLW 050" fills only the second. */
+function usTopFt({ altitudeHi1, altitudeHi2 }: z.infer<typeof usRecord>): number | null {
+  if (altitudeHi1 == null || altitudeHi2 == null) return altitudeHi1 ?? altitudeHi2 ?? null;
+  return Math.max(altitudeHi1, altitudeHi2);
+}
+
 function fromUs(record: z.infer<typeof usRecord>): Sigmet {
   return {
     format: "us",
@@ -86,7 +93,7 @@ function fromUs(record: z.infer<typeof usRecord>): Sigmet {
     hazard: record.hazard ?? "UNKNOWN",
     qualifier: null,
     baseFt: record.altitudeLow1 ?? null,
-    topFt: record.altitudeHi1 ?? null,
+    topFt: usTopFt(record),
     validFromUtc: isoFromUnix(record.validTimeFrom),
     validToUtc: isoFromUnix(record.validTimeTo),
     raw: record.rawAirSigmet ?? "",
@@ -102,15 +109,28 @@ function parseEach<T>(records: unknown[], schema: z.ZodType<T>): T[] {
   });
 }
 
-/** All SIGMETs in force at `now`. Throws only when both lists fail to load. */
-export async function fetchCurrentSigmets(now: Date = new Date()): Promise<Sigmet[]> {
+export interface SigmetLists {
+  sigmets: Sigmet[];
+  /** Lists that failed to load, with the reason: their SIGMETs are missing from `sigmets`. */
+  failures: { format: Sigmet["format"]; reason: string }[];
+}
+
+const failuresOf = (format: Sigmet["format"], result: PromiseSettledResult<unknown>) =>
+  result.status === "rejected"
+    ? [
+        {
+          format,
+          reason: String(result.reason instanceof Error ? result.reason.message : result.reason),
+        },
+      ]
+    : [];
+
+/** The SIGMETs in force now, or at the past time `at` (the source keeps 30 days). Never throws. */
+export async function fetchSigmetLists(at?: Date): Promise<SigmetLists> {
   const [international, us] = await Promise.allSettled([
-    getAviationWeatherJson("isigmet?format=json"),
-    getAviationWeatherJson("airsigmet?format=json"),
+    getAviationWeatherJson(`isigmet?format=json${dateParameter(at)}`),
+    getAviationWeatherJson(`airsigmet?format=json${dateParameter(at)}`),
   ]);
-  if (international.status === "rejected" && us.status === "rejected") {
-    throw new Error(`SIGMETs unavailable: ${String(international.reason)}; ${String(us.reason)}`);
-  }
   const sigmets = [
     ...(international.status === "fulfilled"
       ? parseEach(international.value, internationalRecord).map(fromInternational)
@@ -121,10 +141,22 @@ export async function fetchCurrentSigmets(now: Date = new Date()): Promise<Sigme
           .map(fromUs)
       : []),
   ];
-  const nowMs = now.getTime();
-  return sigmets.filter(
-    (sigmet) => Date.parse(sigmet.validFromUtc) <= nowMs && nowMs <= Date.parse(sigmet.validToUtc),
-  );
+  const atMs = (at ?? new Date()).getTime();
+  return {
+    sigmets: sigmets.filter(
+      (sigmet) => Date.parse(sigmet.validFromUtc) <= atMs && atMs <= Date.parse(sigmet.validToUtc),
+    ),
+    failures: [...failuresOf("international", international), ...failuresOf("us", us)],
+  };
+}
+
+/** All SIGMETs in force now. Throws only when both lists fail to load. */
+export async function fetchCurrentSigmets(): Promise<Sigmet[]> {
+  const { sigmets, failures } = await fetchSigmetLists();
+  if (failures.length === 2) {
+    throw new Error(`SIGMETs unavailable: ${failures.map(({ reason }) => reason).join("; ")}`);
+  }
+  return sigmets;
 }
 
 /**

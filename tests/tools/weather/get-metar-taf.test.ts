@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getMetarTafTool } from "../../../src/tools/weather";
-import { getWeatherData } from "../../../src/utils/weather/aviation-weather";
+import { getWeatherData } from "../../../src/utils/weather/raw-reports";
 import { stubFetch } from "../../helpers/stub-fetch";
 import { metarRecord, NOW_S, tafPeriod, tafRecord } from "./fixtures";
 

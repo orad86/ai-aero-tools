@@ -35,6 +35,7 @@ export const REVIEWED_TOOLS: readonly string[] = [
   "analyze_sigwx_charts",
   "get_weather_chart",
   "detect_weather_hazards",
+  "get_briefing_changes",
   "generate_weather_charts",
   // navigation (R4)
   "get_waypoint",
