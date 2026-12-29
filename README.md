@@ -51,6 +51,12 @@ Then ask, for example: _"What are the METAR and TAF for LLBG, and what is the cr
 
 More clients, the tool filters, keys and troubleshooting: [docs/mcp.md](docs/mcp.md). Ready-made configs: [examples/mcp/](examples/mcp/).
 
+### Try it on Glama
+
+[![ai-aero-tools MCP server](https://glama.ai/mcp/servers/orad86/ai-aero-tools/badges/score.svg)](https://glama.ai/mcp/servers/orad86/ai-aero-tools)
+
+See every tool and its quality score on the [ai-aero-tools page on Glama](https://glama.ai/mcp/servers/orad86/ai-aero-tools), or test the server online with [MCP Inspector](https://glama.ai/mcp/inspector) before you install it.
+
 ### Library
 
 ```bash
