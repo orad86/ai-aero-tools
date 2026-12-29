@@ -1,7 +1,16 @@
-// Output control for get_notams: filter by category, cap the count, compact each NOTAM.
+// Output control for get_notams: filter by flight and category, cap the count, compact each NOTAM.
 // Counts are always taken over the whole set, so an agent knows what it skipped.
 
 import { notamCategory, type NotamCategory } from "../../../utils/notam/notam-category";
+import type { NotamRelevance } from "../../../utils/notam/notam-relevance";
+import {
+  byRelevance,
+  filterByFlight,
+  type DroppedNotam,
+  type FilteredNotams,
+  type FlightContext,
+  type RelevanceCounts,
+} from "./flight-filter";
 import type { Notam } from "./normalize";
 import type { GetNotamsInput } from "./schema";
 
@@ -14,7 +23,12 @@ const CATEGORY_ORDER: Record<NotamCategory, number> = {
   informational: 2,
 };
 
-export type CategorizedNotam = Notam & { category: NotamCategory };
+export type CategorizedNotam = Notam & {
+  category: NotamCategory;
+  /** With flight only: how it bears on the flight, and why. */
+  relevance?: NotamRelevance;
+  reason?: string;
+};
 /** A NOTAM without geo and with its text cut to COMPACT_TEXT_CHARS. */
 export type CompactNotam = Omit<CategorizedNotam, "geo"> & { isTextTruncated: boolean };
 
@@ -25,9 +39,14 @@ export interface ShapedNotams {
   totalCount: number;
   countsByCategory: CategoryCounts;
   isTruncated: boolean;
+  /** With flight only: the NOTAMs that can't match it. */
+  dropped?: DroppedNotam[];
+  /** With flight only: the NOTAMs not dropped, before categories and maxResults. */
+  countsByRelevance?: RelevanceCounts;
   notes: string[];
 }
 
+type UnfilteredNotams = Pick<FilteredNotams, "kept" | "notes">;
 type ShapeOptions = Pick<GetNotamsInput, "categories" | "maxResults" | "compact">;
 
 const timeOf = (iso: string | null): number | null => (iso ? Date.parse(iso) : null);
@@ -52,21 +71,23 @@ function countByCategory(notams: CategorizedNotam[]): CategoryCounts {
 }
 
 interface Counts {
-  total: number;
+  /** NOTAMs before categories: all of them, or those the flight filter kept. */
+  candidates: number;
   matched: number;
   returned: number;
 }
 
-function shapeNotes({ total: totalCount, matched, returned }: Counts, options: ShapeOptions) {
+function shapeNotes(counts: Counts, options: ShapeOptions, order: string): string[] {
+  const { candidates, matched, returned } = counts;
   const notes: string[] = [];
-  if (options.categories && matched < totalCount) {
+  if (options.categories && matched < candidates) {
     notes.push(
-      `${String(matched)} of ${String(totalCount)} NOTAMs match categories ${options.categories.join(", ")}; countsByCategory covers all ${String(totalCount)}.`,
+      `${String(matched)} of ${String(candidates)} NOTAMs match categories ${options.categories.join(", ")}; countsByCategory covers every NOTAM the source returned.`,
     );
   }
   if (returned < matched) {
     notes.push(
-      `Showing the first ${String(returned)} of ${String(matched)} (critical first, then by start time): raise maxResults or narrow categories to see the rest.`,
+      `Showing the first ${String(returned)} of ${String(matched)} (${order}): raise maxResults or narrow categories to see the rest.`,
     );
   }
   if (options.compact) {
@@ -77,22 +98,39 @@ function shapeNotes({ total: totalCount, matched, returned }: Counts, options: S
   return notes;
 }
 
-/** Categorizes every NOTAM, then applies the caller's filters, cap and compact form. */
-export function shapeNotams(notams: Notam[], options: ShapeOptions): ShapedNotams {
+/** Sorted by relevance with a flight, by category when capped, else in source order. */
+function ordered(notams: CategorizedNotam[], hasFlight: boolean, isCapped: boolean) {
+  if (hasFlight) return [...notams].sort((a, b) => byRelevance(a, b) || byPriority(a, b));
+  return isCapped ? [...notams].sort(byPriority) : notams;
+}
+
+/** Categorizes every NOTAM, then applies the flight filter, the caller's categories, cap and compact form. */
+export function shapeNotams(
+  notams: Notam[],
+  options: ShapeOptions,
+  flight: FlightContext | null = null,
+): ShapedNotams {
   const all = notams.map((notam) => ({ ...notam, category: notamCategory(notam) }));
+  const {
+    kept: candidates,
+    notes: flightNotes,
+    ...flightFields
+  }: UnfilteredNotams | FilteredNotams = flight
+    ? filterByFlight(all, flight)
+    : { kept: all, notes: [] };
   const { categories, maxResults } = options;
-  const matched = categories ? all.filter((notam) => categories.includes(notam.category)) : all;
-  const isTruncated = maxResults !== undefined && matched.length > maxResults;
-  const kept =
-    maxResults === undefined ? matched : [...matched].sort(byPriority).slice(0, maxResults);
+  const matched = categories
+    ? candidates.filter((notam) => categories.includes(notam.category))
+    : candidates;
+  const kept = ordered(matched, flight !== null, maxResults !== undefined).slice(0, maxResults);
+  const counts = { candidates: candidates.length, matched: matched.length, returned: kept.length };
+  const order = flight ? "most relevant first" : "critical first, then by start time";
   return {
     notams: options.compact ? kept.map(compactOf) : kept,
     totalCount: all.length,
     countsByCategory: countByCategory(all),
-    isTruncated,
-    notes: shapeNotes(
-      { total: all.length, matched: matched.length, returned: kept.length },
-      options,
-    ),
+    isTruncated: kept.length < matched.length,
+    ...flightFields,
+    notes: [...flightNotes, ...shapeNotes(counts, options, order)],
   };
 }

@@ -2,6 +2,16 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.20] - 2026-12-29
+
+### Added
+
+- `get_notams`: optional `flight` (airports, route, times, cruise altitude). NOTAMs whose time, position or level can't match the flight move to `dropped` with the reason; the rest come most relevant first, each with its `relevance` and `reason`. What can't be read (a sunrise-to-sunset schedule, a missing position) is kept and marked `not_ruled_out`. The margins are the tool's own and can be changed. Without `flight` the answer is unchanged ([#71](https://github.com/orad86/ai-aero-tools/issues/71)).
+
+### Fixed
+
+- Notamify answers held only the first 30 NOTAMs of a location, without saying so. All pages are now read, up to 300 NOTAMs, and a longer list is flagged in `isPossiblyIncomplete` and `notes` ([#70](https://github.com/orad86/ai-aero-tools/issues/70)).
+
 ## [3.1.19] - 2026-12-29
 
 ### Added

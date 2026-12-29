@@ -5,6 +5,12 @@
 
 import { fetchNotamifyNotams } from "../../../utils/notam-api";
 import { fetchSkylinkNotams, SKYLINK_KEY_ENV } from "../../../utils/notam/skylink";
+import {
+  flightContext,
+  type DroppedNotam,
+  type FlightContext,
+  type RelevanceCounts,
+} from "./flight-filter";
 import { fromNotamify, fromSkylink, type Notam } from "./normalize";
 import type { GetNotamsInput } from "./schema";
 import {
@@ -28,6 +34,10 @@ export interface NotamsResult {
   /** True when maxResults left matching NOTAMs out. */
   isTruncated: boolean;
   notams: CategorizedNotam[] | CompactNotam[];
+  /** With flight only: NOTAMs that can't match it, each with the reason. */
+  dropped?: DroppedNotam[];
+  /** With flight only: the NOTAMs not dropped, before categories and maxResults. */
+  countsByRelevance?: RelevanceCounts;
   /** NOTAMs may be missing: a stale or unavailable feed, or a failed source and an empty fallback. */
   isPossiblyIncomplete: boolean;
   notes: string[];
@@ -42,9 +52,10 @@ interface Fetched {
 interface Source {
   name: SourceName;
   keyEnv: string;
-  fetch: (icao: string) => Promise<Fetched>;
-  /** A limit of every answer from this source. */
-  limitNote?: string;
+  /** NOTAMs from now to at least `untilMs` (default: what the source gives without a period). */
+  fetch: (icao: string, untilMs?: number) => Promise<Fetched>;
+  /** A limit of this source's answers. */
+  limitNote?: (untilMs?: number) => string;
 }
 
 const SKYLINK: Source = {
@@ -58,12 +69,12 @@ const SKYLINK: Source = {
 const NOTAMIFY: Source = {
   name: "Notamify",
   keyEnv: "NOTAMIFY_API_KEY",
-  fetch: async (icao) => {
-    const { notams, feedProblem } = await fetchNotamifyNotams(icao);
+  fetch: async (icao, untilMs) => {
+    const { notams, feedProblem } = await fetchNotamifyNotams(icao, untilMs);
     return { notams: notams.map(fromNotamify), feedProblem };
   },
-  limitNote:
-    "Notamify is asked for today and tomorrow only: NOTAMs that start later are not in this list.",
+  limitNote: (untilMs) =>
+    `Notamify is asked for ${untilMs === undefined ? "today and tomorrow" : "NOTAMs up to the end of the flight"} only: NOTAMs that start later are not in this list.`,
 };
 
 /** The sources with a key, the preferred one first. */
@@ -106,11 +117,16 @@ interface Answer extends Fetched {
 const CHECK_OFFICIAL = "check an official source before flight.";
 const CHECK_OFFICE = "check an official NOTAM office";
 
+interface Request {
+  input: GetNotamsInput;
+  flight: FlightContext | null;
+}
+
 /** The tool's result; `isFallback` when an earlier source gave nothing usable. */
-function result(input: GetNotamsInput, answer: Answer, isFallback: boolean): NotamsResult {
+function result({ input, flight }: Request, answer: Answer, isFallback: boolean): NotamsResult {
   const { source, feedProblem } = answer;
   const isEmptyFallback = isFallback && answer.notams.length === 0;
-  const { notams, notes: shapeNotes, ...counts } = shapeNotams(answer.notams, input);
+  const { notams, notes: shapeNotes, ...counts } = shapeNotams(answer.notams, input, flight);
   const notes = [
     ...answer.notes,
     ...(feedProblem ? [`${feedProblem}: NOTAMs may be missing, ${CHECK_OFFICIAL}`] : []),
@@ -119,7 +135,7 @@ function result(input: GetNotamsInput, answer: Answer, isFallback: boolean): Not
           `The fallback found none, which may mean missing data rather than no NOTAMs: ${CHECK_OFFICIAL}`,
         ]
       : []),
-    ...(source.limitNote ? [source.limitNote] : []),
+    ...(source.limitNote ? [source.limitNote(flight?.path.period.toMs)] : []),
     ...upcomingNote(notams),
     ...otherLocationNote(input.icao, notams),
     ...shapeNotes,
@@ -137,9 +153,9 @@ function result(input: GetNotamsInput, answer: Answer, isFallback: boolean): Not
 
 type Attempt = { fetched: Fetched } | { failure: string };
 
-async function attempt(source: Source, icao: string): Promise<Attempt> {
+async function attempt(source: Source, { input, flight }: Request): Promise<Attempt> {
   try {
-    return { fetched: await source.fetch(icao) };
+    return { fetched: await source.fetch(input.icao, flight?.path.period.toMs) };
   } catch (error) {
     return { failure: reasonOf(error) };
   }
@@ -151,16 +167,17 @@ function shortfall(tried: Attempt): string | null {
   return tried.fetched.notams.length === 0 ? tried.fetched.feedProblem : null;
 }
 
-/** NOTAMs in force and upcoming for the location, from the first configured source that answers. */
+/** NOTAMs in force and upcoming for the location, from the first configured source that answers; filtered by the flight when one is given. */
 export async function getNotams(input: GetNotamsInput): Promise<NotamsResult> {
   const { icao, preferredSource } = input;
   const [first, second] = configuredSources(preferredSource);
   if (!first) throw new Error("No NOTAM source is configured");
-  const primary = await attempt(first, icao);
+  const request = { input, flight: input.flight ? await flightContext(icao, input.flight) : null };
+  const primary = await attempt(first, request);
   const problem = shortfall(primary);
   const ownResult = (notes: string[]) =>
     "fetched" in primary
-      ? result(input, { source: first, ...primary.fetched, notes }, false)
+      ? result(request, { source: first, ...primary.fetched, notes }, false)
       : null;
   if (problem === null || !second) {
     const own = ownResult([]);
@@ -169,10 +186,10 @@ export async function getNotams(input: GetNotamsInput): Promise<NotamsResult> {
       `${first.name} gave no NOTAMs for ${icao}: ${problem ?? ""}. Try again later or ${CHECK_OFFICE}.`,
     );
   }
-  const fallback = await attempt(second, icao);
+  const fallback = await attempt(second, request);
   if ("fetched" in fallback) {
     const notes = [`${first.name} failed (${problem}); these come from ${second.name}.`];
-    return result(input, { source: second, ...fallback.fetched, notes }, true);
+    return result(request, { source: second, ...fallback.fetched, notes }, true);
   }
   const own = ownResult([`${second.name} failed too (${fallback.failure}).`]);
   if (own) return own;

@@ -941,7 +941,7 @@ Example:
 
 ### `get_notams`
 
-Get the NOTAMs in force and upcoming for an airport or FIR/UIR by ICAO code (e.g. LLBG, LLLL). Needs SKYLINK_NOTAM_API_KEY (SkyLink, FAA SWIM feed: worldwide where the FAA receives them, strongest in the US) or NOTAMIFY_API_KEY; with both, the second is the fallback. An airport answer from SkyLink includes its FIR's NOTAMs (see each NOTAM's location). Returns notams[] with id, location, qcode, category (critical, operational or informational, from the ICAO NOTAM code), startUtc, endUtc, isPermanent, isUpcoming (not started yet), schedule (active hours or days), text, summary (Notamify only) and geo (centre, radius, polygon and altitude bounds parsed from the Q-line and text), plus the source and isPossiblyIncomplete (stale feed or failed source), and totalCount and countsByCategory of the whole set. Busy airports and FIRs return hundreds: categories, maxResults (critical first; isTruncated) and compact (no geo, text cut to 200 characters) shrink the answer. Pairs well with: get_airport, render_notam_map.
+Get the NOTAMs in force and upcoming for an airport or FIR/UIR by ICAO code (e.g. LLBG, LLLL). Needs SKYLINK_NOTAM_API_KEY (SkyLink, FAA SWIM feed: worldwide where the FAA receives them, strongest in the US) or NOTAMIFY_API_KEY; with both, the second is the fallback. An airport answer from SkyLink includes its FIR's NOTAMs (see each NOTAM's location). Returns notams[] with id, location, qcode, category (critical, operational or informational, from the ICAO NOTAM code), startUtc, endUtc, isPermanent, isUpcoming (not started yet), schedule (active hours or days), text, summary (Notamify only) and geo (centre, radius, polygon and altitude bounds parsed from the Q-line and text), plus the source and isPossiblyIncomplete (stale feed or failed source), and totalCount and countsByCategory of the whole set. For one flight, give flight (airports, routePoints, times, cruiseAltitudeFt): NOTAMs whose time, position or level can't match move to dropped[] with the reason; the rest carry relevance (airport_outage, affects_route, not_ruled_out, other) and reason, most relevant first. One location per call: also call for each other airport and each FIR crossed. Busy airports and FIRs return hundreds: categories, maxResults (critical first; isTruncated) and compact (no geo, text cut to 200 characters) shrink the answer. Pairs well with: get_airport, find_enroute_route, render_notam_map.
 
 - **Requires:** `SKYLINK_NOTAM_API_KEY` or `NOTAMIFY_API_KEY`
 - **Optional:** `AERO_CACHE_DYNAMODB_TABLE`
@@ -951,8 +951,21 @@ Get the NOTAMs in force and upcoming for an airport or FIR/UIR by ICAO code (e.g
 |---|---|---|---|---|
 | `icao` | string `^[A-Za-z0-9]{4}$` | yes |  | ICAO location: an airport (e.g. LLBG, KJFK) or an FIR/UIR (e.g. LLLL, EHAA, EDUU) |
 | `preferredSource` | `"auto"` \| `"skylink"` \| `"notamify"` |  | `"auto"` | Source to try first when both have a key; the other is tried if it fails. auto = skylink first. A source without its key is skipped |
+| `flight` | object |  |  | Filter by this flight: NOTAMs whose time, position or level can't match it move to dropped[] with the reason; the rest come most relevant first. Default: no filter |
+| `flight.airportIcaos` | string `^[A-Za-z0-9]{4}$`[] 1–12 items | yes |  | Departure, destination and alternates; their own NOTAMs are filtered on time only |
+| `flight.routePoints` | object[] 2–500 items | yes |  | Route from departure to destination, in order (at least 2 points) |
+| `flight.routePoints[].latitude` | number -90–90 | yes |  | Latitude, decimal degrees (-90 to 90) |
+| `flight.routePoints[].longitude` | number -180–180 | yes |  | Longitude, decimal degrees (-180 to 180) |
+| `flight.routePoints[].identifier` | string 1–12 chars |  |  | Waypoint or airport identifier, e.g. LLBG |
+| `flight.departureTimeUtc` | string (date-time) | yes |  | Departure time, e.g. 2026-12-30T05:00:00Z, ISO 8601 UTC |
+| `flight.arrivalTimeUtc` | string (date-time) | yes |  | Arrival time at the destination, e.g. 2026-12-30T07:10:00Z, ISO 8601 UTC |
+| `flight.cruiseAltitudeFt` | number 0–60000 | yes |  | Planned cruise altitude, feet, e.g. 36000 |
+| `flight.corridorNm` | number 0–500 |  | `25` | Distance either side of the route that counts, NM |
+| `flight.verticalMarginFt` | number 0–60000 |  | `2000` | Margin above and below the cruise altitude, feet |
+| `flight.timeMarginMin` | number 0–1440 |  | `60` | Margin before and after each passing time, minutes |
+| `flight.terminalRadiusNm` | number 0–500 |  | `150` | Around the airports, every level from the ground to cruise counts within this radius, NM |
 | `categories` | (`"critical"` \| `"operational"` \| `"informational"`)[] 1–3 items |  |  | Keep only these categories (from the ICAO NOTAM code): critical = runway, aerodrome, ILS or navaid out of use; informational = checklists; operational = the rest. Default: all |
-| `maxResults` | integer 1–500 |  |  | Most NOTAMs to return, critical first, then operational, then informational, each by start time. Default: all |
+| `maxResults` | integer 1–500 |  |  | Most NOTAMs to return, critical first, then operational, then informational, each by start time; with flight, most relevant first. Default: all |
 | `compact` | boolean |  | `false` | Omit geo and cut text to its first 200 characters, for busy airports and FIRs. Not for render_notam_map, which needs geo |
 
 Example:

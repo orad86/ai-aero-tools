@@ -43,6 +43,10 @@
     "src/tools/utilities/**",
     "src/tools/visualization/**",
     "src/utils/notam/notam-category.ts",
+    "src/utils/notam/notam-schedule.ts",
+    "src/utils/notam/notam-extent.ts",
+    "src/utils/notam/notam-relevance.ts",
+    "src/utils/notam/flight-path.ts",
     "src/utils/map-tiles.ts"
   ]
 }

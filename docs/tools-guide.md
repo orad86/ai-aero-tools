@@ -631,22 +631,31 @@ Returns `{ origin, radiusNm, airports, totalFound, notes, metadata }`. Each airp
 NOTAMs in force and upcoming for an airport or FIR/UIR. Needs a key: SkyLink (`SKYLINK_NOTAM_API_KEY`) or Notamify (`NOTAMIFY_API_KEY`). Only sources with a key are tried; with both, the second is the fallback of the first. Without either, the tool fails and names both keys.
 
 - **SkyLink** (`GET https://data.skylinkapi.com/v3.1/notams/{icao}?include_future=true`, key in `x-api-key`) relays the FAA SWIM NOTAM feed: international NOTAMs that reach the FAA system, so coverage is strongest in the US and may miss some notices elsewhere. An airport query also returns the NOTAMs of its FIR (LLBG brings LLLL's, EGLL brings EGTT's); a note says how many, and each NOTAM's `location` tells them apart. A FIR query (`LLLL`, `EGTT`, `KZNY`) returns the FIR's own. Expired NOTAMs are never returned. When SkyLink reports its feed as stale or unavailable, the answer is flagged; if it is also empty, Notamify is asked. Answers are cached 5 minutes in memory, as SkyLink recommends, so repeated calls do not spend the quota. The free plan allows 2 requests per second: requests start at least 550 ms apart in one process (a 12-airport briefing waits about 7 s for its NOTAMs), and one answered HTTP 429 is tried once more.
-- **Notamify** (`api.notamify.com`) returns the location's NOTAMs for today and tomorrow only (a note says so), with a plain-language summary; answers are cached in the optional DynamoDB cache.
+- **Notamify** (`api.notamify.com`) is asked for the NOTAMs of today and tomorrow, or up to the end of the `flight` when one is given (a note says so), with a plain-language summary. It sends 30 per page; up to 10 pages are read, and a longer list is flagged as possibly incomplete; answers are cached in the optional DynamoDB cache.
 
 US domestic NOTAMs have no Q-line, so their `qcode` and `geo` are null.
 
-| Parameter         | Type                                                | Notes                                                                                 |
-| ----------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `icao`            | 4 letters/digits                                    | Airport (`LLBG`) or FIR (`LLLL`)                                                      |
-| `preferredSource` | `auto` \| `skylink` \| `notamify`, default `auto`   | Tried first when both keys are set; `auto` = SkyLink                                  |
-| `categories`      | (`critical` \| `operational` \| `informational`)[]? | Keep only these; default all                                                          |
-| `maxResults`      | 1–500?                                              | Cap the list: critical, then operational, then informational, each by start time      |
-| `compact`         | boolean, default `false`                            | Omit `geo` and cut `text` to 200 characters (`isTextTruncated`); not for the map tool |
+| Parameter         | Type                                                | Notes                                                                                                                |
+| ----------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `icao`            | 4 letters/digits                                    | Airport (`LLBG`) or FIR (`LLLL`)                                                                                     |
+| `preferredSource` | `auto` \| `skylink` \| `notamify`, default `auto`   | Tried first when both keys are set; `auto` = SkyLink                                                                 |
+| `flight`          | object?                                             | Filter by one flight, below; default no filter                                                                       |
+| `categories`      | (`critical` \| `operational` \| `informational`)[]? | Keep only these; default all                                                                                         |
+| `maxResults`      | 1–500?                                              | Cap the list: critical, then operational, then informational, each by start time; with `flight`, most relevant first |
+| `compact`         | boolean, default `false`                            | Omit `geo` and cut `text` to 200 characters (`isTextTruncated`); not for the map tool                                |
 
 Returns `{ icao, source, count, totalCount, countsByCategory, isTruncated, notams, isPossiblyIncomplete, notes }`. Each NOTAM: `id`, `location`, `qcode`, `category`, `startUtc`, `endUtc` (null when permanent), `isPermanent`, `isEndEstimated`, `isUpcoming` (not started yet; a note counts them), `schedule` (the D) hours or days it is active, as written; null when none), `text` (full ICAO text), `summary` (Notamify's plain-language excerpt; null from SkyLink) and `geo` (centre, radius, polygon and altitude bounds from the Q-line and E) text). `isPossiblyIncomplete` is true when the feed is stale or unavailable, or the preferred source failed and the fallback found none.
 
 - **Categories** are those of the briefing and `render_notam_map` (`notamCategory`, from the ICAO NOTAM Code of Doc 8126; see `generate_flight_briefing`): a runway, movement area, aerodrome, rescue service, fuel, ILS or navaid out of use is `critical`, checklists are `informational`, the rest `operational`.
-- **Shrinking a large answer**: a busy airport or FIR (LHBP with LHCC, EGLL with EGTT) can return hundreds of NOTAMs, more than a chat client reads. `categories`, `maxResults` and `compact` cut it down. `count` is what is returned; `totalCount` and `countsByCategory` always cover everything the source returned, so the agent knows what it left out, and a note says what was removed. Without these inputs every NOTAM is returned, in source order. The list is sorted only when `maxResults` is given.
+- **Filtering by a flight**: `flight` takes `airportIcaos` (departure, destination, alternates), `routePoints` (departure to destination), `departureTimeUtc`, `arrivalTimeUtc` and `cruiseAltitudeFt`. A NOTAM is dropped only when its time, position or level can't match the flight:
+  - **Time**: B) to C) and the D) schedule against the time the flight passes, interpolated at a constant ground speed. An estimated end counts as no end. Schedules read are daily hours, H24, weekdays and `EXC` weekdays; others (sunrise to sunset, dates) are kept as `not_ruled_out`.
+  - **Position**: the Q-line circle and the areas in E) against the route. A missing radius (999) is not a position, so the NOTAM is kept.
+  - **Level**: F) and G) first, then the Q-line, against cruise. Near the airports, and on a direct line to each alternate, every level up to cruise counts.
+  - NOTAMs filed for one of the flight's airports are dropped on time only, never on position or level.
+  - Margins, all of them this tool's own and not a published rule: `corridorNm` 25, `verticalMarginFt` 2000, `timeMarginMin` 60, `terminalRadiusNm` 150. The notes repeat the values used.
+- **Output with a flight**: each NOTAM has `relevance` and a one-line `reason`, in this order: `airport_outage` (critical category, at one of the airports), `affects_route` (airspace, navaid, GNSS, restriction or warning on the way), `not_ruled_out` (its times or position could not be read: read it yourself), `other`. `dropped[]` lists the rest as `{ id, location, reason }`, and `countsByRelevance` counts those kept. Every NOTAM the source returned is in one or the other, before `categories` and `maxResults` cut the list. Ankara (LTAC) for an LLBG–LTAC flight at 36,000 ft on 2026-12-30: 76 of 233 kept.
+- **One location per call**: the answer covers only the location asked for. Call again for each other airport and each FIR the flight crosses (an OFP or flight plan lists them); this tool has no FIR boundaries and does not know which are missing.
+- **Shrinking a large answer**: a busy airport or FIR (LHBP with LHCC, EGLL with EGTT) can return hundreds of NOTAMs, more than a chat client reads. `categories`, `maxResults` and `compact` cut it down. `count` is what is returned; `totalCount` and `countsByCategory` always cover everything the source returned, so the agent knows what it left out, and a note says what was removed. Without these inputs every NOTAM is returned, in source order. The list is sorted only when `maxResults` or `flight` is given.
 
 ```ts
 const { notams } = (await handlers.get_notams({ icao: "LLBG" })).data;
@@ -660,6 +669,23 @@ const { data } = await handlers.get_notams({
   compact: true,
 });
 // data.countsByCategory counts every NOTAM the source returned; data.isTruncated says the cap cut some.
+
+// What matters to one flight.
+const forFlight = await handlers.get_notams({
+  icao: "LTAC",
+  flight: {
+    airportIcaos: ["LLBG", "LTAC", "LTAI"],
+    routePoints: [
+      { latitude: 32.01, longitude: 34.89 },
+      { latitude: 36.0, longitude: 33.5 },
+      { latitude: 40.13, longitude: 33.0 },
+    ],
+    departureTimeUtc: "2026-12-30T05:00:00Z",
+    arrivalTimeUtc: "2026-12-30T07:00:00Z",
+    cruiseAltitudeFt: 36000,
+  },
+});
+// forFlight.data.notams[0].relevance, .reason; forFlight.data.dropped
 ```
 
 ### `get_airport_traffic`
