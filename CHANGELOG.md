@@ -11,6 +11,7 @@ All notable changes to `ai-aero-tools` are documented here. The project follows 
 ### Fixed
 
 - `docs/mcp.md` and `docs/architecture.md` said 52 tools; there are 58.
+- [ROADMAP.md](ROADMAP.md) lists the NOTAM filter, the briefing changes, the assumption check and the forecast accuracy as working.
 
 ## [3.1.27] - 2026-12-29
 

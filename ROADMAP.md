@@ -14,17 +14,17 @@ _This project is not affiliated with or endorsed by ForeFlight. ForeFlight is a 
 
 The parts already connect: `generate_flight_briefing` builds the whole briefing from the aircraft type, date, time and route. A briefing is only as good as its weakest figure, so this table is our to-do list.
 
-| Step                        | Today                                                                                                                        | What is missing                                                                                  |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| **1. Route**                | Airway routes on every continent, North Atlantic tracks, countries to avoid                                                  | Current data. The main airway snapshot is from May 2026 and can't be updated                     |
-| **2. Airports and runways** | Position, runways and frequencies                                                                                            | Over 1,400 airports are missing from our bundled list                                            |
-| **3. Weather**              | METAR, TAF, forecast winds, SIGMETs, icing, significant weather charts                                                       | How reliable a forecast has been ([#79](https://github.com/orad86/ai-aero-tools/issues/79))      |
-| **4. NOTAMs**               | Worldwide, with a key; sorted by importance                                                                                  | Only those that matter to this flight ([#71](https://github.com/orad86/ai-aero-tools/issues/71)) |
-| **5. Aircraft performance** | Unless you give your own figures: a typical cruise fuel flow for many types, and the same 1,500 ft/min climb for all of them | Climb, cruise and descent figures from the manual                                                |
-| **6. Takeoff and landing**  | Runway in use, wind components, density altitude                                                                             | Takeoff and landing distance                                                                     |
-| **7. Weight and balance**   | Full calculation with an envelope chart                                                                                      | Verified figures: 4 aircraft are checked, 24 are typical                                         |
-| **8. Fuel and alternates**  | Trip, contingency, alternate and reserve fuel; US and ICAO/EASA fuel policies; diversions, point of no return                | Better input from step 5                                                                         |
-| **9. Briefing**             | One printable document, which lists what is missing or unverified                                                            | What changed since you last read it ([#73](https://github.com/orad86/ai-aero-tools/issues/73))   |
+| Step                        | Today                                                                                                                                                    | What is missing                                                              |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| **1. Route**                | Airway routes on every continent, North Atlantic tracks, countries to avoid                                                                              | Current data. The main airway snapshot is from May 2026 and can't be updated |
+| **2. Airports and runways** | Position, runways and frequencies                                                                                                                        | Over 1,400 airports are missing from our bundled list                        |
+| **3. Weather**              | METAR, TAF, forecast winds, SIGMETs, icing, significant weather charts; how far day-ahead wind forecasts have been off at an airport                     | How reliable ceiling and visibility forecasts have been                      |
+| **4. NOTAMs**               | Worldwide, with a key; sorted by importance and filtered to one flight                                                                                   | The same filter in the briefing document                                     |
+| **5. Aircraft performance** | Unless you give your own figures: a typical cruise fuel flow for many types, and the same 1,500 ft/min climb for all of them                             | Climb, cruise and descent figures from the manual                            |
+| **6. Takeoff and landing**  | Runway in use, wind components, density altitude                                                                                                         | Takeoff and landing distance                                                 |
+| **7. Weight and balance**   | Full calculation with an envelope chart                                                                                                                  | Verified figures: 4 aircraft are checked, 24 are typical                     |
+| **8. Fuel and alternates**  | Trip, contingency, alternate and reserve fuel; US and ICAO/EASA fuel policies; diversions, point of no return                                            | Better input from step 5                                                     |
+| **9. Briefing**             | One printable document, which lists what is missing or unverified; what changed since you last read it, and whether what the plan depends on still holds | —                                                                            |
 
 ### Two test flights
 
@@ -63,11 +63,14 @@ In December 2026 we tested 435 airport pairs in 11 regions. 12 had no airway rou
 
 ### 4. Briefings you can act on
 
-- NOTAMs filtered to your route, time and level ([#71](https://github.com/orad86/ai-aero-tools/issues/71)), and shorter lists for busy airports ([#41](https://github.com/orad86/ai-aero-tools/issues/41))
-- What changed since the last briefing ([#73](https://github.com/orad86/ai-aero-tools/issues/73))
-- Whether the assumptions behind the plan still hold ([#75](https://github.com/orad86/ai-aero-tools/issues/75))
+Working today:
 
-These four have an open pull request. Reviews are welcome.
+- NOTAMs filtered to your route, time and level, and shorter lists for busy airports (`get_notams`)
+- What changed since the last briefing (`get_briefing_changes`)
+- Whether the assumptions behind the plan still hold (`check_plan_assumptions`)
+- An [agent skill](skills/aero-tools/SKILL.md) that uses them to watch a flight, cross-check an operational flight plan and argue against a plan
+
+Next: the same NOTAM filter in `generate_flight_briefing`.
 
 ### Later
 
