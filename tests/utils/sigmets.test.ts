@@ -15,6 +15,25 @@ const square = (south: number, west: number, sizeDeg: number) => [
 ];
 
 describe("SIGMET geometry", () => {
+  it("does not put an area on the far side of the world on the route", () => {
+    // New York to Miami, and a SIGMET over China: 180 degrees of longitude away (issue 68).
+    const china = square(28, 88, 21).map((corner) => ({
+      ...corner,
+      latitude: Math.min(corner.latitude, 33),
+    }));
+    const offFlorida = { latitude: 30.78, longitude: -78.36 };
+    expect(distanceToAreaNm(offFlorida, china)).toBeGreaterThan(5000);
+    expect(distanceToAreaNm({ latitude: 30, longitude: 100 }, china)).toBe(0);
+  });
+
+  it("keeps an area across the antimeridian in one piece, seen from either side", () => {
+    const area = square(-40, 175, 10);
+    for (const longitude of [178, -178]) {
+      expect(distanceToAreaNm({ latitude: -35, longitude }, area)).toBe(0);
+    }
+    expect(distanceToAreaNm({ latitude: -35, longitude: 0 }, area)).toBeGreaterThan(5000);
+  });
+
   it("is 0 inside the area and the distance to the nearest edge outside it", () => {
     const area = square(30, 30, 2);
     expect(distanceToAreaNm({ latitude: 31, longitude: 31 }, area)).toBe(0);

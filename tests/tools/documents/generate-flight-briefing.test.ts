@@ -540,6 +540,18 @@ describe("generate_flight_briefing", () => {
     expect(data.formattedHtml).not.toContain("No NOTAMs in force");
   });
 
+  it("does not say that nothing is upcoming when Notamify was asked for two days only", async () => {
+    const data = await brief({
+      notams: [
+        { icao: "LLHZ", source: "Notamify", notams: [] },
+        { icao: "LLHA", source: "SkyLink", notams: [] },
+      ],
+    });
+    expect(data.formattedHtml).toContain("No NOTAMs for today and tomorrow (given (Notamify))");
+    expect(data.formattedHtml).toContain("cover today and tomorrow only");
+    expect(data.formattedHtml).toContain("No NOTAMs in force or upcoming (given (SkyLink))");
+  });
+
   it("marks a NOTAM that has not started with its start time", async () => {
     const closure = notam("A0740/26", "QFALC", "A0740/26 NOTAMN E) AD CLSD DUE WIP.");
     const data = await brief({

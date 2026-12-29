@@ -89,6 +89,24 @@ export function initialCourseDeg(from: Position, to: Position): number {
   return (Math.atan2(y, x) / RAD + 360) % 360;
 }
 
+/** The point a fraction of the way along the great circle. */
+export function alongTrack(from: Position, to: Position, fraction: number): Position {
+  const angle = distanceNm(from, to) / 3440.065;
+  const [a, b] = [Math.sin((1 - fraction) * angle), Math.sin(fraction * angle)].map(
+    (part) => part / Math.sin(angle),
+  ) as [number, number];
+  const [lat1, lon1, lat2, lon2] = [from[0], from[1], to[0], to[1]].map((d) => d * RAD) as [
+    number,
+    number,
+    number,
+    number,
+  ];
+  const x = a * Math.cos(lat1) * Math.cos(lon1) + b * Math.cos(lat2) * Math.cos(lon2);
+  const y = a * Math.cos(lat1) * Math.sin(lon1) + b * Math.cos(lat2) * Math.sin(lon2);
+  const z = a * Math.sin(lat1) + b * Math.sin(lat2);
+  return [Math.atan2(z, Math.hypot(x, y)) / RAD, Math.atan2(y, x) / RAD];
+}
+
 /** Point of equal time, distance from departure: D x H / (O + H). */
 export function equalTimeNm(totalNm: number, onwardKt: number, homeKt: number): number {
   return (totalNm * homeKt) / (onwardKt + homeKt);

@@ -13,7 +13,7 @@ export interface CheckResult {
   detail: string;
 }
 
-const callTool: ToolCaller = async (tool, args) => {
+export const callTool: ToolCaller = async (tool, args) => {
   const handler = handlers[tool];
   if (!handler) throw new Error(`no tool ${tool}`);
   const result = await handler(args);

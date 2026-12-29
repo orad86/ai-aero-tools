@@ -9,6 +9,21 @@ Aviation tools for AI agents: 55 tools for weather, NOTAMs, routing, airports, a
 - **Library** with the tools in OpenAI function-calling format, adapters for the Anthropic Messages API and MCP, and a handler for each tool.
 - **No key needed** for any tool but `get_notams`, which needs a SkyLink or Notamify key (without one, the briefing leaves its NOTAM section out with a note). The chart tools return the chart images for your model to read; an API Ninjas key is an optional upgrade.
 
+## When it helps
+
+Measured with one model (`gpt-6.2-sol`) on ten complete preflight briefings of 12 or 13 items each:
+
+|                      | No tools  | Web search and code | ai-aero-tools |
+| -------------------- | --------- | ------------------- | ------------- |
+| Whole briefing right | 0 of 10   | 0 of 10             | 10 of 10      |
+| Items right          | 26 of 123 | 84 of 123           | 123 of 123    |
+| Cost per briefing    | $0.007    | $0.37               | $0.08         |
+
+- **Use it** when an agent needs several current facts at once, or a forecast wind to calculate time and fuel with.
+- **You may not need it** for a single weather report, where web search does about as well, or for formulas and US rules, which the model got right with no tools.
+
+One run on flights chosen by the author. Method, limits and what was corrected: [bench/README.md](bench/README.md#when-are-the-tools-useful).
+
 ## Quick start
 
 ### MCP: Claude Desktop, Cursor and other clients

@@ -2,19 +2,39 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
-## [3.1.19] - 2026-12-29
+## [3.1.21] - 2026-12-29
 
 ### Added
 
 - `get_notams`: optional `categories` (`critical` / `operational` / `informational`, from the ICAO NOTAM code, as in the briefing and `render_notam_map`), `maxResults` (critical first, then by start time; `isTruncated`) and `compact` (no `geo`, `text` cut to 200 characters with `isTextTruncated`), so a busy airport or FIR (LHBP) fits in a chat client. Each NOTAM now carries its `category`, and the result its `totalCount` and `countsByCategory` over the whole set, filtered or not. Without the new inputs the NOTAMs returned are unchanged ([#41](https://github.com/orad86/ai-aero-tools/issues/41)).
 
-## [3.1.16] - 2026-12-29
+## [3.1.20] - 2026-12-29
 
 ### Fixed
 
 - `get_notams` and the briefing include NOTAMs that have not started yet. SkyLink leaves them out unless asked, so an airport closure next month was missing without a word ([#66](https://github.com/orad86/ai-aero-tools/issues/66)). Each NOTAM now says whether it `isUpcoming` and gives its D) `schedule`; the briefing heads it "UPCOMING, from" and its start time.
 - `get_notams` reports a stale or unavailable SkyLink feed in `isPossiblyIncomplete` and `notes`, and asks Notamify when that feed returned nothing. Before, it read as "no NOTAMs".
 - `get_notams` says when the list comes from Notamify, which is asked for today and tomorrow only.
+- The briefing says when its NOTAMs come from Notamify and so cover today and tomorrow only.
+
+## [3.1.19] - 2026-12-29
+
+### Fixed
+
+- `analyze_sigwx_charts` and `detect_weather_hazards` no longer report a SIGMET from the far side of the world as being on the route. An area about 180 degrees of longitude away was measured as 0 NM: a SIGMET over China showed up on New York to Miami ([#68](https://github.com/orad86/ai-aero-tools/issues/68)).
+
+## [3.1.18] - 2026-12-29
+
+### Added
+
+- Benchmark: complete preflight briefings for ten flights, with 12 or 13 items each from the FAA standard briefing, graded item by item and as a whole ([#62](https://github.com/orad86/ai-aero-tools/issues/62)). `npm run bench:briefing:check` checks the answer key against the tools for free. The package itself is unchanged.
+- Benchmark: briefing results, and a table of when the tools help and when they do not, in [bench/README.md](bench/README.md#when-are-the-tools-useful).
+
+## [3.1.17] - 2026-12-29
+
+### Fixed
+
+- One dropped request no longer costs a report. Requests to aviationweather.gov and Open-Meteo and chart downloads are tried a second time after a connection error, a timeout or HTTP 429, 502, 503 or 504 ([#64](https://github.com/orad86/ai-aero-tools/issues/64)). Before, only Open-Meteo requests were, and only after HTTP 429 or 503.
 
 ## [3.1.15] - 2026-12-25
 

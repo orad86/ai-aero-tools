@@ -6,7 +6,9 @@ import type { Expected, Position } from "./types";
 const BASE = "https://aviationweather.gov/api/data";
 const FEET_PER_METRE = 3.28084;
 
-/** Reads JSON, trying three times: a dropped connection would otherwise waste a paid answer. */
+const TRIES = 8;
+
+/** Reads JSON, trying several times: a dropped connection would otherwise waste a paid answer. */
 export async function fetchJson(url: string, retryDelayMs = 1000): Promise<unknown> {
   for (let attempt = 1; ; attempt += 1) {
     try {
@@ -15,8 +17,8 @@ export async function fetchJson(url: string, retryDelayMs = 1000): Promise<unkno
         throw new Error(`${new URL(url).host} answered HTTP ${String(response.status)}`);
       return await response.json();
     } catch (error) {
-      if (attempt === 3) throw error;
-      await new Promise((resolve) => setTimeout(resolve, retryDelayMs * attempt));
+      if (attempt === TRIES) throw error;
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
     }
   }
 }
