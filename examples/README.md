@@ -32,6 +32,27 @@ ANTHROPIC_API_KEY=... npx tsx --tsconfig examples/tsconfig.json examples/anthrop
 
 Both loops answer every tool call, pass errors back to the model as tool results, and stop after 20 turns.
 
+## Python MCP client
+
+[python/client.py](python/client.py) connects to the stdio server with the official
+[MCP Python SDK](https://py.sdk.modelcontextprotocol.io/), lists the tools, and calls
+`calculate_e6b` for a wind-correction calculation. It needs Python 3.11+, Node.js 22+
+and `npx`; no model or API key is used.
+
+From the repository root, create an isolated environment and run it:
+
+```bash
+python -m venv .venv
+. .venv/bin/activate                 # Windows PowerShell: .\.venv\Scripts\Activate.ps1
+python -m pip install -r examples/python/requirements.txt
+python -m unittest discover -s examples/python -p 'test_*.py'
+python examples/python/client.py
+```
+
+The client starts `npx -y ai-aero-tools` as a child process and closes it when the
+connection ends. The Python dependency is pinned so the example uses the tested
+MCP SDK API.
+
 ## MCP client configs
 
 | File                                               | Client                                                                            |

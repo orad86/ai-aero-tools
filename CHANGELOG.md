@@ -2,6 +2,12 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+
+- A keyless Python MCP client example using the official MCP Python SDK, including tool listing, a wind-correction call and readable error handling ([#87](https://github.com/orad86/ai-aero-tools/issues/87)).
+
 ## [3.1.22] - 2026-12-29
 
 ### Added
