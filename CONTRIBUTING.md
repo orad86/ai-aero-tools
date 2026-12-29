@@ -4,6 +4,8 @@ Pull requests are welcome: bug fixes, new tools, better data, clearer docs. For 
 
 By contributing you agree that your contribution is licensed under the project's MIT License (inbound = outbound). There is no CLA.
 
+New here? The [roadmap](ROADMAP.md) shows where the project is going, and the [good first issues](https://github.com/orad86/ai-aero-tools/labels/good%20first%20issue) are small, self-contained places to start. No code needed: [plan a flight you know and compare the briefing](https://github.com/orad86/ai-aero-tools/issues/80).
+
 ## Setup
 
 ```bash
