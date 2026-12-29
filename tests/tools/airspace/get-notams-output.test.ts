@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { skylinkMock } = vi.hoisted(() => ({ skylinkMock: vi.fn() }));
 vi.mock("../../../src/utils/notam-api", () => ({
   NOTAMIFY_HOST: "api.notamify.com",
-  getNotams: vi.fn(),
+  fetchNotamifyNotams: vi.fn(),
 }));
 vi.mock("../../../src/utils/notam/skylink", () => ({
   SKYLINK_HOST: "data.skylinkapi.com",

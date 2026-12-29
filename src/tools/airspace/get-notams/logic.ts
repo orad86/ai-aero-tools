@@ -3,7 +3,7 @@
 // fallback of the first, also when the first answers nothing from a stale or unavailable feed.
 // An answer that may lack NOTAMs is flagged, since "not fetched" must not read as "none".
 
-import { getNotams as fetchNotamify } from "../../../utils/notam-api";
+import { fetchNotamifyNotams } from "../../../utils/notam-api";
 import { fetchSkylinkNotams, SKYLINK_KEY_ENV } from "../../../utils/notam/skylink";
 import { fromNotamify, fromSkylink, type Notam } from "./normalize";
 import type { GetNotamsInput } from "./schema";
@@ -58,10 +58,10 @@ const SKYLINK: Source = {
 const NOTAMIFY: Source = {
   name: "Notamify",
   keyEnv: "NOTAMIFY_API_KEY",
-  fetch: async (icao) => ({
-    notams: (await fetchNotamify(icao)).map(fromNotamify),
-    feedProblem: null,
-  }),
+  fetch: async (icao) => {
+    const { notams, feedProblem } = await fetchNotamifyNotams(icao);
+    return { notams: notams.map(fromNotamify), feedProblem };
+  },
   limitNote:
     "Notamify is asked for today and tomorrow only: NOTAMs that start later are not in this list.",
 };
