@@ -2,7 +2,7 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
-## [3.1.23] - 2026-12-29
+## [3.1.24] - 2026-12-29
 
 ### Added
 
@@ -13,7 +13,7 @@ All notable changes to `ai-aero-tools` are documented here. The project follows 
 
 - US SIGMETs whose top is only in the source's second altitude field ("BLW 050") had `topFt` null.
 
-## [3.1.22] - 2026-12-29
+## [3.1.23] - 2026-12-29
 
 ### Added
 
@@ -23,11 +23,17 @@ All notable changes to `ai-aero-tools` are documented here. The project follows 
 
 - Notamify answers held only the first 30 NOTAMs of a location, without saying so. All pages are now read, up to 300 NOTAMs, and a longer list is flagged in `isPossiblyIncomplete` and `notes` ([#70](https://github.com/orad86/ai-aero-tools/issues/70)).
 
-## [3.1.21] - 2026-12-29
+## [3.1.22] - 2026-12-29
 
 ### Added
 
 - `get_notams`: optional `categories` (`critical` / `operational` / `informational`, from the ICAO NOTAM code, as in the briefing and `render_notam_map`), `maxResults` (critical first, then by start time; `isTruncated`) and `compact` (no `geo`, `text` cut to 200 characters with `isTextTruncated`), so a busy airport or FIR (LHBP) fits in a chat client. Each NOTAM now carries its `category`, and the result its `totalCount` and `countsByCategory` over the whole set, filtered or not. Without the new inputs the NOTAMs returned are unchanged ([#41](https://github.com/orad86/ai-aero-tools/issues/41)).
+
+## [3.1.21] - 2026-12-29
+
+### Added
+
+- README: a link to the [Glama listing](https://glama.ai/mcp/servers/orad86/ai-aero-tools), with its score badge, and `glama.json` naming the maintainer ([#77](https://github.com/orad86/ai-aero-tools/issues/77)). The tools are unchanged.
 
 ## [3.1.20] - 2026-12-29
 
