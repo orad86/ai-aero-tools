@@ -1914,7 +1914,7 @@ Example:
 
 ### `check_plan_assumptions`
 
-Checks whether the assumptions behind a flight plan still hold, each with the caller's own limits and time window. Input: assumptions[], each with a type: weather_minima (TAF ceiling and visibility), runway_wind (TAF crosswind and tailwind on a runway), facility_available (no NOTAM against a runway, ILS or navaid), no_sigmet (none on a route at a level) or other (free text, always unknown). Returns results[] with status holds, at_risk (only a TEMPO or PROB group, a variable wind or an unclear NOTAM is against it), broken or unknown (it could not be checked), summary, limits (forecast value and margin) and evidence quoted as issued. No go / no-go verdict. Pairs well with: get_briefing_changes, compare_diversions, get_notams.
+Checks whether the assumptions behind a flight plan still hold, each with the caller's own limits and time window. Input: assumptions[], each with a type: weather_minima (TAF ceiling and visibility), runway_wind (TAF crosswind and tailwind on a runway), facility_available (no NOTAM against a runway, ILS or navaid), no_sigmet (none on a route at a level) or other (free text, always unknown). Returns results[] with status holds, at_risk (a TEMPO or PROB group, a variable wind, or a NOTAM that restricts it: read its text, since a runway open for take-off only is at_risk too), broken or unknown (it could not be checked), summary, limits (the worst forecast value in the window, its margin and the hours it is forecast for; a null value means no ceiling, or visibility of 10 km or more) and evidence quoted as issued. No go / no-go verdict. Pairs well with: get_briefing_changes, compare_diversions, get_notams.
 
 - **Requires:** no key
 - **Optional:** `SKYLINK_NOTAM_API_KEY`, `NOTAMIFY_API_KEY`
@@ -1922,7 +1922,7 @@ Checks whether the assumptions behind a flight plan still hold, each with the ca
 
 | Parameter | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `assumptions` | object[] 1–20 items | yes |  | What the plan depends on, each with its own limits and time. weather_minima: TAF ceiling and visibility; runway_wind: TAF wind on a runway; facility_available: no NOTAM against a runway, ILS or navaid; no_sigmet: none on the route; other: anything else |
+| `assumptions` | object[] 1–20 items | yes |  | What the plan depends on, each with its own limits and time. weather_minima: TAF ceiling and visibility (give one limit or both); runway_wind: TAF crosswind and tailwind on a runway (one limit or both); facility_available: no NOTAM against a runway, ILS or navaid; no_sigmet: none on the route; other: anything else |
 | `assumptions[weather_minima].type` | `"weather_minima"` | yes |  |  |
 | `assumptions[weather_minima].label` | string 1–200 chars |  |  | The assumption in the caller's words, returned with the result |
 | `assumptions[weather_minima].icao` | string `^[A-Za-z0-9]{4}$` | yes |  |  |
