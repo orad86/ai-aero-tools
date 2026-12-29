@@ -255,6 +255,13 @@ A server that holds `SKYLINK_NOTAM_API_KEY`, `NOTAMIFY_API_KEY` or `API_NINJAS_K
 
 The bundled datasets and live sources, with their licences and attribution, are listed in [DATA-SOURCES.md](DATA-SOURCES.md). Some sources limit commercial use (adsb.fi, OpenSky Network, RainViewer, the free Open-Meteo API): check their terms before you build a commercial service on them.
 
+## Roadmap and contributing
+
+The goal: ask any AI assistant to plan a flight, anywhere in the world, and get a complete briefing you can check. [ROADMAP.md](ROADMAP.md) shows what works at each step of a flight and what is missing.
+
+- **Pilots and dispatchers, no code needed:** [plan a flight you know and compare the briefing](https://github.com/orad86/ai-aero-tools/issues/80).
+- **Developers:** pick a [good first issue](https://github.com/orad86/ai-aero-tools/labels/good%20first%20issue).
+
 ## Development
 
 ```bash
