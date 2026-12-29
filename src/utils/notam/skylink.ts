@@ -3,15 +3,17 @@
 // x-api-key header. Without include_future the API leaves out NOTAMs that have not started. The
 // feed is FAA SWIM (international NOTAMs that reach the FAA system), so it is strongest in the US.
 // An airport query also returns the NOTAMs of its FIR; a FIR query returns the FIR's own. Expired
-// NOTAMs are never returned, and an empty list is a normal answer unless source_status says the
-// feed is stale or unavailable. Answers are kept 5 minutes in
+// NOTAMs are never returned. An empty list (source_status no_notams) is also what a code it doesn't
+// know gets (seen 2026-12-29: LLHZ, KRHV and ZZZZ alike, though the FIRs of the first two had NOTAMs),
+// so it is reported as a problem, like a stale or unavailable feed. Answers are kept 5 minutes in
 // memory (the provider recommends 2-5 minute caching) so repeated calls do not spend the quota.
-// The free plan allows 2 requests per second: requests start at least 550 ms apart in this process,
-// and one answered HTTP 429 (another process sharing the key) is tried once more in the next slot.
+// The free plan allows 2 requests per second: requests start at least 550 ms apart in this process.
+// One that fails in passing (connection error, timeout, HTTP 429, 502, 503 or 504) is made once more.
 
 import { z } from "zod";
 
 import { LRUCache } from "../lru-cache";
+import { HttpStatusError, withRetry } from "../retry";
 import { USER_AGENT } from "../user-agent";
 
 export const SKYLINK_HOST = "data.skylinkapi.com";
@@ -45,7 +47,7 @@ export type SkylinkNotam = z.infer<typeof skylinkNotam>;
 
 export interface SkylinkAnswer {
   notams: SkylinkNotam[];
-  /** Why the list may lack NOTAMs (stale or unavailable feed); null when the feed is healthy. */
+  /** Why the list may lack NOTAMs (stale or unavailable feed, empty answer); null when nothing suggests it. */
   feedProblem: string | null;
 }
 
@@ -69,31 +71,48 @@ async function paced<T>(request: () => Promise<T>): Promise<T> {
   return request();
 }
 
-function failure(status: number): Error {
-  if (status === 401) return new Error("SkyLink rejected the API key (HTTP 401)");
-  if (status === 403) return new Error("the SkyLink plan does not include NOTAMs (HTTP 403)");
-  if (status === 429) return new Error("SkyLink rate limit or quota reached (HTTP 429)");
-  return new Error(`SkyLink answered HTTP ${String(status)}`);
+function failure(response: Response): HttpStatusError {
+  const messages: Record<number, string> = {
+    401: "SkyLink rejected the API key (HTTP 401)",
+    403: "the SkyLink plan does not include NOTAMs (HTTP 403)",
+    429: "SkyLink rate limit or quota reached (HTTP 429)",
+  };
+  const { status } = response;
+  return new HttpStatusError(
+    messages[status] ?? `SkyLink answered HTTP ${String(status)}`,
+    response,
+  );
 }
 
-async function get(icao: string, apiKey: string): Promise<Response> {
+async function get(icao: string, apiKey: string): Promise<unknown> {
+  const url = `https://${SKYLINK_HOST}/v3.1/notams/${encodeURIComponent(icao)}?include_future=true`;
+  const response = await fetch(url, {
+    headers: { "x-api-key": apiKey, "User-Agent": USER_AGENT, Accept: "application/json" },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!response.ok) throw failure(response);
+  return response.json();
+}
+
+/** The body, asked for twice at most, or an error that names SkyLink. */
+async function getTwice(icao: string, apiKey: string): Promise<unknown> {
   try {
-    const url = `https://${SKYLINK_HOST}/v3.1/notams/${encodeURIComponent(icao)}?include_future=true`;
-    return await fetch(url, {
-      headers: { "x-api-key": apiKey, "User-Agent": USER_AGENT, Accept: "application/json" },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    return await withRetry(() => paced(() => get(icao, apiKey)));
   } catch (error) {
+    if (error instanceof HttpStatusError) throw error;
     const timedOut = error instanceof Error && error.name === "TimeoutError";
     throw new Error(timedOut ? "SkyLink timed out" : `SkyLink unreachable: ${String(error)}`);
   }
 }
 
-function feedProblemOf(body: z.infer<typeof skylinkResponse>): string | null {
+function feedProblemOf(icao: string, body: z.infer<typeof skylinkResponse>): string | null {
   const status = body.source_status;
-  if (status !== "stale" && status !== "unavailable") return null;
-  const last = body.feed_last_message ? ` (last message ${body.feed_last_message})` : "";
-  return `SkyLink reports its NOTAM feed as ${status}${last}`;
+  if (status === "stale" || status === "unavailable") {
+    const last = body.feed_last_message ? ` (last message ${body.feed_last_message})` : "";
+    return `SkyLink reports its NOTAM feed as ${status}${last}`;
+  }
+  if (body.notams?.length) return null;
+  return `SkyLink returned nothing for ${icao}, not even NOTAMs of a FIR around it, as for a code it doesn't know (ask for the FIR too)`;
 }
 
 /** NOTAMs in force or upcoming for an airport or FIR. Throws without the key or on failure. */
@@ -102,12 +121,8 @@ export async function fetchSkylinkNotams(icao: string): Promise<SkylinkAnswer> {
   if (!apiKey) throw new Error(`${SKYLINK_KEY_ENV} is not set`);
   const cached = cache.get(icao);
   if (cached) return cached;
-  const request = () => paced(() => get(icao, apiKey));
-  let response = await request();
-  if (response.status === 429) response = await request();
-  if (!response.ok) throw failure(response.status);
-  const body = skylinkResponse.parse(await response.json());
-  const answer = { notams: body.notams ?? [], feedProblem: feedProblemOf(body) };
+  const body = skylinkResponse.parse(await getTwice(icao, apiKey));
+  const answer = { notams: body.notams ?? [], feedProblem: feedProblemOf(icao, body) };
   if (!answer.feedProblem) cache.set(icao, answer);
   return answer;
 }

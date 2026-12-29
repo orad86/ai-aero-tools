@@ -16,9 +16,9 @@ export const getNotamsTool = defineTool({
     "with id, location, qcode, category (critical, operational or informational, from the ICAO " +
     "NOTAM code), startUtc, endUtc, isPermanent, isUpcoming (not started yet), " +
     "schedule (active hours or days), text, summary (Notamify only) and geo (centre, radius, polygon and altitude bounds parsed from the Q-line and text), plus the " +
-    "source and isPossiblyIncomplete (stale feed or failed source), and totalCount and countsByCategory of the whole set. " +
+    "source and isPossiblyIncomplete (stale feed, failed source or an empty SkyLink answer), and totalCount and countsByCategory of the whole set. " +
     "For one flight, give flight (airports, routePoints, times, cruiseAltitudeFt): NOTAMs whose time, position or " +
-    "level can't match move to dropped[] with the reason; the rest carry relevance (airport_outage, affects_route, " +
+    "level can't match move to dropped[] with their category and the reason; the rest carry relevance (airport_outage, affects_route, " +
     "not_ruled_out, other) and reason, most relevant first. One location per call: also call for each other airport and each FIR crossed. Busy " +
     "airports and FIRs return hundreds: categories, maxResults (critical first; isTruncated) and " +
     "compact (no geo, text cut to 200 characters) shrink the answer. Pairs well with: get_airport, find_enroute_route, render_notam_map.",
