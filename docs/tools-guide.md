@@ -75,6 +75,28 @@ await handlers.calculate_cloud_base({ temperatureC: 25, dewpointC: 15, fieldElev
 // spread 10 °C → 4,000 ft AGL, 4,140 ft MSL
 ```
 
+### `calculate_rvr_conversion`
+
+Converts between reported meteorological visibility and RVR by ICAO Doc 9365 (Manual of All-Weather Operations) Appendix E, Table E-1: CMV (converted meteorological visibility, a value equivalent to an RVR) = visibility × factor. No network.
+
+| Lighting in operation (`lighting`)                            | Day | Night          |
+| ------------------------------------------------------------- | --- | -------------- |
+| `high_intensity`: high intensity approach and runway lighting | 1.5 | 2.0            |
+| `other`: any other lighting installation                      | 1.0 | 1.5            |
+| `none`                                                        | 1.0 | not applicable |
+
+Give `visibilityM` for `cmvM`, `requiredRvrM` for `minimumVisibilityM` (RVR ÷ factor, rounded up to the metre), or both for `meetsMinimum`. Not permitted (`isConversionPermitted: false`, with `reasons`) for a required RVR below 800 m or with no lighting at night. Every result lists the `conditions` the tool cannot see: not for take-off, and not when RVR is reported ("RVR more than …" does not count as reported). Doc 9365 does not define night; `get_sunrise_sunset` gives civil twilight. Method, examples and validation: [rvr-conversion.md](rvr-conversion.md).
+
+```ts
+await handlers.calculate_rvr_conversion({
+  visibilityM: 1000,
+  requiredRvrM: 1500,
+  lighting: "high_intensity",
+  period: "night",
+});
+// factor 2.0, cmvM 2000, minimumVisibilityM 750, meetsMinimum true
+```
+
 ### `get_winds_aloft`
 
 Forecast wind and temperature at a flight level from NOAA GFS through Open-Meteo. The flight level's ICAO standard-atmosphere pressure is bracketed by two GFS pressure levels and the wind components and temperature are interpolated in ln(p).
@@ -197,7 +219,7 @@ A complete printable pre-flight briefing for a flight given inline (the `flight`
 
 What the caller passes is used as it comes; what it does not pass, the briefing fetches or computes. From the aircraft type, date/time and route alone it plans the nav log, fuel and times, and weight and balance on the type's profile (once `loading` gives the people, baggage and fuel), as the original ai-aero-tools did:
 
-- **Weather and NOTAMs**: the `get_metar_taf` / `get_notams` output when given, else fetched per airport (departure, destination, alternates, and up to 8 en-route alternates from the flight's Field 18 `RALT/`, e.g. `RALT/EINN BIKF CYQX`; ZZZZ and names without a code skipped). A failed fetch goes into that airport's `notes`, printed in its block; the briefing still renders. An empty NOTAM list that may be incomplete reads "No NOTAMs found …; the list may be incomplete", never "No NOTAMs in force".
+- **Weather and NOTAMs**: the `get_metar_taf` / `get_notams` output when given, else fetched per airport (departure, destination, alternates, and up to 8 en-route alternates from the flight's Field 18 `RALT/`, e.g. `RALT/EINN BIKF CYQX`; ZZZZ and names without a code skipped). A failed fetch goes into that airport's `notes`, printed in its block; the briefing still renders. An empty NOTAM list that may be incomplete reads "No NOTAMs found …; the list may be incomplete", never "No NOTAMs in force or upcoming". A NOTAM that has not started yet is headed "UPCOMING, from" and its start time.
 - **Navigation log**: `navLog` when given, else planned from the flight: `routeString` expanded from the bundled data (airways into their fixes, Item 15 coordinates read; speed/level changes, `DCT` and SID/STAR names skipped, and a point not in the data skipped with a note), `cruiseLevel` (`F`, `A`, `S`, `M`; not `VFR`), `cruiseTasKt` (or `cruiseMach` at the forecast temperature), and GFS winds and temperatures (`get_winds_aloft`'s source) along the route and at the alternate (up to 19 route points when they lie no more than 150 NM apart on average; otherwise a position about every 150 NM, at most 59, fetched 20 at a time, one request after another), at FL050, 100, 180, 240 and 300 below the cruise level, the cruise level and the alternate's level, interpolated by altitude; each leg flown in the forecast nearest its midpoint. Without winds (a forecast more than 16 days ahead, or the fetch failed after one retry on HTTP 429 or 503) it is planned in still air, with a note on the page; a level that fails alone is replaced by the nearest one, with a note. Every figure in `performance` is used as given: the cruise power setting (`powerSetting` label, `tasKt`, `fuelFlowPph`; its TAS replaces the flight's filed speed for planning, with a note when they differ), climb (`tasKt`, `rateFpm`, `fuelFlowPph`), descent (`tasKt`, `rateFpm` or `angleDeg`, `fuelFlowPph`), step climbs (`cruiseSegments`, as `generate_nav_log` takes them; their levels' winds are fetched too) and airport elevations. A level change in the route string (`DOGAL/N0490F370`) without `cruiseSegments` is planned at `cruiseLevel` throughout, with a note and a `missingData` item. For the rest the original tool's defaults stand in, each named in a "Defaults used" note and in `missingData`: 1,500 fpm climb at 75 % of cruise TAS (85 % above 300 kt), descent on a 3° path at 90 % (95 %), climb fuel 1.3 × and descent fuel 0.5 × cruise, elevations from aviationweather.gov (0 ft when unknown). The alternate is flown direct at `fuelPlan.alternateCruiseLevel`, or by default at about 100 ft per nm of the alternate leg (at least 3,000 ft, never above the cruise level), named in a note and in `missingData`. When a leg is too short to climb and descend at its level, the alternate is planned lower; failing that the alternate, then climb and descent, are dropped, each with a note.
 - **Fuel**: `compliance.fuel` (via `check_flight_compliance`, any of its fuel policies: FAR 91 / 121 / 135, 121.645(b) flag, ICAO / EASA) when given, with its verdict, taxi fuel and notes; else the fuel along the nav log at `performance.cruise.fuelFlowPph`, or the type's typical cruise fuel flow (flagged as unverified: jets from EUROCONTROL's table in the EMEP/EEA Guidebook 2023, others from the original reference table). Contingency defaults to 5 % and the final reserve to 30 min (VFR) or 45 min (IFR), each named in a note. Fuel on board is `fuelPlan.fuelOnboardLbs`, else `loading.fuelGal`, else the flight's endurance (E/) at the cruise fuel flow. Each line shows its time at the cruise fuel flow.
 - **Weight and balance**: `weightBalance` when given, else computed from `loading` (the input of `calculate_weight_balance`). With no `aircraftModel` or `aircraft`, the profile is the built-in one for `flight.aircraftType` (verified for the C152, C172, C182 and PA-28, typical for the other 24 types; weights only for the B744 and B748), and an omitted empty weight takes the profile's typical one. Without `tripFuelGal`, the landing condition uses the nav log's trip fuel.
@@ -418,7 +440,7 @@ await handlers.calculate_minimum_safe_altitude({ latitude: 32.81, longitude: 35.
 
 ### `get_waypoint`
 
-Exact identifier lookup, or a radius search, over the waypoint database, the airport database and (with `includeCvfr`) the Israeli CVFR points.
+Exact identifier lookup, or a radius search, over the waypoint database, every fix the FAA publishes, the airport database and (with `includeCvfr`) the Israeli CVFR points. An identifier none of them has is looked up on the bundled airways.
 
 | Parameter               | Type                                           | Notes                                                                                                          |
 | ----------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
@@ -606,10 +628,10 @@ Returns `{ origin, radiusNm, airports, totalFound, notes, metadata }`. Each airp
 
 ### `get_notams`
 
-NOTAMs in force for an airport or FIR/UIR. Needs a key: SkyLink (`SKYLINK_NOTAM_API_KEY`) or Notamify (`NOTAMIFY_API_KEY`). Only sources with a key are tried; with both, the second is the fallback of the first. Without either, the tool fails and names both keys.
+NOTAMs in force and upcoming for an airport or FIR/UIR. Needs a key: SkyLink (`SKYLINK_NOTAM_API_KEY`) or Notamify (`NOTAMIFY_API_KEY`). Only sources with a key are tried; with both, the second is the fallback of the first. Without either, the tool fails and names both keys.
 
-- **SkyLink** (`GET https://data.skylinkapi.com/v3.1/notams/{icao}`, key in `x-api-key`) relays the FAA SWIM NOTAM feed: international NOTAMs that reach the FAA system, so coverage is strongest in the US and may miss some notices elsewhere. An airport query also returns the NOTAMs of its FIR (LLBG brings LLLL's, EGLL brings EGTT's); a note says how many, and each NOTAM's `location` tells them apart. A FIR query (`LLLL`, `EGTT`, `KZNY`) returns the FIR's own. Expired NOTAMs are never returned. Answers are cached 5 minutes in memory, as SkyLink recommends, so repeated calls do not spend the quota. The free plan allows 2 requests per second: requests start at least 550 ms apart in one process (a 12-airport briefing waits about 7 s for its NOTAMs), and one answered HTTP 429 is tried once more.
-- **Notamify** (`api.notamify.com`) returns the location's NOTAMs for today and tomorrow, with a plain-language summary; answers are cached in the optional DynamoDB cache.
+- **SkyLink** (`GET https://data.skylinkapi.com/v3.1/notams/{icao}?include_future=true`, key in `x-api-key`) relays the FAA SWIM NOTAM feed: international NOTAMs that reach the FAA system, so coverage is strongest in the US and may miss some notices elsewhere. An airport query also returns the NOTAMs of its FIR (LLBG brings LLLL's, EGLL brings EGTT's); a note says how many, and each NOTAM's `location` tells them apart. A FIR query (`LLLL`, `EGTT`, `KZNY`) returns the FIR's own. Expired NOTAMs are never returned. When SkyLink reports its feed as stale or unavailable, the answer is flagged; if it is also empty, Notamify is asked. Answers are cached 5 minutes in memory, as SkyLink recommends, so repeated calls do not spend the quota. The free plan allows 2 requests per second: requests start at least 550 ms apart in one process (a 12-airport briefing waits about 7 s for its NOTAMs), and one answered HTTP 429 is tried once more.
+- **Notamify** (`api.notamify.com`) returns the location's NOTAMs for today and tomorrow only (a note says so), with a plain-language summary; answers are cached in the optional DynamoDB cache.
 
 US domestic NOTAMs have no Q-line, so their `qcode` and `geo` are null.
 
@@ -618,24 +640,22 @@ US domestic NOTAMs have no Q-line, so their `qcode` and `geo` are null.
 | `icao`            | 4 letters/digits                                    | Airport (`LLBG`) or FIR (`LLLL`)                                                      |
 | `preferredSource` | `auto` \| `skylink` \| `notamify`, default `auto`   | Tried first when both keys are set; `auto` = SkyLink                                  |
 | `categories`      | (`critical` \| `operational` \| `informational`)[]? | Keep only these; default all                                                          |
-| `activeAt`        | ISO-8601 time?                                      | Keep only NOTAMs in force then; a NOTAM with no known start or end is kept            |
 | `maxResults`      | 1–500?                                              | Cap the list: critical, then operational, then informational, each by start time      |
 | `compact`         | boolean, default `false`                            | Omit `geo` and cut `text` to 200 characters (`isTextTruncated`); not for the map tool |
 
-Returns `{ icao, source, count, totalCount, countsByCategory, isTruncated, notams, isPossiblyIncomplete, notes }`. Each NOTAM: `id`, `location`, `qcode`, `category`, `startUtc`, `endUtc` (null when permanent), `isPermanent`, `isEndEstimated`, `text` (full ICAO text), `summary` (Notamify's plain-language excerpt; null from SkyLink) and `geo` (centre, radius, polygon and altitude bounds from the Q-line and E) text). `isPossiblyIncomplete` is true when the preferred source failed and the fallback found none.
+Returns `{ icao, source, count, totalCount, countsByCategory, isTruncated, notams, isPossiblyIncomplete, notes }`. Each NOTAM: `id`, `location`, `qcode`, `category`, `startUtc`, `endUtc` (null when permanent), `isPermanent`, `isEndEstimated`, `isUpcoming` (not started yet; a note counts them), `schedule` (the D) hours or days it is active, as written; null when none), `text` (full ICAO text), `summary` (Notamify's plain-language excerpt; null from SkyLink) and `geo` (centre, radius, polygon and altitude bounds from the Q-line and E) text). `isPossiblyIncomplete` is true when the feed is stale or unavailable, or the preferred source failed and the fallback found none.
 
 - **Categories** are those of the briefing and `render_notam_map` (`notamCategory`, from the ICAO NOTAM Code of Doc 8126; see `generate_flight_briefing`): a runway, movement area, aerodrome, rescue service, fuel, ILS or navaid out of use is `critical`, checklists are `informational`, the rest `operational`.
-- **Shrinking a large answer**: a busy airport or FIR (LHBP with LHCC, EGLL with EGTT) can return hundreds of NOTAMs, more than a chat client reads. `categories`, `activeAt`, `maxResults` and `compact` cut it down. `count` is what is returned; `totalCount` and `countsByCategory` always cover everything the source returned, so the agent knows what it left out, and a note says what each filter removed. Without these inputs the answer is as before, in source order. The list is sorted only when `maxResults` is given.
+- **Shrinking a large answer**: a busy airport or FIR (LHBP with LHCC, EGLL with EGTT) can return hundreds of NOTAMs, more than a chat client reads. `categories`, `maxResults` and `compact` cut it down. `count` is what is returned; `totalCount` and `countsByCategory` always cover everything the source returned, so the agent knows what it left out, and a note says what was removed. Without these inputs every NOTAM is returned, in source order. The list is sorted only when `maxResults` is given.
 
 ```ts
 const { notams } = (await handlers.get_notams({ icao: "LLBG" })).data;
 await handlers.render_notam_map({ notams });
 
-// A busy FIR in a chat: what matters now, short.
+// A busy FIR in a chat: what matters, short.
 const { data } = await handlers.get_notams({
   icao: "LHBP",
   categories: ["critical", "operational"],
-  activeAt: "2026-12-14T09:00:00Z",
   maxResults: 30,
   compact: true,
 });
@@ -957,6 +977,22 @@ await handlers.calculate_flight_duty_period({
 });
 // maxFlightTimeHr 13 (117.11(a)(2)), maxFdpHr 17 (117.17(a), Table C); 672-hour flight time 92.5 of 100,
 // 168-hour FDP 54 of 60, rest 14 of 10: pass; isWithinLimits null (three totals not given)
+```
+
+### `calculate_cold_temperature_correction`
+
+Raises published minimum altitudes for a cold aerodrome, by ICAO PANS-OPS (Doc 8168 Vol III 4.3.3): `Correction = H × (15 − t0) / (273 + t0 − 0.5 × L0 × (H + Hss))`, the equation ICAO's Table 2-4-1 is computed from, rounded up to the next 10 ft. H is the altitude's height above the aerodrome; t0 the aerodrome temperature adjusted to sea level. For a sea-level aerodrome it gives the table's values exactly (all 84 cells of Table 2-4-1 b) are tested); at a higher aerodrome it gives the specific, smaller correction. No correction at or above ISA, or for an altitude not above the aerodrome. The notes list which altitudes PANS-OPS corrects (initial, intermediate, DA/MDA, missed approach), the 20 % of MOC guidance, baro-VNAV limits, and when a height or setting source is outside the equation's 5 % accuracy range. It assumes a standard lapse rate, so inversions are not modelled. Derivation and validation: [cold-temperature-correction.md](cold-temperature-correction.md).
+
+```ts
+await handlers.calculate_cold_temperature_correction({
+  aerodromeTemperatureC: -20,
+  aerodromeElevationFt: 2000,
+  altitudes: [
+    { label: "FAF", altitudeFt: 3500 },
+    { label: "MDA", altitudeFt: 2460 },
+  ],
+});
+// isaDeviationC -31; FAF +190 → 3,690 ft, MDA +60 → 2,520 ft
 ```
 
 ---

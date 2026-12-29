@@ -80,6 +80,25 @@ describe("calculate_e6b", () => {
       expect(data.mach).toBeGreaterThan(0.18);
     });
 
+    it("includes compressibility: 280 kt CAS at FL310 and -38 °C is 452 kt TAS, Mach 0.757", async () => {
+      const inputs = { pressureAltitudeFt: 31000, oatC: -38 };
+      const data = await ok({ calculation: "true_airspeed", casKt: 280, ...inputs });
+      expect(data).toMatchObject({ tasKt: 452, mach: 0.757 });
+      const back = await ok({ calculation: "calibrated_airspeed", tasKt: 452, ...inputs });
+      expect(back.casKt).toBe(280);
+    });
+
+    it("explains why a supersonic airspeed is refused", async () => {
+      expect(
+        await fails({
+          calculation: "true_airspeed",
+          casKt: 450,
+          pressureAltitudeFt: 40000,
+          oatC: -56.5,
+        }),
+      ).toMatch(/subsonic flight only/);
+    });
+
     it("CAS is below TAS at altitude", async () => {
       const data = await ok({
         calculation: "calibrated_airspeed",

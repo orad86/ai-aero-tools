@@ -30,6 +30,7 @@ import { join, resolve } from "node:path";
 
 import { AIRWAY_GRAPH } from "../src/data/airway-graph";
 import { distanceNm } from "../src/utils/geodesy";
+import { argument, readCsv, type Row } from "./nasr-csv";
 import { fraLinks, fraRoles, irishFra, ukFra, type FraPoint } from "./free-route-airspace";
 
 const OUTPUT = resolve(__dirname, "../src/data/airway-supplement.json");
@@ -44,27 +45,6 @@ const POINT_ELEMENTS = new Set(["FIX", "NAVAID", "END"]);
 
 type Position = [number, number];
 type Segment = [string, string, string, number, string, number | null, number | null, 0 | 1];
-type Row = Record<string, string>;
-
-function argument(name: string): string {
-  const index = process.argv.indexOf(`--${name}`);
-  const value = index >= 0 ? process.argv[index + 1] : undefined;
-  if (!value) throw new Error(`Missing --${name}. See the usage at the top of this script.`);
-  return value;
-}
-
-/** Rows of a NASR CSV file as records keyed by its header. */
-function readCsv(path: string): Row[] {
-  const text = readFileSync(path, "utf8").replace(/^﻿/, "").replace(/\r/g, "");
-  const [header = "", ...lines] = text.trim().split("\n");
-  const split = (line: string) =>
-    line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((cell) => cell.replace(/^"|"$/g, "").trim());
-  const keys = split(header);
-  return lines.map((line) => {
-    const cells = split(line);
-    return Object.fromEntries(keys.map((key, index) => [key, cells[index] ?? ""]));
-  });
-}
 
 const round = (value: number, places = 6) => Math.round(value * 10 ** places) / 10 ** places;
 const apartNm = (a: Position, b: Position) =>

@@ -23,12 +23,6 @@ export const getNotamsInput = z.object({
     .describe(
       "Keep only these categories (from the ICAO NOTAM code): critical = runway, aerodrome, ILS or navaid out of use; informational = checklists; operational = the rest. Default: all",
     ),
-  activeAt: z.iso
-    .datetime({ offset: true })
-    .optional()
-    .describe(
-      "Keep only NOTAMs in force at this ISO-8601 time, e.g. 2026-12-14T09:00:00Z. NOTAMs without a known start are kept",
-    ),
   maxResults: z
     .number()
     .int()

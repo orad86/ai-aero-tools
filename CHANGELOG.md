@@ -2,11 +2,70 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
-## [3.1.10] - 2026-12-14
+## [3.1.19] - 2026-12-29
 
 ### Added
 
-- `get_notams`: optional `categories` (`critical` / `operational` / `informational`, from the ICAO NOTAM code, as in the briefing and `render_notam_map`), `activeAt` (in force at that time), `maxResults` (critical first, then by start time; `isTruncated`) and `compact` (no `geo`, `text` cut to 200 characters with `isTextTruncated`), so a busy airport or FIR (LHBP) fits in a chat client. Each NOTAM now carries its `category`, and the result its `totalCount` and `countsByCategory` over the whole set, filtered or not. Without the new inputs the NOTAMs returned are unchanged.
+- `get_notams`: optional `categories` (`critical` / `operational` / `informational`, from the ICAO NOTAM code, as in the briefing and `render_notam_map`), `maxResults` (critical first, then by start time; `isTruncated`) and `compact` (no `geo`, `text` cut to 200 characters with `isTextTruncated`), so a busy airport or FIR (LHBP) fits in a chat client. Each NOTAM now carries its `category`, and the result its `totalCount` and `countsByCategory` over the whole set, filtered or not. Without the new inputs the NOTAMs returned are unchanged ([#41](https://github.com/orad86/ai-aero-tools/issues/41)).
+
+## [3.1.16] - 2026-12-29
+
+### Fixed
+
+- `get_notams` and the briefing include NOTAMs that have not started yet. SkyLink leaves them out unless asked, so an airport closure next month was missing without a word ([#66](https://github.com/orad86/ai-aero-tools/issues/66)). Each NOTAM now says whether it `isUpcoming` and gives its D) `schedule`; the briefing heads it "UPCOMING, from" and its start time.
+- `get_notams` reports a stale or unavailable SkyLink feed in `isPossiblyIncomplete` and `notes`, and asks Notamify when that feed returned nothing. Before, it read as "no NOTAMs".
+- `get_notams` says when the list comes from Notamify, which is asked for today and tomorrow only.
+
+## [3.1.15] - 2026-12-25
+
+### Fixed
+
+- `get_waypoint` and route points find every fix the FAA publishes (70,170, AIRAC 2026-12-24): enroute, terminal, approach and VFR. It had fewer than 800 of them ([#57](https://github.com/orad86/ai-aero-tools/issues/57)). The new dataset `us-fixes.json` comes from the FAA NASR subscription, which is in the public domain, and adds about 0.8 MB to the package download.
+- `get_waypoint` also finds the fixes on the bundled airways that the waypoint database lacks, so it no longer denies a point that `get_airway` returns.
+
+## [3.1.14] - 2026-12-24
+
+### Added
+
+- Benchmark: 18 harder questions (62 in total) on airway routes, fixes, navaids and winds aloft, and tasks that take several lookups and a calculation. Answers come from the Federal Register, aviationweather.gov and Open-Meteo, read directly.
+- Benchmark: a fourth arm, `web`, gives the model the provider's web search and code sandbox, with GitHub blocked and the search fee counted.
+- Benchmark: first published results, in [bench/README.md](bench/README.md#results).
+
+### Known issues
+
+- `get_waypoint` does not find most US fixes, including ones that `get_airway` returns ([#57](https://github.com/orad86/ai-aero-tools/issues/57)).
+
+## [3.1.13] - 2026-12-24
+
+### Fixed
+
+- `calculate_e6b`: `true_airspeed` and `calibrated_airspeed` use the subsonic compressible equations. They ignored compressibility, so TAS (and its Mach number) read about 5 % high at jet speeds: 280 kt CAS at FL310 and -38 °C gave 475 kt, now 452 kt. At light-aircraft speeds the change is 1 kt or less. An airspeed above Mach 1 now returns an error ([#54](https://github.com/orad86/ai-aero-tools/issues/54)).
+
+## [3.1.12] - 2026-12-24
+
+### Added
+
+- Benchmark ([bench/](bench/README.md)): 44 aviation questions to one model (Claude or GPT) with no tools, with code execution, and with these tools, graded in code against answers from outside the package. `npm run bench:check` compares the answer key with the tools and runs offline in CI; `npm run bench` is the paid run, with a cost cap. Not part of the npm package.
+
+### Known issues
+
+- `calculate_e6b`: `true_airspeed` and `calibrated_airspeed` ignore compressibility, about 5 % at jet speeds ([#54](https://github.com/orad86/ai-aero-tools/issues/54)). Found by the answer key.
+
+## [3.1.11] - 2026-12-24
+
+### Added
+
+- `calculate_rvr_conversion`: converts between reported meteorological visibility and RVR by ICAO Doc 9365 (Manual of All-Weather Operations) Appendix E, Table E-1: CMV = visibility × 1.0, 1.5 or 2.0 by lighting (`high_intensity`, `other`, `none`) and `period` (`day`, `night`). Give `visibilityM` for `cmvM`, `requiredRvrM` for `minimumVisibilityM` (rounded up), or both for `meetsMinimum`. Refused below 800 m RVR and with no lighting at night; take-off and reported-RVR conditions are listed on every result. Method and validation in [docs/rvr-conversion.md](docs/rvr-conversion.md). 55 public tools.
+
+### Changed
+
+- Conventions: `M` (metres) is a unit suffix, for ICAO visibility and RVR; the contract test treats `rvr` as a quantity word.
+
+## [3.1.10] - 2026-12-24
+
+### Added
+
+- `calculate_cold_temperature_correction`: raises published minimum altitudes for a cold aerodrome with the ICAO PANS-OPS equation behind its cold temperature table (Doc 8168 Vol III 4.3.3, Table 2-4-1). Inputs: `aerodromeTemperatureC`, `aerodromeElevationFt`, `altitudes[]` (feet MSL, optional `label`). Returns the ISA deviation and, per altitude, `heightAboveAerodromeFt`, `correctionFt` (rounded up to the next 10 ft) and `correctedAltitudeFt`, with notes on the segments to correct, the 20 % of MOC guidance, baro-VNAV limits and accuracy. The equation reproduces all 84 cells of Table 2-4-1 b); method and validation in [docs/cold-temperature-correction.md](docs/cold-temperature-correction.md). 54 public tools.
 
 ## [3.1.9] - 2026-12-14
 

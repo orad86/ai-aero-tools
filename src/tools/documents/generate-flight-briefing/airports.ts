@@ -3,6 +3,7 @@
 
 import { findBundledAirport } from "../../airspace/shared/airport-lookup";
 import { getNotams } from "../../airspace/get-notams/logic";
+import { isLaterThanNow } from "../../airspace/get-notams/normalize";
 import { getNotamsInput } from "../../airspace/get-notams/schema";
 import { getMetarTaf } from "../../weather/get-metar-taf/logic";
 import { getMetarTafInput } from "../../weather/get-metar-taf/schema";
@@ -21,6 +22,8 @@ export interface BriefingNotam {
   id: string | null;
   qcode: string | null;
   category: NotamCategory;
+  /** B) start when it is later than now, ISO-8601 UTC; null once in force or not known. */
+  upcomingFromUtc: string | null;
   text: string;
 }
 
@@ -99,11 +102,13 @@ async function weatherFor(
 const toBriefingNotam = (notam: {
   id?: string;
   qcode?: string | null;
+  startUtc?: string | null;
   text: string;
 }): BriefingNotam => ({
   id: notam.id ?? null,
   qcode: notam.qcode ?? null,
   category: notamCategory(notam),
+  upcomingFromUtc: isLaterThanNow(notam.startUtc ?? null) ? (notam.startUtc ?? null) : null,
   text: notam.text,
 });
 

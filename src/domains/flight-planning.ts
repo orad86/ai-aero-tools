@@ -13,5 +13,6 @@ export {
   findWeatherDeviationTool,
   compareSpeedProfilesTool,
   calculateFlightDutyPeriodTool,
+  calculateColdTemperatureCorrectionTool,
 } from "../tools/flight-planning";
 export { generateFlightPlanTool, generateGeneralDeclarationTool } from "../tools/documents";

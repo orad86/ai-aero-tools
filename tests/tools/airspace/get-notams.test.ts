@@ -33,6 +33,19 @@ const skylink = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+/** fetchSkylinkNotams' answer; a healthy feed unless a problem is given. */
+const feed = (notams: unknown[], feedProblem: string | null = null) => ({ notams, feedProblem });
+const STALE = "SkyLink reports its NOTAM feed as stale";
+/** LLBG closed one evening next month, as SkyLink returned it with include_future=true. */
+const FUTURE = {
+  raw: "A0740/26 NOTAMN\nQ) LLLL/QFALC/IV/NBO/A /000/999/3201N03453E005\nA) LLBG B) 2701151600 C) 2701152100\nD) 1600-1800\n1900-2100\nE) AD CLSD DUE WIP.",
+  notam_id: "A740/2027",
+  effective: "202701151600",
+  expiration: "202701152100",
+  body: "AD CLSD DUE WIP.",
+  q_code: "QFALC",
+};
+
 const notamify = (overrides: Record<string, unknown> = {}) => ({
   notam_number: "A1234/26",
   icao_code: "LLBG",
@@ -52,11 +65,13 @@ const notamify = (overrides: Record<string, unknown> = {}) => ({
 const KEYS = ["SKYLINK_NOTAM_API_KEY", "NOTAMIFY_API_KEY"] as const;
 const saved = KEYS.map((key) => process.env[key]);
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-07T12:00:00Z"), toFake: ["Date"] });
   notamifyMock.mockReset();
   skylinkMock.mockReset();
   for (const key of KEYS) delete process.env[key];
 });
 afterEach(() => {
+  vi.useRealTimers();
   KEYS.forEach((key, i) => {
     const value = saved[i];
     if (value === undefined) delete process.env[key];
@@ -73,7 +88,7 @@ async function ok(args: Record<string, unknown>) {
 describe("get_notams", () => {
   it("uses SkyLink, in the shared NOTAM shape", async () => {
     process.env.SKYLINK_NOTAM_API_KEY = "test";
-    skylinkMock.mockResolvedValue([skylink()]);
+    skylinkMock.mockResolvedValue(feed([skylink()]));
     const data = await ok({ icao: "llbg" });
     expect(skylinkMock).toHaveBeenCalledWith("LLBG");
     expect(notamifyMock).not.toHaveBeenCalled();
@@ -86,6 +101,8 @@ describe("get_notams", () => {
       endUtc: "2026-12-08T18:00:00Z",
       isPermanent: false,
       isEndEstimated: true,
+      isUpcoming: false,
+      schedule: null,
       text: ICAO_TEXT,
       summary: null,
     });
@@ -94,34 +111,81 @@ describe("get_notams", () => {
 
   it("reads PERM as no end, and names the FIR NOTAMs returned with an airport", async () => {
     process.env.SKYLINK_NOTAM_API_KEY = "test";
-    skylinkMock.mockResolvedValue([
-      skylink(),
-      skylink({
-        raw: FIR_TEXT,
-        notam_id: "A622/2026",
-        location: "LLLL",
-        effective: "202608061630",
-        expiration: "PERM",
-        q_code: "QANLT",
-      }),
-    ]);
+    skylinkMock.mockResolvedValue(
+      feed([
+        skylink(),
+        skylink({
+          raw: FIR_TEXT,
+          notam_id: "A622/2026",
+          location: "LLLL",
+          effective: "202608061630",
+          expiration: "PERM",
+          q_code: "QANLT",
+        }),
+      ]),
+    );
     const data = await ok({ icao: "LLBG" });
     expect(data.notams[1]).toMatchObject({ id: "A0622/26", isPermanent: true, endUtc: null });
     expect(data.notes.join(" ")).toMatch(/1 of these is filed for LLLL/);
   });
 
+  it("marks a NOTAM that has not started, gives its D) schedule and says so in the notes", async () => {
+    process.env.SKYLINK_NOTAM_API_KEY = "test";
+    skylinkMock.mockResolvedValue(feed([skylink(), skylink(FUTURE)]));
+    const data = await ok({ icao: "LLBG" });
+    expect(data.notams.map((notam) => notam.isUpcoming)).toEqual([false, true]);
+    expect(data.notams[1]).toMatchObject({
+      startUtc: "2027-01-15T16:00:00Z",
+      schedule: "1600-1800 1900-2100",
+    });
+    expect(data.notes.join(" ")).toMatch(/1 of these is not in force yet/);
+  });
+
+  it("flags NOTAMs from a stale feed and keeps them", async () => {
+    process.env.SKYLINK_NOTAM_API_KEY = "test";
+    process.env.NOTAMIFY_API_KEY = "test";
+    skylinkMock.mockResolvedValue(feed([skylink()], STALE));
+    const data = await ok({ icao: "LLBG" });
+    expect(notamifyMock).not.toHaveBeenCalled();
+    expect(data).toMatchObject({ source: "SkyLink", count: 1, isPossiblyIncomplete: true });
+    expect(data.notes.join(" ")).toMatch(/feed as stale: NOTAMs may be missing/);
+  });
+
+  it("asks the other source when a stale feed has none, and says how far ahead it looks", async () => {
+    process.env.SKYLINK_NOTAM_API_KEY = "test";
+    process.env.NOTAMIFY_API_KEY = "test";
+    skylinkMock.mockResolvedValue(feed([], STALE));
+    notamifyMock.mockResolvedValue([notamify()]);
+    const data = await ok({ icao: "LLBG" });
+    expect(data).toMatchObject({ source: "Notamify", count: 1, isPossiblyIncomplete: false });
+    expect(data.notes.join(" ")).toMatch(/feed as stale.*today and tomorrow only/);
+  });
+
+  it("never reads an empty stale feed as no NOTAMs when nothing else answers", async () => {
+    process.env.SKYLINK_NOTAM_API_KEY = "test";
+    skylinkMock.mockResolvedValue(feed([], STALE));
+    expect(await ok({ icao: "LLBG" })).toMatchObject({ count: 0, isPossiblyIncomplete: true });
+    process.env.NOTAMIFY_API_KEY = "test";
+    notamifyMock.mockRejectedValue(new Error("Notamify answered HTTP 500"));
+    const data = await ok({ icao: "LLBG" });
+    expect(data).toMatchObject({ source: "SkyLink", count: 0, isPossiblyIncomplete: true });
+    expect(data.notes.join(" ")).toMatch(/Notamify failed too \(Notamify answered HTTP 500\)/);
+  });
+
   it("keeps SkyLink's id and reads the location from the text for a US domestic NOTAM", async () => {
     process.env.SKYLINK_NOTAM_API_KEY = "test";
     const raw = "04/127 NOTAMN\nA) KJFK B) 2604072139 C) 2708312300\nE) JFK TWY E CL LGT NOT STD";
-    skylinkMock.mockResolvedValue([
-      skylink({
-        raw,
-        notam_id: "04/127",
-        location: null,
-        q_code: null,
-        expiration: "202708312300",
-      }),
-    ]);
+    skylinkMock.mockResolvedValue(
+      feed([
+        skylink({
+          raw,
+          notam_id: "04/127",
+          location: null,
+          q_code: null,
+          expiration: "202708312300",
+        }),
+      ]),
+    );
     const data = await ok({ icao: "KJFK" });
     expect(data.notams[0]).toMatchObject({
       id: "04/127",
@@ -168,7 +232,7 @@ describe("get_notams", () => {
 
   it("does not flag an empty answer from the first source", async () => {
     process.env.SKYLINK_NOTAM_API_KEY = "test";
-    skylinkMock.mockResolvedValue([]);
+    skylinkMock.mockResolvedValue(feed([]));
     const data = await ok({ icao: "LLBG" });
     expect(data).toMatchObject({ count: 0, isPossiblyIncomplete: false });
   });

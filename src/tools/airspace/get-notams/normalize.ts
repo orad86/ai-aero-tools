@@ -18,6 +18,10 @@ export interface Notam {
   isPermanent: boolean;
   /** C) end marked EST (estimated). */
   isEndEstimated: boolean;
+  /** B) is later than now: not in force yet. */
+  isUpcoming: boolean;
+  /** D) hours or days it is active within B) to C), as written; null when none. */
+  schedule: string | null;
   /** Full ICAO text. */
   text: string;
   /** Notamify's plain-language summary; null from SkyLink. */
@@ -36,16 +40,26 @@ const qcodeOf = (text: string): string | null => /\/(Q[A-Z]{4})\//.exec(text)?.[
 const locationOf = (text: string): string | null => /\bA\)\s*([A-Z]{4})\b/.exec(text)?.[1] ?? null;
 const hasEstimatedEnd = (text: string) => /\bC\)\s*\d{10}\s*EST\b/.test(text);
 
+const scheduleOf = (text: string): string | null =>
+  /\bD\)\s*([\s\S]*?)\s*\bE\)/.exec(text)?.[1]?.replace(/\s+/g, " ") ?? null;
+
+/** True when a start time is later than now; false when it is unknown. */
+export const isLaterThanNow = (startUtc: string | null): boolean =>
+  startUtc !== null && Date.parse(startUtc) > Date.now();
+
 const summaryOf = (notam: NotamifyNotam): string | null =>
   notam.interpretation?.excerpt ?? notam.interpretation?.description ?? null;
 
 function validityOf(notam: NotamifyNotam, text: string) {
   const isPermanent = notam.is_permanent ?? false;
+  const startUtc = isoOrNull(notam.starts_at);
   return {
-    startUtc: isoOrNull(notam.starts_at),
+    startUtc,
     endUtc: isPermanent ? null : isoOrNull(notam.ends_at),
     isPermanent,
     isEndEstimated: notam.is_estimated ?? hasEstimatedEnd(text),
+    isUpcoming: isLaterThanNow(startUtc),
+    schedule: scheduleOf(text),
   };
 }
 
@@ -81,14 +95,17 @@ function skylinkId(notam: SkylinkNotam): string {
 export function fromSkylink(notam: SkylinkNotam): Notam {
   const text = notam.raw;
   const isPermanent = notam.expiration?.trim() === "PERM";
+  const startUtc = isoFromSkylink(notam.effective);
   return {
     id: skylinkId(notam),
     location: notam.location ?? locationOf(text),
     qcode: notam.q_code ?? qcodeOf(text),
-    startUtc: isoFromSkylink(notam.effective),
+    startUtc,
     endUtc: isPermanent ? null : isoFromSkylink(notam.expiration),
     isPermanent,
     isEndEstimated: (notam.expiration?.trim() ?? "").endsWith("EST") || hasEstimatedEnd(text),
+    isUpcoming: isLaterThanNow(startUtc),
+    schedule: scheduleOf(text),
     text,
     summary: null,
     geo: parseNotamGeo(text, notam.body ?? undefined),

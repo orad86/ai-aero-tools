@@ -540,6 +540,24 @@ describe("generate_flight_briefing", () => {
     expect(data.formattedHtml).not.toContain("No NOTAMs in force");
   });
 
+  it("marks a NOTAM that has not started with its start time", async () => {
+    const closure = notam("A0740/26", "QFALC", "A0740/26 NOTAMN E) AD CLSD DUE WIP.");
+    const data = await brief({
+      notams: [
+        {
+          icao: "LLHZ",
+          notams: [
+            { ...closure, startUtc: "2999-01-15T16:00:00Z" },
+            { ...notam("A0001/26", "QMRLC", "RWY CLSD"), startUtc: "2020-01-01T00:00:00Z" },
+          ],
+        },
+        { icao: "LLHA", notams: [] },
+      ],
+    });
+    expect(data.formattedHtml.match(/UPCOMING, from/g)).toHaveLength(1);
+    expect(data.formattedHtml).toContain("UPCOMING, from 2999-01-15 16:00Z");
+  });
+
   it("shows critical and operational NOTAMs in full and caps informational ones by count", async () => {
     const long = "X".repeat(3000);
     const informational = Array.from({ length: MAX_INFORMATIONAL_NOTAMS + 3 }, (_, index) =>

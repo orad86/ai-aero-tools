@@ -130,8 +130,32 @@ export async function loadRunwayLengths(): Promise<Readonly<Record<string, numbe
   return runwayLengths;
 }
 
+/** src/data/us-fixes.json (~2 MB): the FAA's fixes, [lat, lon] by "<ICAO region> <country>" and name. */
+interface UsFixes {
+  fixes: Record<string, Record<string, [number, number]>>;
+}
+
+/** ICAO regions of the FAA's list outside North America: Hawaii, the Pacific islands and beyond. */
+const isNorthAmerican = (icaoRegion: string): boolean => /^(K|PA|C|M|T)/.test(icaoRegion);
+
+async function loadUsFixes(): Promise<Waypoint[]> {
+  const { fixes } = (await import("./us-fixes.json")).default as unknown as UsFixes;
+  return Object.entries(fixes).flatMap(([group, points]) => {
+    const [icaoRegion = "", country = ""] = group.split(" ");
+    const region = isNorthAmerican(icaoRegion) ? { region: "NORTH_AMERICA" } : {};
+    return Object.entries(points).map(([identifier, [latitude, longitude]]) => ({
+      identifier,
+      name: identifier,
+      type: "WYP",
+      coordinates: { latitude, longitude },
+      ...region,
+      country,
+    }));
+  });
+}
+
 /**
- * The waypoint database (~5 MB). Entries at exactly 0°N 0°E are left out: they are placeholders for
+ * The waypoint database (~5 MB) with the FAA's fixes and the airway supplement's points. Entries at exactly 0°N 0°E are left out: they are placeholders for
  * a missing position (550 VHF navaids in the snapshot), not real points.
  */
 export async function loadWaypoints(): Promise<Waypoint[]> {
@@ -139,26 +163,29 @@ export async function loadWaypoints(): Promise<Waypoint[]> {
   const database = (await import("./waypoints")).WAYPOINT_DATABASE.filter(
     (entry) => entry.coordinates.latitude !== 0 || entry.coordinates.longitude !== 0,
   );
-  waypoints = [...database, ...supplementWaypoints(database, await loadSupplement())];
+  const [fixes, extra] = await Promise.all([loadUsFixes(), loadSupplement()]);
+  const published = [...database, ...missingFrom(database, fixes)];
+  waypoints = [...published, ...missingFrom(published, supplementPoints(extra))];
   return waypoints;
 }
 
-/** The supplement's points the waypoint database lacks (none of the same name nearby). */
-function supplementWaypoints(database: readonly Waypoint[], extra: AirwaySupplement): Waypoint[] {
+const supplementPoints = (extra: AirwaySupplement): Waypoint[] =>
+  Object.entries(extra.points).map(([key, [latitude, longitude]]) => ({
+    identifier: fixName(key),
+    name: fixName(key),
+    type: "WPT",
+    coordinates: { latitude, longitude },
+  }));
+
+/** The points the list lacks (none of the same name nearby). */
+function missingFrom(list: readonly Waypoint[], points: readonly Waypoint[]): Waypoint[] {
   const byName = new Map<string, Waypoint[]>();
-  for (const entry of database)
+  for (const entry of list)
     byName.set(entry.identifier, [...(byName.get(entry.identifier) ?? []), entry]);
-  return Object.entries(extra.points)
-    .map(([key, [latitude, longitude]]) => ({
-      identifier: fixName(key),
-      name: fixName(key),
-      type: "WPT",
-      coordinates: { latitude, longitude },
-    }))
-    .filter(
-      (point) =>
-        !(byName.get(point.identifier) ?? []).some(
-          (entry) => distanceNm(entry.coordinates, point.coordinates) <= SAME_POINT_NM,
-        ),
-    );
+  return points.filter(
+    (point) =>
+      !(byName.get(point.identifier) ?? []).some(
+        (entry) => distanceNm(entry.coordinates, point.coordinates) <= SAME_POINT_NM,
+      ),
+  );
 }

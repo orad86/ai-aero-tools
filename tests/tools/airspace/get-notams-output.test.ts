@@ -1,4 +1,4 @@
-// get_notams output control: categories, activeAt, maxResults, compact, and the whole-set counts.
+// get_notams output control: categories, maxResults, compact, and the whole-set counts.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -39,11 +39,13 @@ const ROWS = [
 
 const saved = process.env.SKYLINK_NOTAM_API_KEY;
 beforeEach(() => {
+  vi.useFakeTimers({ now: new Date("2026-12-16T12:00:00Z"), toFake: ["Date"] });
   skylinkMock.mockReset();
-  skylinkMock.mockResolvedValue(ROWS);
+  skylinkMock.mockResolvedValue({ notams: ROWS, feedProblem: null });
   process.env.SKYLINK_NOTAM_API_KEY = "test";
 });
 afterEach(() => {
+  vi.useRealTimers();
   if (saved === undefined) delete process.env.SKYLINK_NOTAM_API_KEY;
   else process.env.SKYLINK_NOTAM_API_KEY = saved;
 });
@@ -91,14 +93,6 @@ describe("get_notams output control", () => {
     expect(data.notes.join(" ")).toMatch(/first 2 of 4/);
   });
 
-  it("keeps a permanent NOTAM in force and drops one not yet started (activeAt)", async () => {
-    const data = await ok({ icao: "LHBP", activeAt: "2026-12-14T09:00:00Z" });
-    expect(ids(data.notams)).toEqual(["A0004/26", "A0003/26", "A0002/26"]);
-    expect(data.notes.join(" ")).toMatch(/in force at 2026-12-14T09:00:00Z/);
-    const later = await ok({ icao: "LHBP", activeAt: "2026-12-15T07:00:00+00:00" });
-    expect(ids(later.notams)).toContain("A0001/26");
-  });
-
   it("compact drops geo and cuts long text", async () => {
     const data = await ok({ icao: "LHBP", compact: true });
     const taxiway = data.notams.find((notam) => notam.id === "A0003/26")!;
@@ -115,13 +109,8 @@ describe("get_notams output control", () => {
     expect(data.notes.join(" ")).toMatch(/Compact/);
   });
 
-  it("rejects an empty category list, an unknown category, a bad time and a zero cap", async () => {
-    for (const args of [
-      { categories: [] },
-      { categories: ["urgent"] },
-      { activeAt: "tomorrow" },
-      { maxResults: 0 },
-    ]) {
+  it("rejects an empty category list, an unknown category and a zero cap", async () => {
+    for (const args of [{ categories: [] }, { categories: ["urgent"] }, { maxResults: 0 }]) {
       const result = await getNotamsTool.execute({ icao: "LHBP", ...args });
       expect(result.success).toBe(false);
     }

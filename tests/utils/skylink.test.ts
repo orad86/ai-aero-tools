@@ -38,13 +38,26 @@ describe("SkyLink NOTAM client", () => {
     expect(first).toEqual(second);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://data.skylinkapi.com/v3.1/notams/LLBG");
+    expect(url).toBe("https://data.skylinkapi.com/v3.1/notams/LLBG?include_future=true");
     expect((init.headers as Record<string, string>)["x-api-key"]).toBe("test-key");
   });
 
   it("treats an empty list as an answer", async () => {
     fetchMock.mockResolvedValue(answer(200, { icao: "ZZZZ", notams: [], total: 0 }));
-    expect(await fetchSkylinkNotams("ZZZZ")).toEqual([]);
+    expect(await fetchSkylinkNotams("ZZZZ")).toEqual({ notams: [], feedProblem: null });
+  });
+
+  it("reports a stale or unavailable feed and does not cache that answer", async () => {
+    for (const source_status of ["stale", "unavailable"]) {
+      clearSkylinkCache();
+      fetchMock.mockResolvedValueOnce(
+        answer(200, { notams: [], source_status, feed_last_message: "2026-12-29T01:00:00Z" }),
+      );
+      fetchMock.mockResolvedValueOnce(answer(200, { notams: [], source_status: "no_notams" }));
+      const first = await fetchSkylinkNotams("LLBG");
+      expect(first.feedProblem).toMatch(new RegExp(`${source_status} .*2026-12-29T01:00:00Z`));
+      expect((await fetchSkylinkNotams("LLBG")).feedProblem).toBeNull();
+    }
   });
 
   it("explains a rejected key, a plan without NOTAMs and the quota", async () => {
@@ -66,7 +79,7 @@ describe("SkyLink NOTAM client", () => {
     fetchMock.mockImplementation((url: string) => {
       starts.push(Date.now());
       return Promise.resolve(
-        url.endsWith("/LCLK") && starts.length === 2
+        url.includes("/LCLK?") && starts.length === 2
           ? answer(429, { error_msg: "Rate limit exceeded" })
           : answer(200, { notams: [] }),
       );
@@ -76,7 +89,7 @@ describe("SkyLink NOTAM client", () => {
     await vi.advanceTimersByTimeAsync(3 * SKYLINK_MIN_GAP_MS);
     const answers = await pending;
     vi.useRealTimers();
-    expect(answers).toEqual([[], [], []]);
+    expect(answers.map(({ notams }) => notams)).toEqual([[], [], []]);
     expect(starts).toHaveLength(4); // LCLK twice
     const gaps = starts.slice(1).map((start, index) => start - (starts[index] ?? 0));
     for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(SKYLINK_MIN_GAP_MS);

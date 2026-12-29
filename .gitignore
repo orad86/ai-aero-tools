@@ -6,6 +6,7 @@ dist/
 orad86-ai-aero-tools-*.tgz
 .DS_Store
 coverage/
+bench/results/
 tmp/
 
 # Source data inputs for the CVFR graph build script (KMLs, AIP catalog,

@@ -57,6 +57,7 @@ const notamsItem = z.looseObject({
       z.looseObject({
         id: z.string().max(100).optional(),
         qcode: z.string().max(10).nullable().optional(),
+        startUtc: z.string().max(40).nullable().optional(),
         text: z.string().min(1).max(20_000),
       }),
     )

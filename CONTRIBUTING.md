@@ -25,6 +25,7 @@ npm run typecheck:strict  # noUncheckedIndexedAccess on the reviewed folders
 npm test                  # vitest
 npm run docs:tools        # regenerate the tool reference if a tool changed
 npm run examples          # type-check the examples, run the keyless ones
+npm run bench:check       # the benchmark answer key against the tools (needs the network; add -- --offline to skip it)
 ```
 
 CI runs the same commands and fails if `docs/tools-reference.md` or the README tool table is out of date.

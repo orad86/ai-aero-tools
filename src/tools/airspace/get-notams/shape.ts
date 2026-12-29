@@ -1,4 +1,4 @@
-// Output control for get_notams: filter by category and time, cap the count, compact each NOTAM.
+// Output control for get_notams: filter by category, cap the count, compact each NOTAM.
 // Counts are always taken over the whole set, so an agent knows what it skipped.
 
 import { notamCategory, type NotamCategory } from "../../../utils/notam/notam-category";
@@ -28,16 +28,9 @@ export interface ShapedNotams {
   notes: string[];
 }
 
-type ShapeOptions = Pick<GetNotamsInput, "categories" | "activeAt" | "maxResults" | "compact">;
+type ShapeOptions = Pick<GetNotamsInput, "categories" | "maxResults" | "compact">;
 
 const timeOf = (iso: string | null): number | null => (iso ? Date.parse(iso) : null);
-
-/** In force at `at`: started (or start unknown) and not yet ended (or permanent / end unknown). */
-function isInForce(notam: Notam, at: number): boolean {
-  const start = timeOf(notam.startUtc);
-  const end = timeOf(notam.endUtc);
-  return (start === null || start <= at) && (end === null || end >= at);
-}
 
 /** Critical first, then operational, then informational; each by start time, unknown start last. */
 function byPriority(a: CategorizedNotam, b: CategorizedNotam): number {
@@ -58,15 +51,6 @@ function countByCategory(notams: CategorizedNotam[]): CategoryCounts {
   return counts;
 }
 
-function filtered(all: CategorizedNotam[], options: ShapeOptions): CategorizedNotam[] {
-  const { categories, activeAt } = options;
-  const at = activeAt ? Date.parse(activeAt) : null;
-  return all.filter(
-    (notam) =>
-      (!categories || categories.includes(notam.category)) && (at === null || isInForce(notam, at)),
-  );
-}
-
 interface Counts {
   total: number;
   matched: number;
@@ -75,13 +59,9 @@ interface Counts {
 
 function shapeNotes({ total: totalCount, matched, returned }: Counts, options: ShapeOptions) {
   const notes: string[] = [];
-  if (matched < totalCount) {
-    const filters = [
-      options.categories ? `categories ${options.categories.join(", ")}` : null,
-      options.activeAt ? `in force at ${options.activeAt}` : null,
-    ].filter(Boolean);
+  if (options.categories && matched < totalCount) {
     notes.push(
-      `${String(matched)} of ${String(totalCount)} NOTAMs match ${filters.join(" and ")}; countsByCategory covers all ${String(totalCount)}.`,
+      `${String(matched)} of ${String(totalCount)} NOTAMs match categories ${options.categories.join(", ")}; countsByCategory covers all ${String(totalCount)}.`,
     );
   }
   if (returned < matched) {
@@ -100,8 +80,8 @@ function shapeNotes({ total: totalCount, matched, returned }: Counts, options: S
 /** Categorizes every NOTAM, then applies the caller's filters, cap and compact form. */
 export function shapeNotams(notams: Notam[], options: ShapeOptions): ShapedNotams {
   const all = notams.map((notam) => ({ ...notam, category: notamCategory(notam) }));
-  const matched = filtered(all, options);
-  const { maxResults } = options;
+  const { categories, maxResults } = options;
+  const matched = categories ? all.filter((notam) => categories.includes(notam.category)) : all;
   const isTruncated = maxResults !== undefined && matched.length > maxResults;
   const kept =
     maxResults === undefined ? matched : [...matched].sort(byPriority).slice(0, maxResults);

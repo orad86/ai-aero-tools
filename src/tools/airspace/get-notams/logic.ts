@@ -1,7 +1,7 @@
-// get_notams: current NOTAMs from SkyLink (SKYLINK_NOTAM_API_KEY) or Notamify (NOTAMIFY_API_KEY).
-// Only sources with a key are tried; when both have one, the second is the fallback of the first.
-// An empty answer after the first source failed is flagged, since it may mean "not fetched"
-// rather than "none in force".
+// get_notams: NOTAMs in force and upcoming, from SkyLink (SKYLINK_NOTAM_API_KEY) or Notamify
+// (NOTAMIFY_API_KEY). Only sources with a key are tried; when both have one, the second is the
+// fallback of the first, also when the first answers nothing from a stale or unavailable feed.
+// An answer that may lack NOTAMs is flagged, since "not fetched" must not read as "none".
 
 import { getNotams as fetchNotamify } from "../../../utils/notam-api";
 import { fetchSkylinkNotams, SKYLINK_KEY_ENV } from "../../../utils/notam/skylink";
@@ -19,7 +19,7 @@ type SourceName = "SkyLink" | "Notamify";
 export interface NotamsResult {
   icao: string;
   source: SourceName;
-  /** NOTAMs returned, after the caller's filters and cap. */
+  /** NOTAMs returned, after the caller's filter and cap. */
   count: number;
   /** NOTAMs the source returned, before any filter. */
   totalCount: number;
@@ -28,26 +28,42 @@ export interface NotamsResult {
   /** True when maxResults left matching NOTAMs out. */
   isTruncated: boolean;
   notams: CategorizedNotam[] | CompactNotam[];
-  /** True when the preferred source failed and the fallback found none: NOTAMs may be missing. */
+  /** NOTAMs may be missing: a stale or unavailable feed, or a failed source and an empty fallback. */
   isPossiblyIncomplete: boolean;
   notes: string[];
+}
+
+interface Fetched {
+  notams: Notam[];
+  /** Why the list may lack NOTAMs; null when the source is healthy. */
+  feedProblem: string | null;
 }
 
 interface Source {
   name: SourceName;
   keyEnv: string;
-  fetch: (icao: string) => Promise<Notam[]>;
+  fetch: (icao: string) => Promise<Fetched>;
+  /** A limit of every answer from this source. */
+  limitNote?: string;
 }
 
 const SKYLINK: Source = {
   name: "SkyLink",
   keyEnv: SKYLINK_KEY_ENV,
-  fetch: async (icao) => (await fetchSkylinkNotams(icao)).map(fromSkylink),
+  fetch: async (icao) => {
+    const { notams, feedProblem } = await fetchSkylinkNotams(icao);
+    return { notams: notams.map(fromSkylink), feedProblem };
+  },
 };
 const NOTAMIFY: Source = {
   name: "Notamify",
   keyEnv: "NOTAMIFY_API_KEY",
-  fetch: async (icao) => (await fetchNotamify(icao)).map(fromNotamify),
+  fetch: async (icao) => ({
+    notams: (await fetchNotamify(icao)).map(fromNotamify),
+    feedProblem: null,
+  }),
+  limitNote:
+    "Notamify is asked for today and tomorrow only: NOTAMs that start later are not in this list.",
 };
 
 /** The sources with a key, the preferred one first. */
@@ -74,63 +90,93 @@ function otherLocationNote(icao: string, notams: { location: string | null }[]):
   ];
 }
 
-interface Answer {
+function upcomingNote(notams: { isUpcoming: boolean }[]): string[] {
+  const upcoming = notams.filter((notam) => notam.isUpcoming).length;
+  if (upcoming === 0) return [];
+  return [
+    `${String(upcoming)} of these ${upcoming === 1 ? "is" : "are"} not in force yet (isUpcoming): compare startUtc and endUtc with the flight's times.`,
+  ];
+}
+
+interface Answer extends Fetched {
   source: Source;
-  notams: Notam[];
-  isPossiblyIncomplete: boolean;
   notes: string[];
 }
 
-function result(input: GetNotamsInput, answer: Answer): NotamsResult {
-  const { source, isPossiblyIncomplete } = answer;
-  const shaped = shapeNotams(answer.notams, input);
-  const { notams } = shaped;
-  const notes = [...answer.notes, ...otherLocationNote(input.icao, notams), ...shaped.notes];
+const CHECK_OFFICIAL = "check an official source before flight.";
+const CHECK_OFFICE = "check an official NOTAM office";
+
+/** The tool's result; `isFallback` when an earlier source gave nothing usable. */
+function result(input: GetNotamsInput, answer: Answer, isFallback: boolean): NotamsResult {
+  const { source, feedProblem } = answer;
+  const isEmptyFallback = isFallback && answer.notams.length === 0;
+  const { notams, notes: shapeNotes, ...counts } = shapeNotams(answer.notams, input);
+  const notes = [
+    ...answer.notes,
+    ...(feedProblem ? [`${feedProblem}: NOTAMs may be missing, ${CHECK_OFFICIAL}`] : []),
+    ...(isEmptyFallback
+      ? [
+          `The fallback found none, which may mean missing data rather than no NOTAMs: ${CHECK_OFFICIAL}`,
+        ]
+      : []),
+    ...(source.limitNote ? [source.limitNote] : []),
+    ...upcomingNote(notams),
+    ...otherLocationNote(input.icao, notams),
+    ...shapeNotes,
+  ];
   return {
     icao: input.icao,
     source: source.name,
     count: notams.length,
-    totalCount: shaped.totalCount,
-    countsByCategory: shaped.countsByCategory,
-    isTruncated: shaped.isTruncated,
+    ...counts,
     notams,
-    isPossiblyIncomplete,
+    isPossiblyIncomplete: feedProblem !== null || isEmptyFallback,
     notes,
   };
 }
 
-/** NOTAMs in force for the location, from the first configured source that answers. */
-export async function getNotams(input: GetNotamsInput): Promise<NotamsResult> {
-  const [first, second] = configuredSources(input.preferredSource);
-  if (!first) throw new Error("No NOTAM source is configured");
-  let firstFailure: string;
+type Attempt = { fetched: Fetched } | { failure: string };
+
+async function attempt(source: Source, icao: string): Promise<Attempt> {
   try {
-    const notams = await first.fetch(input.icao);
-    return result(input, { source: first, notams, isPossiblyIncomplete: false, notes: [] });
+    return { fetched: await source.fetch(icao) };
   } catch (error) {
-    firstFailure = reasonOf(error);
-    if (!second) {
-      throw new Error(
-        `${first.name} gave no NOTAMs for ${input.icao}: ${firstFailure}. Try again later or check an official NOTAM office.`,
-      );
-    }
+    return { failure: reasonOf(error) };
   }
-  let notams: Notam[];
-  try {
-    notams = await second.fetch(input.icao);
-  } catch (error) {
+}
+
+/** Why the first source's answer is not enough on its own; null when it is. */
+function shortfall(tried: Attempt): string | null {
+  if ("failure" in tried) return tried.failure;
+  return tried.fetched.notams.length === 0 ? tried.fetched.feedProblem : null;
+}
+
+/** NOTAMs in force and upcoming for the location, from the first configured source that answers. */
+export async function getNotams(input: GetNotamsInput): Promise<NotamsResult> {
+  const { icao, preferredSource } = input;
+  const [first, second] = configuredSources(preferredSource);
+  if (!first) throw new Error("No NOTAM source is configured");
+  const primary = await attempt(first, icao);
+  const problem = shortfall(primary);
+  const ownResult = (notes: string[]) =>
+    "fetched" in primary
+      ? result(input, { source: first, ...primary.fetched, notes }, false)
+      : null;
+  if (problem === null || !second) {
+    const own = ownResult([]);
+    if (own) return own;
     throw new Error(
-      `No NOTAM source answered for ${input.icao}: ${first.name}: ${firstFailure}; ${second.name}: ${reasonOf(error)}. Try again later or check an official NOTAM office.`,
+      `${first.name} gave no NOTAMs for ${icao}: ${problem ?? ""}. Try again later or ${CHECK_OFFICE}.`,
     );
   }
-  const isPossiblyIncomplete = notams.length === 0;
-  const notes = [
-    `${first.name} failed (${firstFailure}); these come from ${second.name}.`,
-    ...(isPossiblyIncomplete
-      ? [
-          "The fallback found none, which may mean missing data rather than no NOTAMs: check an official source before flight.",
-        ]
-      : []),
-  ];
-  return result(input, { source: second, notams, isPossiblyIncomplete, notes });
+  const fallback = await attempt(second, icao);
+  if ("fetched" in fallback) {
+    const notes = [`${first.name} failed (${problem}); these come from ${second.name}.`];
+    return result(input, { source: second, ...fallback.fetched, notes }, true);
+  }
+  const own = ownResult([`${second.name} failed too (${fallback.failure}).`]);
+  if (own) return own;
+  throw new Error(
+    `No NOTAM source answered for ${icao}: ${first.name}: ${problem}; ${second.name}: ${fallback.failure}. Try again later or ${CHECK_OFFICE}.`,
+  );
 }

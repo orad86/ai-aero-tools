@@ -1,7 +1,13 @@
-// Airspeed conversions: TAS = CAS / √σ (density ratio from ISA pressure and actual temperature;
-// incompressible, so it reads slightly high above about 200 kt) and Mach from the speed of sound.
+// Airspeed conversions: CAS to TAS and back with the subsonic compressible equations (ISA pressure at
+// the pressure altitude, actual temperature), and Mach from the speed of sound.
 
-import { casFromTas, machNumber, speedOfSoundKt, tasFromCas } from "../../../utils/atmosphere";
+import {
+  casFromTas,
+  machFromCas,
+  machNumber,
+  speedOfSoundKt,
+  tasFromCas,
+} from "../../../utils/atmosphere";
 import { requireInput, type ModeHandler } from "./require-input";
 
 export const trueAirspeedMode: ModeHandler = (input) => {
@@ -9,7 +15,8 @@ export const trueAirspeedMode: ModeHandler = (input) => {
   const pressureAltitudeFt = requireInput(input, "pressureAltitudeFt", 8000);
   const oatC = requireInput(input, "oatC", -5);
   const tasKt = tasFromCas(casKt, pressureAltitudeFt, oatC);
-  const mach = machNumber(tasKt, oatC);
+  // From CAS, not from the rounded TAS.
+  const mach = Math.round(machFromCas(casKt, pressureAltitudeFt) * 1000) / 1000;
   return {
     tasKt,
     casKt,

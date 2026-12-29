@@ -154,6 +154,24 @@ describe("atmosphere utilities", () => {
       const tas10000 = tasFromCas(120, 10000, isaTemperatureC(10000));
       expect(tas10000).toBeGreaterThan(tas5000);
     });
+
+    // Worked by hand from qc/P0 = (1 + 0.2 (CAS/a0)²)^3.5 - 1 and M = √(5((qc/P + 1)^(1/3.5) - 1)).
+    it("includes compressibility at jet speeds", () => {
+      expect(tasFromCas(280, 31000, -38)).toBe(452);
+      expect(casFromTas(452, 31000, -38)).toBe(280);
+    });
+
+    it("keeps CAS equal to TAS at sea level ISA at any subsonic speed", () => {
+      for (const kt of [0, 100, 250, 450, 600]) {
+        expect(tasFromCas(kt, 0, 15)).toBe(kt);
+        expect(casFromTas(kt, 0, 15)).toBe(kt);
+      }
+    });
+
+    it("refuses supersonic airspeeds in both directions", () => {
+      expect(() => tasFromCas(450, 40000, -56.5)).toThrow(/subsonic flight only/);
+      expect(() => casFromTas(700, 40000, -56.5)).toThrow(/Mach 1\.22.*subsonic/);
+    });
   });
 
   describe("machNumber", () => {
