@@ -164,8 +164,8 @@ jobs:
       - name: Serves health and tools/list over HTTP
         run: |
           TOKEN=$(openssl rand -hex 24)
-          docker run -d --name aero --read-only --tmpfs /tmp --cap-drop ALL -e AERO_MCP_AUTH_TOKEN=$TOKEN -p 127.0.0.1:3000:3000 ai-aero-tools:ci
-          for i in $(seq 1 30); do curl -sf localhost:3000/health && break; sleep 1; done
+          docker run -d --name aero --read-only --tmpfs /tmp --cap-drop ALL -e "AERO_MCP_AUTH_TOKEN=$TOKEN" -p 127.0.0.1:3000:3000 ai-aero-tools:ci
+          for _ in $(seq 1 30); do curl -sf localhost:3000/health && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:3000/mcp -H 'Content-Type: application/json' -d '{}')" = 401
           curl -sf -X POST localhost:3000/mcp \
             -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
