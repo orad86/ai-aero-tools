@@ -94,6 +94,15 @@ describe("parseQLine", () => {
     expect(q!.radiusNm).toBe(0);
   });
 
+  it("reads the Q-line of a NOTAM written on one line", () => {
+    const q = parseQLine(
+      "M0386/26 NOTAMN Q) LLLL/QIDAS/IV/NBO/A/000/999/2956N03456E005 A) LLOV B) 2612010000 C) PERM E) ILS U/S",
+    );
+    expect(q).toMatchObject({ qcode: "QIDAS", scope: "A", lowerFl: 0, upperFl: 999, radiusNm: 5 });
+    expect(q?.center.lat).toBeCloseTo(29.933, 3);
+    expect(q?.center.lon).toBeCloseTo(34.933, 3);
+  });
+
   it("returns null when Q-line is missing", () => {
     expect(parseQLine("no Q line here")).toBeNull();
   });
