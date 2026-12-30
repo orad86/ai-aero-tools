@@ -10,6 +10,15 @@ Include what you found, how to reproduce it, and what an attacker could do with 
 
 Only the latest release gets security fixes.
 
+## Verifying a release
+
+The npm package and the Docker image are built by [release.yml](.github/workflows/release.yml) and carry signed provenance:
+
+```bash
+npm audit signatures   # in a project that has ai-aero-tools installed
+gh attestation verify oci://ghcr.io/orad86/ai-aero-tools:<version> --owner orad86   # 3.1.33 and later
+```
+
 ## Scope
 
 In scope: the package code, the MCP server (stdio and HTTP), and the Docker image. Typical issues: server-side request forgery through a tool argument, script injection into generated HTML or SVG, the HTTP server's authentication, host checks, rate limit or body cap, and secrets leaking into logs or errors.

@@ -1,0 +1,4 @@
+# Review is requested from the owner on every pull request. The workflows and their lockfile
+# decide what code runs with the release permissions: read every changed commit there.
+* @orad86
+/.github/ @orad86

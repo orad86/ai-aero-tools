@@ -30,7 +30,18 @@ npm run examples          # type-check the examples, run the keyless ones
 npm run bench:check       # the benchmark answer key against the tools (needs the network; add -- --offline to skip it)
 ```
 
-CI runs the same commands and fails if `docs/tools-reference.md` or the README tool table is out of date.
+CI runs the same commands and fails if `docs/tools-reference.md` or the README tool table is out of date. It also builds and starts the Docker image, installs the packed npm package, and looks for secrets and for new dependencies with a known high or critical vulnerability.
+
+### Changing a workflow
+
+`.github/workflows/actions.lock` holds the exact commit of every GitHub Action. Never edit it by hand. After adding or changing a `uses:` line, update it with GitHub's `gh` extension and commit both files:
+
+```bash
+gh extension install github/gh-actions-lock
+gh actions-lock
+```
+
+The `Workflow checks` job fails if the lockfile is out of date, or if zizmor (security) or actionlint (syntax) finds a problem.
 
 ## Adding or changing a tool
 
@@ -67,6 +78,10 @@ Generated data files say so in their header. Do not edit them by hand.
 - One topic per pull request. Reference the issue (`Closes #N`).
 - Fill in the pull request checklist.
 - Keep unrelated formatting changes out of the diff.
+
+## Releasing (maintainers)
+
+Tag a commit of `main` with `vX.Y.Z`, the version in `package.json` and `server.json`. [release.yml](.github/workflows/release.yml) runs the CI checks again, then publishes to npm, GHCR and the MCP Registry. A version with a hyphen (`4.0.0-rc.1`) goes to npm's `next` tag.
 
 ## Conduct
 

@@ -4,6 +4,9 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # A week for a bad release to be noticed and pulled. Security updates do not wait.
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 10
     labels:
       - "dependencies"
@@ -23,8 +26,25 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # A week for a bad release to be noticed and pulled. Security updates do not wait.
+    cooldown:
+      default-days: 7
     labels:
       - "dependencies"
     groups:
       actions:
         patterns: ["*"]
+
+  # The Node base image, pinned by digest in the Dockerfile.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    labels:
+      - "dependencies"
+    # Node majors are a decision, made together with "engines" in package.json.
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
