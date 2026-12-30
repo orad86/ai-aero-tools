@@ -299,16 +299,22 @@ that decision is the pilot's. Report what was found, what was not checked, and s
    ❓ **Q2** - …
    ```
 
-   For what only the pilot knows, such as sleep, recommend a limit to decide by, not an answer. Name
-   its source, or call it your suggestion.
+   Every recommendation holds a number or an action you can check, so that "as you recommend" settles
+   it. For what only the pilot knows, such as sleep, recommend a limit to decide by, not an answer.
+   Name its source, or call it your suggestion.
 
 3. Each answer reshapes the plan. When it changes a time, route, runway, alternate or fuel figure,
-   run the tools again on the new plan before the next round. When it is vague ("should be fine"), ask
-   for the number or the trigger: at what time, fuel or ceiling do you turn back or divert?
+   run the tools again on the new plan before the next round, and reopen what was settled on the old
+   one: a new time reopens daylight, weather, opening hours and permissions. Lead the next round with
+   what the change broke, first of all a limit already agreed, then list in a few lines what is
+   settled. When an answer is vague ("should be fine"), ask again for the number or the trigger: at
+   what time, fuel or ceiling do you cancel, turn back or divert? These triggers never wait for a
+   later round.
 4. Cover every branch: destination and alternate weather, wind and runway, cruising level, NOTAMs,
-   fuel, overwater equipment, daylight and curfews, customs and permissions, duty and sleep, time
-   pressure and who is waiting, recency on the type and the airport, and the way out if it gets
-   worse. Skip one only when the facts already settle it, and say so.
+   fuel, overwater equipment, daylight or night (qualification, recency, lighting), curfews, customs
+   and permissions, duty and sleep, time pressure and who is waiting, recency on the type and the
+   airport, and the way out if it gets worse. Skip one only when the facts already settle it, and
+   say so.
 5. Stop when no question is left open, or when the pilot says stop. Then sum up: what was decided,
    what changed in the plan, the decision points with their triggers, the risks still open, and what
    wasn't checked. Having an answer to everything is not an approval.
