@@ -5,29 +5,40 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # release.yml runs these same checks before it publishes.
+  workflow_call:
 
 # Least privilege: a job that needs more asks for it.
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run it replaces. Runs on main always finish.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     name: Test & Build (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         node: [22, 24]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
 
+      # No dependency needs its install script, so none gets to run one.
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Format check
         run: npm run format:check
@@ -39,12 +50,17 @@ jobs:
       # dependencies (Chromium, puppeteer) with open advisories, so there it warns;
       # the public repository fails on any high or critical advisory.
       - name: Security audit (runtime dependencies)
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
         run: |
-          if [ "${{ github.event.repository.private }}" = "true" ]; then
+          if [ "$PRIVATE" = "true" ]; then
             npm audit --omit=dev --audit-level=high || echo "::warning::npm audit found high or critical advisories in runtime dependencies"
           else
             npm audit --omit=dev --audit-level=high
           fi
+
+      - name: Registry signatures and provenance of the dependencies
+        run: npm audit signatures
 
       - name: Type check
         run: npx tsc --noEmit
@@ -77,17 +93,41 @@ jobs:
           test -f dist/index.d.ts || (echo "dist/index.d.ts missing" && exit 1)
           node dist/mcp-server.js --version
 
-      - name: Package contents
-        if: matrix.node == 22
-        run: npm pack --dry-run 2>&1 | tail -25
+      # What a user gets: install the packed file in an empty project, load it and start the server.
+      - name: Package installs and runs
+        run: |
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP" 2>&1 | tail -25
+          mkdir "$RUNNER_TEMP/consumer" && cd "$RUNNER_TEMP/consumer"
+          npm init -y > /dev/null
+          npm install --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/ai-aero-tools-*.tgz
+          node -e 'if (Object.keys(require("ai-aero-tools")).length === 0) process.exit(1)'
+          node node_modules/ai-aero-tools/dist/mcp-server.js --version
+
+  dependencies:
+    name: Dependency review
+    # Compares a pull request's dependencies with main's, so it has nothing to do on a push.
+    if: ${{ github.event_name == 'pull_request' && !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/dependency-review-action@v5.0.1
+        with:
+          fail-on-severity: high
 
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       GITLEAKS_VERSION: 8.30.1
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       # Scans the files as they stand (gitleaks dir), not the history.
       - name: Install gitleaks
@@ -104,8 +144,11 @@ jobs:
   docker:
     name: Docker image
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Build image
         run: docker build -t ai-aero-tools:ci .
@@ -121,8 +164,8 @@ jobs:
       - name: Serves health and tools/list over HTTP
         run: |
           TOKEN=$(openssl rand -hex 24)
-          docker run -d --name aero --read-only --tmpfs /tmp --cap-drop ALL -e AERO_MCP_AUTH_TOKEN=$TOKEN -p 127.0.0.1:3000:3000 ai-aero-tools:ci
-          for i in $(seq 1 30); do curl -sf localhost:3000/health && break; sleep 1; done
+          docker run -d --name aero --read-only --tmpfs /tmp --cap-drop ALL -e "AERO_MCP_AUTH_TOKEN=$TOKEN" -p 127.0.0.1:3000:3000 ai-aero-tools:ci
+          for _ in $(seq 1 30); do curl -sf localhost:3000/health && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:3000/mcp -H 'Content-Type: application/json' -d '{}')" = 401
           curl -sf -X POST localhost:3000/mcp \
             -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \

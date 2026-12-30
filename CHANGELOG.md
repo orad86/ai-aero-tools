@@ -2,6 +2,19 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.33] - 2026-12-30
+
+### Added
+
+- The Docker image carries a signed attestation of how it was built. Check it with `gh attestation verify oci://ghcr.io/orad86/ai-aero-tools:3.1.33 --owner orad86` ([#107](https://github.com/orad86/ai-aero-tools/issues/107)).
+
+### Changed
+
+- A release publishes only from a commit of `main`, and only after every CI check has passed on it.
+- npm publishing is ready for trusted publishing (OIDC), without a stored token.
+- The commit of every GitHub Action is locked in `.github/workflows/actions.lock`, and the Docker base image is pinned by digest.
+- Pull requests are also checked for vulnerable new dependencies and for mistakes in the workflows. CI installs the packed npm package in an empty project and runs it. OpenSSF Scorecard rates the repository each week.
+
 ## [3.1.32] - 2026-12-30
 
 ### Added

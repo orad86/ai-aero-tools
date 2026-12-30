@@ -6,7 +6,7 @@
 #   docker run -i --rm ai-aero-tools --stdio
 # See docs/deployment.md.
 
-FROM node:22-slim AS build
+FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
@@ -14,7 +14,7 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
-FROM node:22-slim
+FROM node:22-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
 LABEL org.opencontainers.image.title="ai-aero-tools" \
       org.opencontainers.image.description="Aviation tools for AI agents over the Model Context Protocol" \
       org.opencontainers.image.source="https://github.com/orad86/ai-aero-tools" \
