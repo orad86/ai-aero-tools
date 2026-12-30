@@ -170,6 +170,7 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
 .mark{display:inline-block;width:26px;color:#5fd39a}.busy .mark{color:#f0c36a}
 #right svg{width:612px;height:442px;border-radius:12px;display:block}
 .metar{margin-top:16px;font-size:16px;background:#1c2f4a;border-radius:12px;padding:14px 16px}
+.alert{border-left:4px solid #f0c36a}
 #foot{position:absolute;left:36px;bottom:16px;font-size:14px;color:#8fa6c2}
 #doc{position:absolute;inset:0;background:#fff;overflow:hidden}
 #doc iframe{border:0;width:1240px;height:9000px;transform:scale(${WIDTH / 1240});transform-origin:0 0}
@@ -250,7 +251,8 @@ ${steps
   )
   .join("")}</div>
 <div id="right"><div id="map">${cropMap(map.svg)}
-<div class="metar mono" id="metar">${escapeHtml(weather.metar.raw)}<br>${escapeHtml(weather.taf?.raw ?? "")}</div></div>
+<div class="metar mono" id="metar">${escapeHtml(weather.metar.raw)}<br>${escapeHtml(weather.taf?.raw ?? "")}</div>
+<div class="metar mono alert" id="notams">${runwayNotams(notams).map(escapeHtml).join("<br>")}</div></div>
 <div class="card" id="card"><h2>${F.from} to ${F.to}, ready to check</h2>
 <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(String(v))}</dd>`).join("")}</dl>
 <h3>Runway NOTAMs during the flight</h3><ul>${runwayNotams(notams)
@@ -267,7 +269,7 @@ function show(f){
   for(let i=0;i<${steps.length};i++){const s=$("s"+i),busy=i===f.done;
     s.hidden=i>f.done||(busy&&!f.busy);s.className=busy?"step busy":"step";
     s.querySelector(".mark").textContent=busy?"•":"✓";s.querySelector("p").hidden=busy;}
-  $("map").hidden=f.done<2||!!f.card;$("metar").hidden=f.done<3;$("card").hidden=!f.card;
+  $("map").hidden=f.done<2||!!f.card;$("metar").hidden=f.done<3||f.done>=5;$("notams").hidden=f.done<5;$("card").hidden=!f.card;
   $("doc").hidden=f.scroll===undefined;
   $("doc").firstChild.style.marginTop=-(f.scroll??0)+"px";
 }
@@ -388,7 +390,7 @@ function storyboard(): Frame[] {
   scrollTo(NAV_LOG, BALANCE);
   add(2200, { done: 4, scroll: BALANCE });
   add(700, { done: 4, busy: true });
-  add(1200, { done: 5 });
+  add(3500, { done: 5 });
   add(9000, { done: 5, card: true });
   return frames;
 }
