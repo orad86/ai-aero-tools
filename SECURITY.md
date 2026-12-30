@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report security problems privately, through GitHub's **private vulnerability reporting**: open the repository's **Security** tab and choose **Report a vulnerability**. Do not open a public issue for a vulnerability.
+Please report security problems privately, through GitHub's private vulnerability reporting: **[report a vulnerability](https://github.com/orad86/ai-aero-tools/security/advisories/new)** (you need a GitHub account). The form is also under the repository's **Security** tab. Do not open a public issue for a vulnerability.
 
 Include what you found, how to reproduce it, and what an attacker could do with it. Reports are acknowledged as soon as possible. Once a fix is released, the advisory is published with credit to you, unless you prefer otherwise.
 

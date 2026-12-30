@@ -2,6 +2,12 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.35] - 2026-12-30
+
+### Changed
+
+- The security policy links straight to the private form for reporting a vulnerability ([#111](https://github.com/orad86/ai-aero-tools/issues/111)).
+
 ## [3.1.34] - 2026-12-30
 
 ### Added
