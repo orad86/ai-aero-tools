@@ -2,9 +2,9 @@
 
 Aviation tools for AI agents: 58 tools for weather, NOTAMs, routing, airports, aircraft performance, flight-planning calculations, flight documents, regulations and maps. Each tool takes one JSON object and returns `{ success, data }` or `{ success: false, error }`, so any model that can call functions can use it alone or chain it with the others.
 
-![A pilot asks for an IFR flight from Athens to Thessaloniki in a Cessna 172S. Four tools return the airway route, a map, the weather and a full briefing with a navigation log, fuel, and weight and balance, then list what still has to be checked and three commands of the built-in skill.](docs/images/demo.gif)
+![A pilot asks for an IFR flight from Athens to Thessaloniki in a Cessna 172S. Five tools return the airway route, a map, the weather, a full briefing and the NOTAMs. The summary gives time, fuel and weight, warns that a runway at Thessaloniki is closed on arrival, and lists what still has to be checked.](docs/images/demo.gif)
 
-_Real tool output, replayed: the request and tool calls are scripted by [scripts/build-demo.ts](scripts/build-demo.ts), and no AI model was used._
+_Real tool output from 30 December 2026, replayed. The request and tool calls are scripted by [scripts/build-demo.ts](scripts/build-demo.ts), with no AI model. NOTAMs need a key._
 
 > [!WARNING]
 > **For planning and study, not operational navigation.** Live data can be late, incomplete or wrong, and the airway data is a frozen snapshot, already out of date. Verify everything against official sources. The pilot in command decides.
@@ -34,6 +34,10 @@ In Claude Code, for example:
 ```
 
 None of them ends in "go": that decision stays with the pilot. `watch-flight` repeats its checks through your client's own scheduler, if it has one.
+
+![The challenge-plan command is given the same flight. The assistant makes 33 tool calls, then asks about the airport slot, the closed runway at Thessaloniki and an engine failure over water, each with a recommended answer.](docs/images/skill-demo.gif)
+
+_Excerpt of a real run with Claude Opus 5.6, shortened in time. [Read the whole first round](docs/challenge-plan-example.md)._
 
 **Nothing extra to install.** The MCP server delivers the whole skill to clients that load skills from servers, and the six commands to clients that support MCP prompts ([which clients](docs/mcp.md#the-agent-skill)). To copy it into Claude Code by hand instead:
 

@@ -1,8 +1,11 @@
-// Builds the README demo (docs/images/demo.gif) and the social preview image
-// (docs/images/social-preview.png) from a real run of the tools.
+// Builds the README images: a demo flight (docs/images/demo.gif) and the social preview image
+// (docs/images/social-preview.png) from a real run of the tools, and the skill demo
+// (docs/images/skill-demo.gif) from the recorded run in docs/challenge-plan-example.md.
 //
 // Run: npx tsx scripts/build-demo.ts   (needs Google Chrome and ImageMagick 7)
 //   CHROME_PATH  Chrome or Chromium binary, when it is not in the macOS default place
+//   OFF_BLOCK    departure hour today, UTC, e.g. 1200 (default: one to two hours from now)
+//   NOTAM_DIR    without a NOTAM key: a folder of fresh get_notams results, <ICAO>.json, to replay
 //
 // Every figure in the images comes from the tool results of this run. The request on the first
 // frame is written from the same constants the tools receive, so the two can't drift apart.
@@ -13,7 +16,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { handlers, setLogLevel, tools } from "../src";
-import { PROMPTS } from "../src/server/prompts";
 import { escapeHtml } from "../src/utils/escape-xml";
 
 setLogLevel("warn");
@@ -24,8 +26,9 @@ const CHROME =
 const WIDTH = 1200;
 const HEIGHT = 750;
 
-// Departure two to three hours from now, so that today's TAFs cover the flight.
+// Departure within hours, so that today's TAFs cover the flight.
 const offBlock = new Date(Math.ceil(Date.now() / 3_600_000 + 1) * 3_600_000);
+if (process.env.OFF_BLOCK) offBlock.setUTCHours(Number(process.env.OFF_BLOCK.slice(0, 2)));
 const flightDate = offBlock.toISOString().slice(0, 10);
 const offBlockTime = `${offBlock.toISOString().slice(11, 13)}00`;
 
@@ -61,6 +64,42 @@ async function call(name: string, args: Record<string, unknown>) {
   const result = await handlers[name]?.(args);
   if (!result?.success) throw new Error(`${name}: ${String(result?.error ?? "unknown tool")}`);
   return result.data;
+}
+
+interface SavedNotam {
+  id: string;
+  location: string | null;
+  qcode: string | null;
+  startUtc: string | null;
+  endUtc: string | null;
+  isPermanent: boolean;
+  isEndEstimated: boolean;
+  text: string;
+}
+
+/** Answers SkyLink requests from saved get_notams results, so the tools run unchanged without a key. */
+function replayNotams(dir: string): void {
+  const realFetch = globalThis.fetch;
+  const stamp = (iso: string | null) => (iso ? iso.replace(/[-T:]/g, "").slice(0, 12) : "");
+  process.env.SKYLINK_NOTAM_API_KEY = "replay";
+  globalThis.fetch = async (url, options) => {
+    const icao = /^https:\/\/data\.skylinkapi\.com\/v3\.1\/notams\/([A-Z]{4})\?/.exec(
+      String(url),
+    )?.[1];
+    if (!icao) return realFetch(url, options);
+    const saved = JSON.parse(readFileSync(join(dir, `${icao}.json`), "utf8")) as {
+      notams: SavedNotam[];
+    };
+    const notams = saved.notams.map((n) => ({
+      raw: n.text,
+      notam_id: n.id,
+      location: n.location,
+      effective: stamp(n.startUtc),
+      expiration: n.isPermanent ? "PERM" : stamp(n.endUtc) + (n.isEndEstimated ? "EST" : ""),
+      q_code: n.qcode,
+    }));
+    return Response.json({ source_status: "ok", notams });
+  };
 }
 
 async function fly() {
@@ -104,7 +143,18 @@ async function fly() {
       fuelPlan: { contingencyPercent: F.contingencyPercent, finalReserveMin: F.reserveMin },
     }),
   ]);
-  return { route, weather, map, briefing };
+  const arrival = new Date(offBlock.getTime() + briefing.navLog.totals.eteMin * 60_000);
+  const flight = {
+    airportIcaos: [F.from, F.to, F.alternate],
+    routePoints,
+    departureTimeUtc: offBlock.toISOString(),
+    arrivalTimeUtc: arrival.toISOString(),
+    cruiseAltitudeFt: F.levelFt,
+  };
+  const notams = await Promise.all(
+    [F.from, F.to, F.alternate].map((icao) => call("get_notams", { icao, flight })),
+  );
+  return { route, weather, map, briefing, notams, arrival };
 }
 
 const CSS = `
@@ -115,7 +165,7 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
 #right{position:absolute;left:552px;top:32px;width:612px;height:660px}
 .label{font-size:15px;color:#8fa6c2;margin-bottom:8px}
 .ask{background:#1c2f4a;border-radius:12px;padding:16px 18px;min-height:192px}
-.step{margin-top:14px}.step code{font-size:18px;color:#8fd0ff}
+.step{margin-top:11px}.step code{font-size:18px;color:#8fd0ff}
 .step p{font-size:17px;color:#c3d0e0;padding-left:26px;overflow-wrap:anywhere}
 .mark{display:inline-block;width:26px;color:#5fd39a}.busy .mark{color:#f0c36a}
 #right svg{width:612px;height:442px;border-radius:12px;display:block}
@@ -127,8 +177,7 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
 .card dl{display:grid;grid-template-columns:200px 1fr;gap:5px 0;font-size:20px}
 .card dt{color:#8fa6c2}.card dd{font-weight:600}
 .card h3{font-size:18px;color:#f0c36a;margin:18px 0 6px}
-.cmd{font-size:16px;line-height:1.35;margin-bottom:8px;color:#c3d0e0}.cmd code{font-size:18px;color:#8fd0ff}
-.card li{font-size:18px;margin:0 0 5px 20px;color:#dbe4ef}
+.card li{font-size:17px;margin:0 0 5px 20px;color:#dbe4ef}
 [hidden]{display:none!important}`;
 
 function hhmm(minutes: number): string {
@@ -141,25 +190,26 @@ function cropMap(svg: string, width = 720): string {
   return svg.replace('viewBox="0 0 800 600"', `viewBox="${760 - width} 40 ${width} 520"`);
 }
 
-/** Three of the skill's commands, with the server's own descriptions. */
-function skillCommands(): string {
-  return ["challenge-plan", "watch-flight", "brief-assumptions"]
-    .map((name) => {
-      const prompt = PROMPTS.find((p) => p.name === name);
-      if (!prompt) throw new Error(`The server has no prompt ${name}.`);
-      return `<p class="cmd"><code>/aero:${name}</code><br>${escapeHtml(prompt.summary)}</p>`;
-    })
-    .join("");
+/** Runway NOTAMs (ICAO subject MR) the flight filter marks as an outage, one line each. */
+function runwayNotams(answers: Flight["notams"]): string[] {
+  const all = answers.flatMap((answer) => answer.notams as (SavedNotam & { relevance: string })[]);
+  return all
+    .filter((n) => n.relevance === "airport_outage" && n.qcode?.startsWith("QMR"))
+    .map((n) => {
+      const text = (n.text.split(/\bE\) /)[1] ?? n.text).replace(/\s+/g, " ").trim();
+      const until = n.endUtc?.startsWith(flightDate) ? ` Until ${n.endUtc.slice(11, 16)}Z.` : "";
+      return `${n.location ?? ""} ${n.id}: ${text}${until}`;
+    });
 }
 
-function demoPage({ route, weather, map, briefing }: Awaited<ReturnType<typeof fly>>): string {
-  const { navLog, fuel, weightBalance, airports } = briefing;
+type Flight = Awaited<ReturnType<typeof fly>>;
+
+function demoPage({ route, weather, map, briefing, notams, arrival }: Flight): string {
+  const { navLog, fuel, weightBalance } = briefing;
   const age = /Data is [^.]*?old/.exec((route.notes as string[]).join(" "))?.[0] ?? "";
   const cycles = /\d+ AIRAC cycles/.exec(age)?.[0];
   const checks = [
     cycles && `Airway data is ${cycles} old: check the route on current charts`,
-    (airports as { notams: unknown }[]).some((a) => a.notams === null) &&
-      "NOTAMs not included: no API key was set",
     (briefing.notes as string[]).some((n) => n.includes("is a typical value")) &&
       "Empty weight is a typical value: use the aircraft's own",
     (briefing.notes as string[]).some((n) => n.startsWith("Defaults used")) &&
@@ -169,11 +219,20 @@ function demoPage({ route, weather, map, briefing }: Awaited<ReturnType<typeof f
     ["find_enroute_route", route.routeString],
     ["render_route_map", `${(map.legs as unknown[]).length} legs, ${map.totalDistanceNm} NM`],
     ["get_metar_taf", `${F.to} weather, from aviationweather.gov`],
-    ["generate_flight_briefing", "Nav log, fuel, weight and balance, weather, forms"],
+    ["generate_flight_briefing", "Nav log, fuel, weight and balance, weather, NOTAMs"],
+    [
+      "get_notams",
+      notams
+        .map((n) => `${n.icao} ${n.totalCount}, ${n.countsByRelevance.airport_outage} outages`)
+        .join("; "),
+    ],
   ] as const;
   const facts = [
     ["Distance", `${navLog.totals.distanceNm} NM`],
-    ["Time en route", hhmm(navLog.totals.eteMin)],
+    [
+      "Time en route",
+      `${hhmm(navLog.totals.eteMin)}, arriving ${arrival.toISOString().slice(11, 16)}Z`,
+    ],
     ["Ground speed", `${navLog.totals.averageGroundSpeedKt} kt`],
     ["Trip fuel", `${fuel.tripLbs} lb`],
     ["Fuel required", `${fuel.requiredLbs} lb, ${fuel.onboardLbs} lb on board`],
@@ -194,8 +253,10 @@ ${steps
 <div class="metar mono" id="metar">${escapeHtml(weather.metar.raw)}<br>${escapeHtml(weather.taf?.raw ?? "")}</div></div>
 <div class="card" id="card"><h2>${F.from} to ${F.to}, ready to check</h2>
 <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(String(v))}</dd>`).join("")}</dl>
-<h3>The tools also say what to verify</h3><ul>${checks.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul>
-<h3>Go further with the built-in skill</h3>${skillCommands()}</div></div>
+<h3>Runway NOTAMs during the flight</h3><ul>${runwayNotams(notams)
+    .map((n) => `<li>${escapeHtml(n)}</li>`)
+    .join("")}</ul>
+<h3>The tools also say what to verify</h3><ul>${checks.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul></div></div>
 <div id="foot">Replay of real tool output, ${flightDate}. For planning and study, not operational navigation.</div>
 <div id="doc"><iframe srcdoc="${escapeHtml(briefing.formattedHtml)}"></iframe></div>
 <script>
@@ -203,7 +264,7 @@ const request=${JSON.stringify(REQUEST)};
 const $=(id)=>document.getElementById(id);
 function show(f){
   $("ask").textContent=request.slice(0,Math.ceil(request.length*(f.typed??1)));
-  for(let i=0;i<4;i++){const s=$("s"+i),busy=i===f.done;
+  for(let i=0;i<${steps.length};i++){const s=$("s"+i),busy=i===f.done;
     s.hidden=i>f.done||(busy&&!f.busy);s.className=busy?"step busy":"step";
     s.querySelector(".mark").textContent=busy?"•":"✓";s.querySelector("p").hidden=busy;}
   $("map").hidden=f.done<2||!!f.card;$("metar").hidden=f.done<3;$("card").hidden=!f.card;
@@ -211,6 +272,84 @@ function show(f){
   $("doc").firstChild.style.marginTop=-(f.scroll??0)+"px";
 }
 </script>`;
+}
+
+/** The recorded run: its command, tool calls, and the answer's questions, as written in the document. */
+function recordedRun() {
+  const text = readFileSync(join(__dirname, "..", "docs", "challenge-plan-example.md"), "utf8");
+  const command = /```text\n(.+)\n```/.exec(text)?.[1] ?? "";
+  const calls = [...text.matchAll(/^- `([a-z_0-9]+)`(?: × (\d+))?$/gm)].map((m) => ({
+    name: m[1] ?? "",
+    count: Number(m[2] ?? 1),
+  }));
+  const questions = [...text.matchAll(/❓ \*\*Q\d+ - (.+?)\*\*: (.+)\n\n➡️ (.+)/g)].map((m) => ({
+    title: m[1] ?? "",
+    question: m[2] ?? "",
+    advice: m[3] ?? "",
+  }));
+  if (!command || calls.length === 0 || questions.length < 3) {
+    throw new Error("docs/challenge-plan-example.md has not the expected form.");
+  }
+  return { command, calls, questions };
+}
+
+const SHOWN_QUESTIONS = 3;
+
+function skillPage({ command, calls, questions }: ReturnType<typeof recordedRun>): string {
+  const total = calls.reduce((sum, { count }) => sum + count, 0);
+  const cards = questions
+    .slice(0, SHOWN_QUESTIONS)
+    .map(
+      (q, i) => `<div class="q" id="q${i}"><h4>Q${i + 1} · ${escapeHtml(q.title)}</h4>
+<p>${escapeHtml(q.question)}</p><p class="a">${escapeHtml(q.advice)}</p></div>`,
+    )
+    .join("");
+  return `<!DOCTYPE html><meta charset="utf-8"><style>${CSS}
+#cmd{position:absolute;left:36px;right:36px;top:32px;background:#1c2f4a;border-radius:12px;padding:14px 18px;font-size:18px;min-height:84px}
+#cmd b{color:#f0c36a;font-weight:600}
+#calls{position:absolute;left:36px;top:148px;width:330px}
+#calls div{white-space:nowrap;font-size:15.5px;color:#8fd0ff;line-height:1.62}#calls span{color:#8fa6c2}
+#qs{position:absolute;left:392px;right:36px;top:148px}
+.q{background:#16263d;border-left:4px solid #f0c36a;border-radius:8px;padding:11px 16px;margin-bottom:9px}
+.q h4{font-size:18px;color:#f0c36a}.q p{font-size:16px;line-height:1.38;margin-top:4px}.q p::first-letter{text-transform:uppercase}.q .a{color:#8fe0b8}
+.q .a::before{content:"Recommended: ";font-weight:600}</style>
+<div id="cmd" class="mono"></div>
+<div id="calls"><p class="label" id="sum">The assistant gets the facts first</p>${calls
+    .map(
+      ({ name, count }) =>
+        `<div class="mono">${name}${count > 1 ? ` <span>× ${count}</span>` : ""}</div>`,
+    )
+    .join("")}</div>
+<div id="qs"><p class="label">Then it questions the plan. Round 1, the first ${SHOWN_QUESTIONS} of ${questions.length}:</p>${cards}</div>
+<div id="foot">Excerpt of a real run on ${RUN_DATE} (${total} tool calls), shortened in time. Made-up flight, not a briefing.</div>
+<script>
+const command=${JSON.stringify(command)};
+const $=(id)=>document.getElementById(id);
+function show(f){
+  const text=command.slice(0,Math.ceil(command.length*(f.typed??1))),n=text.indexOf(" ");
+  $("cmd").innerHTML="<b></b><span></span>";
+  $("cmd").firstChild.textContent=n<0?text:text.slice(0,n);
+  $("cmd").lastChild.textContent=n<0?"":text.slice(n);
+  $("sum").hidden=!f.calls;
+  [...$("calls").querySelectorAll("div")].forEach((d,i)=>{d.hidden=i>=f.calls});
+  $("qs").hidden=!f.questions;
+  for(let i=0;i<${SHOWN_QUESTIONS};i++)$("q"+i).hidden=i>=f.questions;
+}
+</script>`;
+}
+
+const RUN_DATE = "2026-12-30";
+
+function skillStoryboard(callCount: number): Frame[] {
+  const state = (typed: number, calls: number, questions: number) => ({ typed, calls, questions });
+  return [
+    ...Array.from({ length: 8 }, (_, i) => ({ ms: 150, state: state((i + 1) / 8, 0, 0) })),
+    { ms: 2200, state: state(1, 0, 0) },
+    ...Array.from({ length: callCount }, (_, i) => ({ ms: 220, state: state(1, i + 1, 0) })),
+    { ms: 5500, state: state(1, callCount, 1) },
+    { ms: 5500, state: state(1, callCount, 2) },
+    { ms: 10_000, state: state(1, callCount, 3) },
+  ];
 }
 
 function socialPage(svg: string): string {
@@ -247,8 +386,10 @@ function storyboard(): Frame[] {
   scrollTo(0, NAV_LOG);
   add(2600, { done: 4, scroll: NAV_LOG });
   scrollTo(NAV_LOG, BALANCE);
-  add(2400, { done: 4, scroll: BALANCE });
-  add(8000, { done: 4, card: true });
+  add(2200, { done: 4, scroll: BALANCE });
+  add(700, { done: 4, busy: true });
+  add(1200, { done: 5 });
+  add(9000, { done: 5, card: true });
   return frames;
 }
 let NAV_LOG = 0;
@@ -330,7 +471,27 @@ async function openChrome(dir: string) {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function writeGif(
+  chrome: Awaited<ReturnType<typeof openChrome>>,
+  dir: string,
+  frames: Frame[],
+  name: string,
+): Promise<void> {
+  const files: string[] = [];
+  for (const [i, { ms, state }] of frames.entries()) {
+    await chrome.run(`show(${JSON.stringify(state)})`);
+    const file = join(dir, `${name}-${String(i).padStart(3, "0")}.png`);
+    await chrome.screenshot(file);
+    files.push("-delay", String(ms / 10), file);
+  }
+  execFileSync("magick", [
+    ...["-loop", "0", ...files, "+dither", "-colors", "128", "-layers", "Optimize"],
+    join(OUT, name),
+  ]);
+}
+
 async function main(): Promise<void> {
+  if (process.env.NOTAM_DIR) replayNotams(process.env.NOTAM_DIR);
   const flight = await fly();
   const dir = mkdtempSync(join(tmpdir(), "aero-demo-"));
   const chrome = await openChrome(dir);
@@ -347,24 +508,19 @@ async function main(): Promise<void> {
     NAV_LOG = await headingTop("3. Navigation log");
     BALANCE = await headingTop("4. Weight and balance");
 
-    const gif: string[] = [];
-    for (const [i, { ms, state }] of storyboard().entries()) {
-      await chrome.run(`show(${JSON.stringify(state)})`);
-      const file = join(dir, `f${String(i).padStart(3, "0")}.png`);
-      await chrome.screenshot(file);
-      gif.push("-delay", String(ms / 10), file);
-    }
-    execFileSync("magick", [
-      ...["-loop", "0", ...gif, "+dither", "-colors", "128", "-layers", "Optimize"],
-      join(OUT, "demo.gif"),
-    ]);
+    await writeGif(chrome, dir, storyboard(), "demo.gif");
+
+    const run = recordedRun();
+    await chrome.open(skillPage(run), WIDTH, HEIGHT);
+    await writeGif(chrome, dir, skillStoryboard(run.calls.length), "skill-demo.gif");
+
     await chrome.open(socialPage(flight.map.svg), 1280, 640);
     await chrome.screenshot(join(OUT, "social-preview.png"));
   } finally {
     await chrome.close();
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
-  console.log(`Wrote demo.gif and social-preview.png to ${OUT}`);
+  console.log(`Wrote demo.gif, skill-demo.gif and social-preview.png to ${OUT}`);
 }
 
 main().catch((error) => {
