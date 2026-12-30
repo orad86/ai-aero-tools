@@ -58,6 +58,15 @@ describe("prevailingAt", () => {
   });
 });
 
+it("prevailingAt reaches a BECMG that starts with the TAF", () => {
+  const change = { changeIndicator: "BECMG", changeCompleteUtc: at(9), directionDeg: 10 };
+  const report = taf([period(6, 9), period(6, 24, change)]);
+  const directionsAt = (hour: number) =>
+    prevailingAt(report, ms(hour)).map(({ wind }) => wind.directionDeg);
+  expect(directionsAt(7)).toEqual([270, 10]);
+  expect(directionsAt(12)).toEqual([10]);
+});
+
 describe("temporaryAt", () => {
   it("gives only the elements the groups mention", () => {
     const report = taf([

@@ -91,6 +91,21 @@ describe("get_metar_taf", () => {
     expect(data.notes).toEqual([]);
   });
 
+  it("ends the base forecast when a BECMG that starts with the TAF is complete", async () => {
+    const { timeFrom, timeTo } = tafPeriod();
+    const timeBec = timeFrom + 3 * 3600;
+    stubFetch({
+      "/metar?": { status: 200, body: [] },
+      // As the source sends it: the base forecast runs to the end of the TAF.
+      "/taf?": {
+        status: 200,
+        body: [tafRecord([tafPeriod(), tafPeriod({ fcstChange: "BECMG", timeBec })])],
+      },
+    });
+    const ends = (await ok({ icao: "LLBG" })).taf?.periods.map(({ toUtc }) => Date.parse(toUtc));
+    expect(ends).toEqual([timeBec * 1000, timeTo * 1000]);
+  });
+
   it("takes the ceiling from the lowest broken / overcast layer (14 CFR 1.1)", async () => {
     stubFetch({
       "/metar?": {
