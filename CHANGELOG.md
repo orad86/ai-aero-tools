@@ -11,6 +11,7 @@ All notable changes to `ai-aero-tools` are documented here. The project follows 
 
 ### Fixed
 
+- A TAF whose BECMG starts with its validity (`3006/3106 30006KT BECMG 3006/3009 01016KT`) had its opening forecast marked valid to the end, in `get_metar_taf` and `detect_weather_hazards`. It now ends when the change is complete ([#95](https://github.com/orad86/ai-aero-tools/issues/95)).
 - US SIGMETs whose top is only in the source's second altitude field ("BLW 050") had `topFt` null.
 
 ## [3.1.24] - 2026-12-29
