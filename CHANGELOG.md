@@ -2,6 +2,16 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.32] - 2026-12-30
+
+### Added
+
+- The README shows a demo flight, Athens to Thessaloniki, built from real tool output by `scripts/build-demo.ts`. The same script makes `docs/images/social-preview.png`, the image for shared links ([#105](https://github.com/orad86/ai-aero-tools/issues/105)).
+
+### Changed
+
+- The safety warning in the README is shorter and comes after the demo.
+
 ## [3.1.31] - 2026-12-30
 
 ### Added

@@ -1,9 +1,13 @@
 # ai-aero-tools
 
-> [!WARNING]
-> **Not for operational navigation.** These tools are planning and study aids. Weather, NOTAMs and traffic come from third-party sources that can be late, incomplete or wrong; the navigation data is a frozen snapshot that is already out of date. Verify everything against official sources. The pilot in command decides.
-
 Aviation tools for AI agents: 58 tools for weather, NOTAMs, routing, airports, aircraft performance, flight-planning calculations, flight documents, regulations and maps. Each tool takes one JSON object and returns `{ success, data }` or `{ success: false, error }`, so any model that can call functions can use it alone or chain it with the others.
+
+![A pilot asks for an IFR flight from Athens to Thessaloniki in a Cessna 172S. Four tools return the airway route, a map, the weather and a full briefing with a navigation log, fuel, and weight and balance, then list what still has to be checked.](docs/images/demo.gif)
+
+_Real tool output, replayed: the request and tool calls are scripted by [scripts/build-demo.ts](scripts/build-demo.ts), and no AI model was used._
+
+> [!WARNING]
+> **For planning and study, not operational navigation.** Live data can be late, incomplete or wrong, and the airway data is a frozen snapshot, already out of date. Verify everything against official sources. The pilot in command decides.
 
 - **MCP server** for Claude Desktop, Claude Code, Cursor or any MCP client: stdio by default, or Streamable HTTP with Docker.
 - **Library** with the tools in OpenAI function-calling format, adapters for the Anthropic Messages API and MCP, and a handler for each tool.
