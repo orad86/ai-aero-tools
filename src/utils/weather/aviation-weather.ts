@@ -302,13 +302,28 @@ export async function fetchLatestMetars(
   return new Map(oldestFirst.map((record) => [record.icaoId, decodeMetar(record)]));
 }
 
+/** TEMPO and PROB groups; the base forecast, FM and BECMG are the prevailing conditions. */
+export const isTemporary = ({ changeIndicator }: TafPeriod): boolean =>
+  changeIndicator === "TEMPO" || (changeIndicator ?? "").startsWith("PROB");
+
+/**
+ * Ends each prevailing forecast by the time the next one has replaced it. When a BECMG starts with
+ * the TAF, the source gives the base forecast the end of the whole TAF.
+ */
+function endWhenReplaced(period: TafPeriod, index: number, periods: TafPeriod[]): TafPeriod {
+  if (isTemporary(period)) return period;
+  const next = periods.slice(index + 1).find((later) => !isTemporary(later));
+  if (!next || period.toUtc <= next.fromUtc) return period;
+  return { ...period, toUtc: next.changeCompleteUtc ?? next.fromUtc };
+}
+
 function decodeTaf(taf: z.infer<typeof tafRecord>): DecodedTaf {
   return {
     raw: taf.rawTAF,
     issuedAtUtc: new Date(taf.issueTime).toISOString(),
     validFromUtc: isoFromUnix(taf.validTimeFrom),
     validToUtc: isoFromUnix(taf.validTimeTo),
-    periods: (taf.fcsts ?? []).map(decodeTafPeriod),
+    periods: (taf.fcsts ?? []).map(decodeTafPeriod).map(endWhenReplaced),
   };
 }
 

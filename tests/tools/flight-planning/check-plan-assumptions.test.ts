@@ -239,6 +239,21 @@ describe("weather_minima", () => {
     expect(result.limits[0]?.prevailing?.fromUtc).toBe(utc(17));
   });
 
+  it("counts a BECMG that starts with the TAF, whose base forecast the source runs to the end", async () => {
+    withTaf(
+      period(6, 30),
+      period(6, 30, {
+        fcstChange: "BECMG",
+        timeBec: at(9),
+        clouds: [{ cover: "OVC", base: 300, type: null }],
+      }),
+    );
+    expect(await minima()).toMatchObject({
+      status: "broken",
+      limits: [{ prevailing: { value: 300 } }],
+    });
+  });
+
   it("is unknown for hours after the TAF ends", async () => {
     stubFetch(replies({ "/taf?": { status: 200, body: [taf([period(6, 16)], 16)] } }));
     const result = await minima();
