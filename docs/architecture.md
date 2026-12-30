@@ -9,7 +9,7 @@ How the package is put together, for contributors. To use the tools, start with 
             │ src/mcp-server.ts  CLI: stdio or --http (src/server/)
             └──────────────────────┬─────────────────────┘
                                    │
-              src/tools/index.ts   PUBLIC_TOOL_DOMAINS (8 domains, 52 tools)
+              src/tools/index.ts   PUBLIC_TOOL_DOMAINS (8 domains, 58 tools)
               src/tools/registry.ts  createToolRegistry, filterToolDomains
                                    │
               src/tools/<domain>/<tool-name>/   one folder per tool, built with defineTool
@@ -57,8 +57,10 @@ A tool that returns images puts them in `data.images` (`ToolImage`: `mimeType`, 
 
 `src/mcp-server.ts` is the `bin`. It calls `runCli` (`src/server/cli.ts`), which serves stdio by default or HTTP with `--http`.
 
-- `create-server.ts`: `createMcpServer({ tools, handlers })` uses the SDK's low-level `Server`, so the tools' JSON Schemas pass through unchanged.
-- `http.ts`: `node:http` with the SDK's `StreamableHTTPServerTransport`. Stateless: a fresh server and transport per request. `POST /mcp` and `GET /health`.
+- `create-server.ts`: `createMcpServer({ tools, handlers }, extensions)` builds the SDK's `McpServer` and sets its own handlers for tools and prompts, so the tools' JSON Schemas pass through unchanged and the tools check their own arguments. It also sends the instructions. `mcpServerFactory(toolSet)` loads the `skills/` folder once and returns a function that builds servers delivering it (the SDK's skills extension, SEP-2640).
+- `instructions.ts`: the text a client puts in the model's context, at most 4,096 characters (Claude Code's limit). A line that names a tool the server doesn't offer is left out.
+- `prompts.ts` and `recipes.ts`: the skill's recipes as MCP prompts, read from `skills/aero-tools/SKILL.md`, the only place they are written.
+- `http.ts`: `node:http` in front of the SDK. Stateless: a fresh server per request. Requests of protocol revision 2026-07-28 go to `createMcpHandler`, older ones to a `NodeStreamableHTTPServerTransport`; both answer with plain JSON. Subscriptions are refused, since nothing the server lists changes while it runs. `POST /mcp` and `GET /health`.
 - `http-guards.ts` and `rate-limit.ts`: the checks on `/mcp`, in this order: Host allowlist, CORS, per-IP rate limit, bearer token (timing-safe), method, 1 MB body cap.
 
 Logs go to stderr so that stdout carries only the protocol. Settings and security: [deployment.md](deployment.md).
@@ -92,11 +94,12 @@ The navigation tools answer from bundled data alone, with no network.
 | Module                                           | Role                                                                                                                                                                                                 |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `utils/safe-fetch.ts`                            | Fetch that refuses private, loopback, link-local and reserved addresses (IPv4 and IPv6), re-checks every redirect, applies one timeout and caps the body. Used wherever a URL can come from a caller |
+| `utils/quick-connect.ts`                         | HTTPS GET that opens its connection in short attempts, for a host that drops many of them (the METAR archive). Fixed hosts only                                                                      |
 | `utils/escape-xml.ts`, `utils/html-sanitizer.ts` | Escape every interpolated value in HTML and SVG; sanitize HTML a caller hands back (the briefing embeds other documents)                                                                             |
 | `utils/html-templates.ts`                        | Shared document layout, design tokens and the footer, which always says "Not for operational navigation."                                                                                            |
 | `utils/geodesy.ts`, `utils/atmosphere.ts`        | Great-circle maths (Aviation Formulary), ISA, airspeeds, wind triangle                                                                                                                               |
-| `utils/weather/`                                 | aviationweather.gov, Open-Meteo and SIGMET clients, validated with zod                                                                                                                               |
-| `utils/notam/`, `utils/notam-api.ts`             | NOTAM sources (SkyLink `notam/skylink.ts`, Notamify `notam-api.ts`; each needs its key), Q-line and geometry parsing, ICAO NOTAM code categories                                                     |
+| `utils/weather/`                                 | aviationweather.gov, Open-Meteo and SIGMET clients, validated with zod; past METAR winds (`metar-archive.ts`)                                                                                        |
+| `utils/notam/`, `utils/notam-api.ts`             | NOTAM sources (SkyLink `notam/skylink.ts`, Notamify `notam-api.ts`; each needs its key), Q-line and geometry parsing, ICAO NOTAM code categories, relevance to a flight (`notam-relevance.ts`)       |
 | `utils/adsb/`                                    | Live traffic: adsb.lol, then adsb.fi, then OpenSky                                                                                                                                                   |
 | `utils/cache.ts`                                 | Optional DynamoDB response cache, off unless `AERO_CACHE_DYNAMODB_TABLE` is set; the AWS SDK loads only then                                                                                         |
 | `utils/logger.ts`                                | JSON log lines with levels (`AERO_LOG_LEVEL`)                                                                                                                                                        |

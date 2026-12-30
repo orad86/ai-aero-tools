@@ -8,6 +8,8 @@ import { HttpStatusError, withRetry } from "../retry";
 import { USER_AGENT } from "../user-agent";
 
 export const OPEN_METEO_HOST = "api.open-meteo.com";
+/** Past forecasts by lead time (https://open-meteo.com/en/docs/previous-runs-api), from January 2024. */
+export const OPEN_METEO_PREVIOUS_RUNS_HOST = "previous-runs-api.open-meteo.com";
 const TIMEOUT_MS = 15_000;
 
 /** GET `url` as JSON, tried twice. */
@@ -68,6 +70,41 @@ export async function fetchHourly(params: {
     );
   }
   return locations;
+}
+
+/**
+ * What the best-match models had predicted for each past hour one day (24 hours) before it, from the first
+ * hour of `startDate` to the last of `endDate` (YYYY-MM-DD, UTC). Returned under the plain variable names.
+ */
+export async function fetchDayAheadHourly(params: {
+  point: GeoPoint;
+  variables: readonly string[];
+  startDate: string;
+  endDate: string;
+}): Promise<HourlyLocation> {
+  const suffix = "_previous_day1";
+  const query = new URLSearchParams({
+    latitude: params.point.latitude.toFixed(4),
+    longitude: params.point.longitude.toFixed(4),
+    hourly: params.variables.map((variable) => variable + suffix).join(","),
+    wind_speed_unit: "kn",
+    timezone: "GMT",
+    start_date: params.startDate,
+    end_date: params.endDate,
+  });
+  const body = await getJson(
+    `https://${OPEN_METEO_PREVIOUS_RUNS_HOST}/v1/forecast?${query.toString()}`,
+  );
+  const { elevation, hourly } = hourlyLocation.parse(body);
+  const { time, ...series } = hourly;
+  const renamed = Object.entries(series).map(([name, values]) => [
+    name.replace(suffix, ""),
+    values,
+  ]);
+  return {
+    elevation,
+    hourly: { time, ...Object.fromEntries(renamed) } as HourlyLocation["hourly"],
+  };
 }
 
 /** Value of an hourly variable at an index; null when missing. */

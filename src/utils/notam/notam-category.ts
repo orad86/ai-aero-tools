@@ -8,6 +8,9 @@ export type NotamCategory = "critical" | "operational" | "informational";
 /** Conditions that put a facility out of use: LC closed, AS unserviceable, AU not available, AW completely withdrawn, AC withdrawn for maintenance. */
 const OUT_OF_USE = new Set(["LC", "AS", "AU", "AW", "AC"]);
 
+/** Whether a Q-code's condition (letters 4-5) puts its subject out of use. */
+export const isOutOfUse = (qcode: string): boolean => OUT_OF_USE.has(qcode.slice(3, 5));
+
 /** Subject groups whose every subject is critical when out of use: I (ILS/MLS) and N (en-route navaids). */
 const CRITICAL_GROUPS = new Set(["I", "N"]);
 
@@ -35,7 +38,19 @@ function fromQcode(qcode: string, text: string): NotamCategory {
     return "operational";
   const condition = qcode.slice(3, 5);
   if (condition === "XX") return categoryFromText(text) === "critical" ? "critical" : "operational";
-  return OUT_OF_USE.has(condition) ? "critical" : "operational";
+  return isOutOfUse(qcode) ? "critical" : "operational";
+}
+
+interface CodedNotam {
+  qcode?: string | null;
+  text: string;
+}
+
+/** The Q-code given, else the one in the text's Q) line; null when there is none or its subject is plain language (XX). */
+export function subjectQcode(notam: CodedNotam): string | null {
+  const given = (notam.qcode ?? parseQLine(notam.text)?.qcode ?? "").toUpperCase();
+  const qcode = /^[A-Z]{4}$/.test(given) ? `Q${given}` : given;
+  return /^Q[A-Z]{4}$/.test(qcode) && qcode.slice(1, 3) !== "XX" ? qcode : null;
 }
 
 /**
@@ -43,9 +58,7 @@ function fromQcode(qcode: string, text: string): NotamCategory {
  * and NOTAMs with no operational subject; operational: the rest. Uses the Q-code given, else the one
  * in the text's Q) line, else the text.
  */
-export function notamCategory(notam: { qcode?: string | null; text: string }): NotamCategory {
-  const given = (notam.qcode ?? parseQLine(notam.text)?.qcode ?? "").toUpperCase();
-  const qcode = /^[A-Z]{4}$/.test(given) ? `Q${given}` : given;
-  if (!/^Q[A-Z]{4}$/.test(qcode) || qcode.slice(1, 3) === "XX") return categoryFromText(notam.text);
-  return fromQcode(qcode, notam.text);
+export function notamCategory(notam: CodedNotam): NotamCategory {
+  const qcode = subjectQcode(notam);
+  return qcode === null ? categoryFromText(notam.text) : fromQcode(qcode, notam.text);
 }

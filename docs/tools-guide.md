@@ -8,7 +8,7 @@ Every tool returns `{ success: true, data }` or `{ success: false, error }`, and
 
 Every value comes from a named source; nothing is estimated where a source has no data.
 
-<a id="retries"></a>**Retries:** a request to aviationweather.gov or Open-Meteo, or for a chart, that ends in a connection error, a timeout or HTTP 429, 502, 503 or 504 is made once more, after its `Retry-After` (at most 5 s) or 1 s. It is not repeated when the first try took over 20 s. Data that is still missing after that is reported as missing.
+<a id="retries"></a>**Retries:** a request to aviationweather.gov, Open-Meteo or SkyLink, or for a chart, that ends in a connection error, a timeout or HTTP 429, 502, 503 or 504 is made once more, after its `Retry-After` (at most 5 s) or 1 s. It is not repeated when the first try took over 20 s. Data that is still missing after that is reported as missing.
 
 ### `get_metar_taf`
 
@@ -22,7 +22,7 @@ Latest METAR and current TAF from NOAA's Aviation Weather Center (aviationweathe
 Returns `{ icao, station, metar, metarHistory, taf, notes, source }`.
 
 - `metar`: `raw`, `observedAtUtc`, `directionDeg`, `isVariable`, `speedKt`, `gustKt`, `visibilitySm`, `isOrMore` (for "10+"), `temperatureC`, `dewpointC`, `altimeterHpa`, `verticalVisibilityFt`, `weather`, `clouds` (`cover`, `baseFt`, `cloudType`), `ceilingFt` (lowest BKN/OVC layer or vertical visibility, 14 CFR 1.1) and `flightCategory` (AC 00-45H).
-- `taf`: `raw`, issue and validity times, and `periods` (`fromUtc`, `toUtc`, `changeIndicator`, `probabilityPct`, the same wind and visibility fields, `verticalVisibilityFt`, `weather`, `clouds`, `ceilingFt`, `windShearHeightFt`).
+- `taf`: `raw`, issue and validity times, and `periods` (`fromUtc`, `toUtc`, `changeIndicator`, `changeCompleteUtc` (BECMG only: when the change is complete), `probabilityPct`, the same wind and visibility fields, `verticalVisibilityFt`, `weather`, `clouds`, `ceilingFt`, `windShearHeightFt`).
 - Fails only when the station has neither report; a missing one is named in `notes`.
 
 ```ts
@@ -42,6 +42,36 @@ Returns per location `hours[]`: `timeUtc`, `temperatureC`, `dewpointC`, `windDir
 
 ```ts
 await handlers.get_weather_forecast({ locations: [{ icao: "LLBG" }, { icao: "LCLK" }] });
+```
+
+### `calculate_forecast_accuracy`
+
+How the surface wind forecast one day ahead compared with the METARs at an airport, over past months or years. Use it to judge how far to trust the next model forecast there.
+
+**It scores a weather model, not the TAF.** The forecast is what Open-Meteo's best-match models had predicted 24 hours before each hour ([Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api), from January 2024). The observations are the routine METARs in the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu/) archive.
+
+| Parameter              | Type          | Notes                                                                          |
+| ---------------------- | ------------- | ------------------------------------------------------------------------------ |
+| `icao`                 | string        | An airport that issues METARs                                                  |
+| `startDate`, `endDate` | `YYYY-MM-DD`? | UTC, both included. Default the two years up to yesterday; at most 3 years     |
+| `minSampleCount`       | number?       | Default 100: groups with fewer hours are flagged                               |
+| `minDirectionWindKt`   | number?       | Default 5: direction is compared only when both winds are at least this strong |
+
+Each full hour is compared with the METAR nearest to it (05:50 stands for 06:00). Returns `overall` and `blocks[]`, one per `season` (`dec_feb`, `mar_may`, `jun_aug`, `sep_nov`, the same in both hemispheres) and 6-hour UTC block (`hoursUtc`, e.g. `12-18`), each with:
+
+- `sampleCount` and `hasFewSamples`;
+- `meanForecastSpeedKt` and `meanObservedSpeedKt`;
+- `speedBiasKt`, forecast minus observed: **negative means the forecast was too low**;
+- `speedMeanAbsoluteErrorKt`, the mean size of the error, whichever way;
+- `directionBiasDeg` (positive: the forecast was clockwise of the wind), `directionMeanAbsoluteErrorDeg`, `directionSampleCount` and `hasFewDirectionSamples`.
+
+`hoursInPeriod`, `hoursWithoutForecast` and `hoursWithoutMetar` show how much could be compared. An airport that closes at night has few METARs then.
+
+Limits: wind only, no gusts. The figures are averages, so one day can be much further off. Hours next to each other are alike, so 100 hours are far fewer than 100 independent cases. The models behind the forecast change over the years. The METAR archive drops many connections, so the tool opens its connection in up to 8 short attempts, then reports an error; results are kept in memory for a day.
+
+```ts
+await handlers.calculate_forecast_accuracy({ icao: "LLBG" });
+// 2024-12-29 to 2026-12-28: 17,453 hours, speedBiasKt -2.7; jun_aug 12-18 UTC: forecast 5.7 kt, observed 9.5 kt
 ```
 
 ### `check_precipitation`
@@ -192,6 +222,48 @@ Returns `{ icao, station, metar, taf, hazards[] (type, source, description, inte
 
 ```ts
 await handlers.detect_weather_hazards({ icao: "LLBG" });
+```
+
+### `get_briefing_changes`
+
+What changed since an earlier briefing: TAFs, SIGMETs and NOTAMs, plus reports that are missing or overdue. The tool stores nothing. aviationweather.gov gives the TAFs and SIGMETs in force at a past time; NOTAM sources don't, so NOTAMs are compared with the IDs of an earlier answer.
+
+| Parameter         | Type                         | Notes                                                                                              |
+| ----------------- | ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `icaos`           | 1–12 codes                   | Airports                                                                                           |
+| `sinceUtc`        | ISO 8601                     | Time of the earlier briefing, at most 30 days ago                                                  |
+| `firIcaos`        | up to 12 codes?              | FIRs whose NOTAMs are compared too                                                                 |
+| `routePoints`     | points?                      | SIGMETs are looked for along these legs too. Default: `flight.routePoints`, else the airports only |
+| `sigmetRadiusNm`  | default 100                  | Distance from the airports and the route                                                           |
+| `previousNotams`  | `{ icao, ids[], source? }[]` | `notamIds` of an earlier answer. Without it NOTAMs are not compared                                |
+| `flight`          | as in `get_notams`           | New NOTAMs that can't match the flight move to `newDropped` with the reason                        |
+| `preferredSource` | `auto`, `skylink`, …         | As in `get_notams`                                                                                 |
+| `maxResults`      | 1–500, default 50            | New NOTAMs returned, most relevant first; `newCount` counts them all                               |
+
+Returns `{ sinceUtc, checkedAtUtc, hasChanges, changeCounts, tafs, sigmets, notams, notamIds, reportIssues, unavailable, notes, source }`.
+
+- **`hasChanges`** is `true` when anything changed, `false` when everything was compared and nothing did, and `null` when nothing was found but something could not be compared (see `unavailable` and `notes`).
+- **`tafs`**, one per airport: `status`, `isSignificant`, issue times, the hours compared, `differences` and the raw texts.
+  - `status` is `unchanged`, `reissued`, `amended`, `cancelled`, `new`, `missing` (there was one, now there is none), `none` (neither time) or `not_compared` (the source failed).
+  - `differences` lists only what meets the ICAO Annex 3 criteria for amending a TAF (Appendix 5, 1.3), from now to the end of the hours both TAFs cover: `fromUtc`, `toUtc`, `kind` (`prevailing`, or `temporary` for TEMPO and PROB groups), `element` (`wind`, `visibility`, `ceiling`, `weather`), `previous` and `current`. While a BECMG is under way both states are possible, so a difference counts only when no state of one TAF matches a state of the other. Hours only the new TAF covers are in its raw text.
+- **`sigmets.changes`**: `new`; `renewed` (same FIR and hazard within 100 NM of the earlier area, or the same volcano or cyclone: this tool's own rule; `previousRaw` has the earlier one); `ended` (gone before its end time); `expired`. `unchangedCount` counts the rest.
+- **`notams`**: `new` (category, `replacesId`, and `relevance` with a `flight`; no `geo`), `newCount`, `isTruncated`, `newDropped`, `gone` and `comparedIcaos`. `gone` stays empty for a location whose answer is incomplete or came from another source than before.
+- **`notamIds`**: every NOTAM listed now, for the next call. A location that failed keeps its earlier IDs.
+- **`reportIssues`**: a METAR older than 75 minutes, a TAF older than its issue cycle (3 hours when valid under 12 hours, else 6) plus an hour, or none at all. A station may also be closed at that hour, or issue no TAF.
+
+```ts
+const first = await handlers.get_briefing_changes({
+  icaos: ["LLBG", "LGAV"],
+  firIcaos: ["LCCC"],
+  sinceUtc: "2026-12-29T06:00:00Z",
+});
+// Later: what changed since the first check
+await handlers.get_briefing_changes({
+  icaos: ["LLBG", "LGAV"],
+  firIcaos: ["LCCC"],
+  sinceUtc: first.data.checkedAtUtc,
+  previousNotams: first.data.notamIds,
+});
 ```
 
 ### `generate_weather_charts`
@@ -632,21 +704,62 @@ Returns `{ origin, radiusNm, airports, totalFound, notes, metadata }`. Each airp
 
 NOTAMs in force and upcoming for an airport or FIR/UIR. Needs a key: SkyLink (`SKYLINK_NOTAM_API_KEY`) or Notamify (`NOTAMIFY_API_KEY`). Only sources with a key are tried; with both, the second is the fallback of the first. Without either, the tool fails and names both keys.
 
-- **SkyLink** (`GET https://data.skylinkapi.com/v3.1/notams/{icao}?include_future=true`, key in `x-api-key`) relays the FAA SWIM NOTAM feed: international NOTAMs that reach the FAA system, so coverage is strongest in the US and may miss some notices elsewhere. An airport query also returns the NOTAMs of its FIR (LLBG brings LLLL's, EGLL brings EGTT's); a note says how many, and each NOTAM's `location` tells them apart. A FIR query (`LLLL`, `EGTT`, `KZNY`) returns the FIR's own. Expired NOTAMs are never returned. When SkyLink reports its feed as stale or unavailable, the answer is flagged; if it is also empty, Notamify is asked. Answers are cached 5 minutes in memory, as SkyLink recommends, so repeated calls do not spend the quota. The free plan allows 2 requests per second: requests start at least 550 ms apart in one process (a 12-airport briefing waits about 7 s for its NOTAMs), and one answered HTTP 429 is tried once more.
-- **Notamify** (`api.notamify.com`) returns the location's NOTAMs for today and tomorrow only (a note says so), with a plain-language summary; answers are cached in the optional DynamoDB cache.
+- **SkyLink** (`GET https://data.skylinkapi.com/v3.1/notams/{icao}?include_future=true`, key in `x-api-key`) relays the FAA SWIM NOTAM feed: international NOTAMs that reach the FAA system, so coverage is strongest in the US and may miss some notices elsewhere. An airport query also returns the NOTAMs of its FIR (LLBG brings LLLL's, EGLL brings EGTT's); a note says how many, and each NOTAM's `location` tells them apart. A FIR query (`LLLL`, `EGTT`, `KZNY`) returns the FIR's own. Expired NOTAMs are never returned. When SkyLink reports its feed as stale or unavailable, the answer is flagged; so is an empty one, because SkyLink answers the same for a code it doesn't know (LLHZ and KRHV on 2026-12-29, while their FIRs had NOTAMs): ask for the FIR too. If the answer is also empty, Notamify is asked. Answers are cached 5 minutes in memory, as SkyLink recommends, so repeated calls do not spend the quota. The free plan allows 2 requests per second: requests start at least 550 ms apart in one process (a 12-airport briefing waits about 7 s for its NOTAMs), and one that fails in passing is made once more (see [Retries](#retries)).
+- **Notamify** (`api.notamify.com`) is asked for the NOTAMs of today and tomorrow, or up to the end of the `flight` when one is given (a note says so), with a plain-language summary. It sends 30 per page; up to 10 pages are read, and a longer list is flagged as possibly incomplete; answers are cached in the optional DynamoDB cache.
 
 US domestic NOTAMs have no Q-line, so their `qcode` and `geo` are null.
 
-| Parameter         | Type                                              | Notes                                                |
-| ----------------- | ------------------------------------------------- | ---------------------------------------------------- |
-| `icao`            | 4 letters/digits                                  | Airport (`LLBG`) or FIR (`LLLL`)                     |
-| `preferredSource` | `auto` \| `skylink` \| `notamify`, default `auto` | Tried first when both keys are set; `auto` = SkyLink |
+| Parameter         | Type                                                | Notes                                                                                                                |
+| ----------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `icao`            | 4 letters/digits                                    | Airport (`LLBG`) or FIR (`LLLL`)                                                                                     |
+| `preferredSource` | `auto` \| `skylink` \| `notamify`, default `auto`   | Tried first when both keys are set; `auto` = SkyLink                                                                 |
+| `flight`          | object?                                             | Filter by one flight, below; default no filter                                                                       |
+| `categories`      | (`critical` \| `operational` \| `informational`)[]? | Keep only these; default all                                                                                         |
+| `maxResults`      | 1–500?                                              | Cap the list: critical, then operational, then informational, each by start time; with `flight`, most relevant first |
+| `compact`         | boolean, default `false`                            | Omit `geo` and cut `text` to 200 characters (`isTextTruncated`); not for the map tool                                |
 
-Returns `{ icao, source, count, notams, isPossiblyIncomplete, notes }`. Each NOTAM: `id`, `location`, `qcode`, `startUtc`, `endUtc` (null when permanent), `isPermanent`, `isEndEstimated`, `isUpcoming` (not started yet; a note counts them), `schedule` (the D) hours or days it is active, as written; null when none), `text` (full ICAO text), `summary` (Notamify's plain-language excerpt; null from SkyLink) and `geo` (centre, radius, polygon and altitude bounds from the Q-line and E) text). `isPossiblyIncomplete` is true when the feed is stale or unavailable, or the preferred source failed and the fallback found none.
+Returns `{ icao, source, count, totalCount, countsByCategory, isTruncated, notams, isPossiblyIncomplete, notes }`. Each NOTAM: `id`, `location`, `qcode`, `category`, `startUtc`, `endUtc` (null when permanent), `isPermanent`, `isEndEstimated`, `isUpcoming` (not started yet; a note counts them), `schedule` (the D) hours or days it is active, as written; null when none), `text` (full ICAO text), `summary` (Notamify's plain-language excerpt; null from SkyLink) and `geo` (centre, radius, polygon and altitude bounds from the Q-line and E) text). `isPossiblyIncomplete` is true when the feed is stale or unavailable, SkyLink returned nothing at all, or the preferred source failed and the fallback found none.
+
+- **Categories** are those of the briefing and `render_notam_map` (`notamCategory`, from the ICAO NOTAM Code of Doc 8126; see `generate_flight_briefing`): a runway, movement area, aerodrome, rescue service, fuel, ILS or navaid out of use is `critical`, checklists are `informational`, the rest `operational`.
+- **Filtering by a flight**: `flight` takes `airportIcaos` (departure, destination, alternates), `routePoints` (departure to destination), `departureTimeUtc`, `arrivalTimeUtc` and `cruiseAltitudeFt`. A NOTAM is dropped only when its time, position or level can't match the flight:
+  - **Time**: B) to C) and the D) schedule against the time the flight passes, interpolated at a constant ground speed. An estimated end counts as no end. Schedules read are daily hours, H24, weekdays and `EXC` weekdays; others (sunrise to sunset, dates) are kept as `not_ruled_out`.
+  - **Position**: the Q-line circle and the areas in E) against the route. A missing radius (999) is not a position, so the NOTAM is kept.
+  - **Level**: F) and G) first, then the Q-line, against cruise. Near the airports, and on a direct line to each alternate, every level up to cruise counts.
+  - NOTAMs filed for one of the flight's airports are dropped on time only, never on position or level.
+  - Margins, all of them this tool's own and not a published rule: `corridorNm` 25, `verticalMarginFt` 2000, `timeMarginMin` 60, `terminalRadiusNm` 150. The notes repeat the values used.
+- **Output with a flight**: each NOTAM has `relevance` and a one-line `reason`, in this order: `airport_outage` (critical category, at one of the airports), `affects_route` (airspace, navaid, GNSS, restriction or warning on the way), `not_ruled_out` (its times or position could not be read: read it yourself), `other`. `dropped[]` lists the rest as `{ id, location, category, reason }`, and `countsByRelevance` counts those kept. Every NOTAM the source returned is in one or the other, before `categories` and `maxResults` cut the list. Ankara (LTAC) for an LLBG–LTAC flight at 36,000 ft on 2026-12-30: 76 of 233 kept.
+- **One location per call**: the answer covers only the location asked for. Call again for each other airport and each FIR the flight crosses (an OFP or flight plan lists them); this tool has no FIR boundaries and does not know which are missing.
+- **Shrinking a large answer**: a busy airport or FIR (LHBP with LHCC, EGLL with EGTT) can return hundreds of NOTAMs, more than a chat client reads. `categories`, `maxResults` and `compact` cut it down. `count` is what is returned; `totalCount` and `countsByCategory` always cover everything the source returned, so the agent knows what it left out, and a note says what was removed. Without these inputs every NOTAM is returned, in source order. The list is sorted only when `maxResults` or `flight` is given.
 
 ```ts
 const { notams } = (await handlers.get_notams({ icao: "LLBG" })).data;
 await handlers.render_notam_map({ notams });
+
+// A busy FIR in a chat: what matters, short.
+const { data } = await handlers.get_notams({
+  icao: "LHBP",
+  categories: ["critical", "operational"],
+  maxResults: 30,
+  compact: true,
+});
+// data.countsByCategory counts every NOTAM the source returned; data.isTruncated says the cap cut some.
+
+// What matters to one flight.
+const forFlight = await handlers.get_notams({
+  icao: "LTAC",
+  flight: {
+    airportIcaos: ["LLBG", "LTAC", "LTAI"],
+    routePoints: [
+      { latitude: 32.01, longitude: 34.89 },
+      { latitude: 36.0, longitude: 33.5 },
+      { latitude: 40.13, longitude: 33.0 },
+    ],
+    departureTimeUtc: "2026-12-30T05:00:00Z",
+    arrivalTimeUtc: "2026-12-30T07:00:00Z",
+    cruiseAltitudeFt: 36000,
+  },
+});
+// forFlight.data.notams[0].relevance, .reason; forFlight.data.dropped
 ```
 
 ### `get_airport_traffic`
@@ -763,7 +876,7 @@ await handlers.get_aircraft_position({ callsign: "ELY5427" });
 
 ## Flight Planning & Risk
 
-Pure calculators: they work only on their arguments and make no network calls. Full parameter tables, methods, sources, limits and live examples: **[flight-planning-tools.md](flight-planning-tools.md)**.
+Pure calculators: they work only on their arguments and make no network calls, except `check_plan_assumptions`, which reads forecasts, NOTAMs and SIGMETs. Full parameter tables, methods, sources, limits and live examples: **[flight-planning-tools.md](flight-planning-tools.md)**.
 
 ### `calculate_e6b`
 
@@ -854,6 +967,8 @@ Long-haul fuel policies (`operationType`):
 - `icao`, ICAO Annex 6 Part I 4.3.6.3 / EASA CAT.OP.MPA.181 basic fuel scheme (turbine aeroplanes): `taxiFuelLbs`, trip, contingency (`contingencyPercent`, default 5, of trip fuel, at least 5 minutes holding), alternate, 30 minutes final reserve at `holdingFuelFlowPph`. Additional and discretionary fuel are not included. The alternate check warns that the State's and operator's alternate rules apply.
 
 A larger `contingencyFuelLbs` replaces the rule's contingency. Without `holdingFuelFlowPph`, the holding reserve is at the cruise flow, and `notes` asks for it.
+
+Alternate fuel is in the required total only when the rule asks for an alternate: never on a VFR flight, nor on an IFR flight that meets the 1-2-3 rule. If you give `alternateFuelLbs` anyway, `notes` says it was left out and that the fuel on board covers it too. If it does not, `warnings` gives the shortfall, while `isCompliant` stays about the legal minimum.
 
 ```ts
 await handlers.check_flight_compliance({
@@ -980,6 +1095,29 @@ await handlers.calculate_cold_temperature_correction({
   ],
 });
 // isaDeviationC -31; FAF +190 → 3,690 ft, MDA +60 → 2,520 ft
+```
+
+### `check_plan_assumptions`
+
+Checks what a plan depends on against the TAF, NOTAMs and SIGMETs as issued now. Every limit is the caller's. Kinds, statuses and limits: [flight-planning-tools.md](flight-planning-tools.md#check_plan_assumptions).
+
+```ts
+await handlers.check_plan_assumptions({
+  assumptions: [
+    {
+      type: "weather_minima",
+      label: "Alternate stays above planning minima",
+      icao: "LCLK",
+      minCeilingFt: 1000,
+      minVisibilityM: 5000,
+      fromUtc: "2026-12-30T06:00:00Z",
+      toUtc: "2026-12-30T08:00:00Z",
+    },
+    { type: "other", label: "The slot at LGAV holds" },
+  ],
+});
+// → { checkedAtUtc, statusCounts: { holds, at_risk, broken, unknown },
+//     results: [{ type, label, status, summary, limits, evidence, notes }], notes, source }
 ```
 
 ---

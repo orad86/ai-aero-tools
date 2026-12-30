@@ -6,7 +6,7 @@ const { notamifyMock, skylinkMock } = vi.hoisted(() => ({
 }));
 vi.mock("../../../src/utils/notam-api", () => ({
   NOTAMIFY_HOST: "api.notamify.com",
-  getNotams: notamifyMock,
+  fetchNotamifyNotams: notamifyMock,
 }));
 vi.mock("../../../src/utils/notam/skylink", () => ({
   SKYLINK_HOST: "data.skylinkapi.com",
@@ -33,7 +33,7 @@ const skylink = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-/** fetchSkylinkNotams' answer; a healthy feed unless a problem is given. */
+/** Either client's answer; a healthy feed unless a problem is given. */
 const feed = (notams: unknown[], feedProblem: string | null = null) => ({ notams, feedProblem });
 const STALE = "SkyLink reports its NOTAM feed as stale";
 /** LLBG closed one evening next month, as SkyLink returned it with include_future=true. */
@@ -163,7 +163,7 @@ describe("get_notams", () => {
     process.env.SKYLINK_NOTAM_API_KEY = "test";
     process.env.NOTAMIFY_API_KEY = "test";
     skylinkMock.mockResolvedValue(feed([], STALE));
-    notamifyMock.mockResolvedValue([notamify()]);
+    notamifyMock.mockResolvedValue(feed([notamify()]));
     const data = await ok({ icao: "LLBG" });
     expect(data).toMatchObject({ source: "Notamify", count: 1, isPossiblyIncomplete: false });
     expect(data.notes.join(" ")).toMatch(/feed as stale.*today and tomorrow only/);
@@ -206,7 +206,7 @@ describe("get_notams", () => {
 
   it("uses Notamify when only its key is set", async () => {
     process.env.NOTAMIFY_API_KEY = "test";
-    notamifyMock.mockResolvedValue([notamify()]);
+    notamifyMock.mockResolvedValue(feed([notamify()]));
     const data = await ok({ icao: "LLBG" });
     expect(skylinkMock).not.toHaveBeenCalled();
     expect(data.source).toBe("Notamify");
@@ -221,7 +221,7 @@ describe("get_notams", () => {
   it("tries the preferred source first when both keys are set", async () => {
     process.env.SKYLINK_NOTAM_API_KEY = "test";
     process.env.NOTAMIFY_API_KEY = "test";
-    notamifyMock.mockResolvedValue([notamify()]);
+    notamifyMock.mockResolvedValue(feed([notamify()]));
     const data = await ok({ icao: "LLBG", preferredSource: "notamify" });
     expect(skylinkMock).not.toHaveBeenCalled();
     expect(data.source).toBe("Notamify");
@@ -231,16 +231,16 @@ describe("get_notams", () => {
     process.env.SKYLINK_NOTAM_API_KEY = "test";
     process.env.NOTAMIFY_API_KEY = "test";
     skylinkMock.mockRejectedValue(new Error("SkyLink answered HTTP 502"));
-    notamifyMock.mockResolvedValue([]);
+    notamifyMock.mockResolvedValue(feed([]));
     const data = await ok({ icao: "LLBG" });
     expect(data.source).toBe("Notamify");
     expect(data.isPossiblyIncomplete).toBe(true);
     expect(data.notes.join(" ")).toMatch(/HTTP 502/);
   });
 
-  it("does not flag an empty answer from the first source", async () => {
-    process.env.SKYLINK_NOTAM_API_KEY = "test";
-    skylinkMock.mockResolvedValue(feed([]));
+  it("does not flag an empty answer from a source that reports no problem", async () => {
+    process.env.NOTAMIFY_API_KEY = "test";
+    notamifyMock.mockResolvedValue(feed([]));
     const data = await ok({ icao: "LLBG" });
     expect(data).toMatchObject({ count: 0, isPossiblyIncomplete: false });
   });

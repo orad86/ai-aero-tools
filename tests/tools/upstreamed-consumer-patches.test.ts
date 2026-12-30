@@ -27,7 +27,7 @@ vi.mock("@aws-sdk/lib-dynamodb", () => {
 });
 
 import { CHART_URLS } from "../../src/config/constants";
-import { getWeatherData } from "../../src/utils/weather/aviation-weather";
+import { getWeatherData } from "../../src/utils/weather/raw-reports";
 import { getCached, setCache, invalidateCache } from "../../src/utils/cache";
 
 describe("TAF request", () => {

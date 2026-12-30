@@ -116,6 +116,27 @@ export function fuelNotes(input: CheckFlightComplianceInput): string[] {
   return notes;
 }
 
+/**
+ * Alternate fuel the caller gave that the rule does not ask for. It stays out of the required total, so
+ * say so, and say whether the fuel on board covers it too. Null when there is none.
+ */
+export function uncountedAlternateFuel(
+  input: CheckFlightComplianceInput,
+  fuel: FuelBreakdown,
+  isAlternateRequired: boolean,
+): { isCovered: boolean; text: string } | null {
+  const given = input.alternateFuelLbs;
+  if (isAlternateRequired || given === 0) return null;
+  const withAlternate = fuel.totalLbs + given;
+  const shortLbs = round(withAlternate - input.fuelOnboardLbs);
+  const isCovered = shortLbs <= 0;
+  const text =
+    `alternateFuelLbs (${String(round(given))} lbs) is not in the required fuel: the rule needs no alternate for this flight. ` +
+    `With it the flight needs ${String(round(withAlternate))} lbs; the fuel on board ` +
+    (isCovered ? "covers that too." : `is ${String(shortLbs)} lbs short of that.`);
+  return { isCovered, text };
+}
+
 function fuelParts(input: CheckFlightComplianceInput, fuel: FuelBreakdown): string {
   const names = [
     fuel.taxiLbs > 0 ? "taxi" : "",

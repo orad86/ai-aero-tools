@@ -1,4 +1,4 @@
-// Public tool registry: the 55 generic aviation tools.
+// Public tool registry: the 58 generic aviation tools.
 // Deployment-specific tools (a flight store, messaging, ...) are never imported here.
 
 import {
@@ -12,6 +12,7 @@ import {
 import {
   getMetarTafTool,
   getWeatherForecastTool,
+  calculateForecastAccuracyTool,
   checkPrecipitationTool,
   calculateCloudBaseTool,
   calculateRvrConversionTool,
@@ -19,6 +20,7 @@ import {
   analyzeSigwxChartsTool,
   getWeatherChartTool,
   detectWeatherHazardsTool,
+  getBriefingChangesTool,
   generateWeatherChartsTool,
 } from "./weather";
 import {
@@ -69,6 +71,7 @@ import {
   compareSpeedProfilesTool,
   calculateFlightDutyPeriodTool,
   calculateColdTemperatureCorrectionTool,
+  checkPlanAssumptionsTool,
 } from "./flight-planning";
 import { renderNotamMapTool, renderRouteMapTool, renderVerticalProfileTool } from "./visualization";
 
@@ -92,6 +95,7 @@ export const PUBLIC_TOOL_DOMAINS: ToolDomainConfig[] = [
     tools: [
       { tool: getMetarTafTool },
       { tool: getWeatherForecastTool },
+      { tool: calculateForecastAccuracyTool },
       { tool: checkPrecipitationTool },
       { tool: calculateCloudBaseTool },
       { tool: calculateRvrConversionTool },
@@ -99,6 +103,7 @@ export const PUBLIC_TOOL_DOMAINS: ToolDomainConfig[] = [
       { tool: analyzeSigwxChartsTool },
       { tool: getWeatherChartTool },
       { tool: detectWeatherHazardsTool },
+      { tool: getBriefingChangesTool },
       { tool: generateWeatherChartsTool },
       { tool: generateFlightBriefingTool },
     ],
@@ -165,6 +170,7 @@ export const PUBLIC_TOOL_DOMAINS: ToolDomainConfig[] = [
       { tool: compareSpeedProfilesTool },
       { tool: calculateFlightDutyPeriodTool },
       { tool: calculateColdTemperatureCorrectionTool },
+      { tool: checkPlanAssumptionsTool },
       { tool: generateFlightPlanTool },
       { tool: generateGeneralDeclarationTool },
     ],

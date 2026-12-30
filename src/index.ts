@@ -45,7 +45,7 @@ export type { ToolResult as DefinedToolResult } from "./tools/define-tool";
 export { REVIEWED_TOOLS, PENDING_REVIEW } from "./tools/review-status";
 export * from "./adapters";
 
-export { getWeatherData } from "./utils/weather/aviation-weather";
+export { getWeatherData } from "./utils/weather/raw-reports";
 export { parseMetarWeather } from "./utils/weather/parse-metar";
 export { deriveAircraftCategory } from "./utils/aircraft-category";
 export { getNotams } from "./utils/notam-api";

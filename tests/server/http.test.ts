@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 import { createTools } from "../../src/tools";
 import { startHttpServer, type RunningHttpServer } from "../../src/server/http";
@@ -73,7 +72,7 @@ describe("HTTP MCP server", () => {
     );
 
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(55);
+    expect(tools).toHaveLength(58);
 
     const result = await client.callTool({
       name: "calculate_e6b",
@@ -111,7 +110,7 @@ describe("HTTP MCP server", () => {
     expect(JSON.parse(health.body)).toMatchObject({
       status: "ok",
       name: "ai-aero-tools",
-      tools: 55,
+      tools: 58,
     });
   });
 
@@ -176,6 +175,7 @@ describe("HTTP MCP server", () => {
     expect(preflight.status).toBe(204);
     expect(preflight.headers["access-control-allow-origin"]).toBe("https://app.example.com");
     expect(preflight.headers["access-control-allow-headers"]).toContain("Authorization");
+    expect(preflight.headers["access-control-allow-headers"]).toContain("Mcp-Method");
   });
 
   it("runs without a token only when authToken is null (--no-auth)", async () => {

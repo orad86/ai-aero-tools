@@ -2,6 +2,89 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.31] - 2026-12-30
+
+### Added
+
+- The MCP server delivers the `aero-tools` skill ([Skills over MCP](https://claude.com/docs/connectors/building/skills.md)), so a client that supports it gets the whole skill on connecting, with nothing to copy. Other clients can read its files as resources under `skill://aero-tools/` ([#101](https://github.com/orad86/ai-aero-tools/issues/101)).
+- The server speaks MCP protocol revision 2026-07-28. Clients on older revisions are served as before.
+
+### Changed
+
+- The server uses version 2 of the MCP SDK: `@modelcontextprotocol/server` and `@modelcontextprotocol/node` replace `@modelcontextprotocol/sdk`.
+- With `AERO_MCP_CORS_ORIGINS` set, browsers may also send the `Mcp-Method` and `Mcp-Name` headers, which the new revision requires.
+
+## [3.1.30] - 2026-12-30
+
+### Added
+
+- The MCP server tells the agent how to use it. Its instructions (sent when a client connects) say which tools to chain, how to report what wasn't checked, and which recipes exist. Six recipes are MCP prompts, which clients show as commands: `plan-flight`, `quick-weather`, `brief-assumptions`, `watch-flight`, `cross-check-ofp` and `challenge-plan`, each with an optional description of the flight. Both follow the `AERO_TOOLS_*` filters ([#99](https://github.com/orad86/ai-aero-tools/issues/99)).
+- The `skills/aero-tools` folder ships in the npm package and the Docker image; the prompts are read from it.
+
+## [3.1.29] - 2026-12-30
+
+### Fixed
+
+- `check_flight_compliance` left `alternateFuelLbs` out of the required fuel without saying so when the rule needs no alternate (VFR, or IFR with the 1-2-3 rule met). The legal minimum is unchanged; `notes` now says the alternate fuel is not in it, and `warnings` gives the shortfall when the fuel on board would not cover it ([#97](https://github.com/orad86/ai-aero-tools/issues/97)).
+
+## [3.1.28] - 2026-12-29
+
+### Added
+
+- `skills/aero-tools`: an agent skill for using the tools together, with setup, a catalog of all 58 tools and recipes. Four recipes are new: watch a flight, brief the assumptions, cross-check an OFP, challenge the plan. None of them gives a go / no-go verdict. The skill is in the repository, not in the npm package ([#91](https://github.com/orad86/ai-aero-tools/issues/91)).
+
+### Fixed
+
+- `docs/mcp.md` and `docs/architecture.md` said 52 tools; there are 58.
+- [ROADMAP.md](ROADMAP.md) lists the NOTAM filter, the briefing changes, the assumption check and the forecast accuracy as working.
+
+## [3.1.27] - 2026-12-29
+
+### Added
+
+- `calculate_forecast_accuracy`: how the surface wind forecast one day ahead compared with the METARs at an airport over up to three years, overall and by season and 6-hour UTC block: speed bias, mean absolute error, direction error and the number of hours behind each figure. It scores a weather model (Open-Meteo), not the TAF, and compares wind only. Past METARs come from the Iowa Environmental Mesonet; nothing is stored ([#79](https://github.com/orad86/ai-aero-tools/issues/79)).
+
+## [3.1.26] - 2026-12-29
+
+### Added
+
+- `check_plan_assumptions`: does what a flight plan depends on still hold? Up to 20 assumptions, each with the caller's limits and time: ceiling and visibility from the TAF (`weather_minima`), crosswind and tailwind on a runway (`runway_wind`), no NOTAM against a runway, ILS or navaid (`facility_available`), no SIGMET on a route at a level (`no_sigmet`). Each gets `holds`, `at_risk`, `broken` or `unknown`, the margin to its limit and the report it rests on. What can't be checked is `unknown`, never `holds`, and there is no go / no-go verdict ([#75](https://github.com/orad86/ai-aero-tools/issues/75)).
+
+### Changed
+
+- Tool schemas write a choice between kinds of object as `anyOf`, not `oneOf`, which OpenAI's strict function calling does not support.
+
+## [3.1.25] - 2026-12-29
+
+### Added
+
+- `get_briefing_changes`: what changed since an earlier briefing. TAFs and SIGMETs are compared with those in force at `sinceUtc`, which aviationweather.gov still has for 30 days, so nothing is stored; NOTAMs are compared with the `notamIds` of an earlier answer. TAF differences are those that meet the ICAO Annex 3 criteria for amending a TAF. SIGMETs are `new`, `renewed`, `ended` or `expired`. Missing and overdue METARs and TAFs are in `reportIssues`, and what could not be compared makes `hasChanges` null, never false ([#73](https://github.com/orad86/ai-aero-tools/issues/73)).
+- `get_metar_taf`: a BECMG period gives `changeCompleteUtc`, the time by which its change is complete.
+
+### Fixed
+
+- A TAF whose BECMG starts with its validity (`3006/3106 30006KT BECMG 3006/3009 01016KT`) had its opening forecast marked valid to the end, in `get_metar_taf` and `detect_weather_hazards`. It now ends when the change is complete ([#95](https://github.com/orad86/ai-aero-tools/issues/95)).
+- US SIGMETs whose top is only in the source's second altitude field ("BLW 050") had `topFt` null.
+
+## [3.1.24] - 2026-12-29
+
+### Added
+
+- `get_notams`: optional `flight` (airports, route, times, cruise altitude). NOTAMs whose time, position or level can't match the flight move to `dropped` with their `category` and the reason; the rest come most relevant first, each with its `relevance` and `reason`. What can't be read (a sunrise-to-sunset schedule, a missing position) is kept and marked `not_ruled_out`. The margins are the tool's own and can be changed. Without `flight` the answer is unchanged ([#71](https://github.com/orad86/ai-aero-tools/issues/71)).
+
+### Fixed
+
+- Notamify answers held only the first 30 NOTAMs of a location, without saying so. All pages are now read, up to 300 NOTAMs, and a longer list is flagged in `isPossiblyIncomplete` and `notes` ([#70](https://github.com/orad86/ai-aero-tools/issues/70)).
+- A SkyLink request that ends in a connection error, a timeout or HTTP 502, 503 or 504 is made once more, as for the weather sources; before, one dropped connection cost the airport's NOTAMs ([#93](https://github.com/orad86/ai-aero-tools/issues/93)).
+- An empty SkyLink answer is flagged in `isPossiblyIncomplete` and `notes`. SkyLink gives the same answer for a code it doesn't know, so LLHZ read as having no NOTAMs while its FIR had some ([#93](https://github.com/orad86/ai-aero-tools/issues/93)).
+- A NOTAM written on one line, as SkyLink returns many military and US ones, lost its Q) line: no position, no levels and no NOTAM code. It is now read like the others, so `flight` can judge it and `render_notam_map` can draw it ([#96](https://github.com/orad86/ai-aero-tools/issues/96)).
+
+## [3.1.23] - 2026-12-29
+
+### Added
+
+- `get_notams`: optional `categories` (`critical` / `operational` / `informational`, from the ICAO NOTAM code, as in the briefing and `render_notam_map`), `maxResults` (critical first, then by start time; `isTruncated`) and `compact` (no `geo`, `text` cut to 200 characters with `isTextTruncated`), so a busy airport or FIR (LHBP) fits in a chat client. Each NOTAM now carries its `category`, and the result its `totalCount` and `countsByCategory` over the whole set, filtered or not. Without the new inputs the NOTAMs returned are unchanged ([#41](https://github.com/orad86/ai-aero-tools/issues/41)).
+
 ## [3.1.22] - 2026-12-29
 
 ### Added

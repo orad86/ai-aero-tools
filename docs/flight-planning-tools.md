@@ -1,6 +1,6 @@
 # Flight planning tools
 
-Fourteen calculators for flight planning, in-flight contingencies, crew duty and cold temperature altimetry. They are pure: they work only on the arguments they are given and make no network calls (overwater detection reads bundled coastline data). Gather the inputs with other tools (weather, airports, performance) and pass them in.
+Fourteen calculators for flight planning, in-flight contingencies, crew duty and cold temperature altimetry, and one check of a plan against current reports (`check_plan_assumptions`, the only one that uses the network). The calculators are pure: they work only on the arguments they are given and make no network calls (overwater detection reads bundled coastline data). Gather the inputs with other tools (weather, airports, performance) and pass them in.
 
 Every tool returns `{ success: true, data }` or `{ success: false, error }`. Invalid arguments fail with every problem listed and a valid example. Names follow [conventions.md](conventions.md): camelCase parameters with unit suffixes (`Ft`, `Nm`, `Kt`, `Fpm`, `Deg` true, `Lbs`, `Pph`, `Sm`, `Min`, `Hr`), points as `{ latitude, longitude, identifier? }`, routes as `routePoints`.
 
@@ -20,6 +20,7 @@ These are planning aids, NOT FOR OPERATIONAL NAVIGATION. The pilot in command de
 12. [`compare_speed_profiles`](#compare_speed_profiles)
 13. [`calculate_flight_duty_period`](#calculate_flight_duty_period)
 14. [`calculate_cold_temperature_correction`](#calculate_cold_temperature_correction)
+15. [`check_plan_assumptions`](#check_plan_assumptions)
 
 ## calculate_e6b
 
@@ -1096,3 +1097,33 @@ Correct published minimum altitudes for low temperature with the ICAO PANS-OPS e
 | `altitudes`             | array (1–20)         | yes      | Published minimum altitudes: `{ label?, altitudeFt }`, feet MSL                     |
 
 Example: aerodrome 2,000 ft at −20 °C (ISA−31): IF 5,000 → 5,370, FAF 3,500 → 3,690, MDA 2,460 → 2,520, missed approach 6,000 → 6,500 ft.
+
+## check_plan_assumptions
+
+Check whether the assumptions behind a plan still hold. Input: up to 20 `assumptions`, each with a `type`, its own limits and, except `other`, a time window (`fromUtc`, `toUtc`, at most 48 hours). Returns one result per assumption, in the order given: `status`, `summary`, `limits` (the worst forecast value and its margin), `evidence` (the reports, as issued) and `notes`.
+
+| `type`               | Checks                                                                  | Against                                         | Limits                                                                                      |
+| -------------------- | ----------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `weather_minima`     | Ceiling and visibility at `icao`                                        | TAF                                             | `minCeilingFt`, `minVisibilityM` (at least one)                                             |
+| `runway_wind`        | Crosswind and tailwind on `runway` at `icao`                            | TAF                                             | `maxCrosswindKt`, `maxTailwindKt` (at least one); `includeGusts` (true), `runwayHeadingDeg` |
+| `facility_available` | A `facility` (`runway`, `ils`, `navaid`) named by `identifier`          | NOTAMs of `icao` (needs a key, as `get_notams`) | none                                                                                        |
+| `no_sigmet`          | None along `routePoints` at `altitudeFt`                                | SIGMETs (international and US)                  | `corridorNm` (25), `verticalMarginFt` (2,000)                                               |
+| `other`              | Nothing: kept in the list so that it is not forgotten; always `unknown` | –                                               | `label` required                                                                            |
+
+| `status`  | Meaning                                                                                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `broken`  | The prevailing forecast is beyond a limit, a NOTAM puts the facility out of use, or a SIGMET is on the route at the level                               |
+| `at_risk` | Only a TEMPO or PROB group, a variable wind, a restriction or an unclear NOTAM, or a SIGMET without levels is against it                                |
+| `unknown` | It could not be checked: no TAF or not for all of the window, a source that failed or is stale, a runway the airport doesn't have, a window in the past |
+| `holds`   | Checked for the whole window, with nothing against it                                                                                                   |
+
+**Method and limits.**
+
+- **TAF.** A change (BECMG) may happen at any time in its period, so worsening counts from the start of the period and improvement from its end. No ceiling, and visibility of 6 SM (10 km) or more, meet any limit (`value` null).
+- **Wind.** The runway heading is the designator × 10 plus the magnetic variation, up to 5° off, unless `runwayHeadingDeg` gives the exact one. A variable wind counts with its full speed, but only as a possibility.
+- **NOTAMs.** Out of use is read from the ICAO NOTAM Code only (closed, unserviceable, withdrawn). Other conditions, and plain language without a code that reads like an outage, give `at_risk`. A runway is found by its designator in the E) text; a closed aerodrome counts for all its runways. An ILS is out of use with its localizer, glide path or runway; its DME, markers and category II / III parts, or an approach not authorized, give `at_risk`. NOTAMs that only name the facility (a taxiway light, an obstacle) are listed by number in `notes`.
+- **SIGMETs.** They are issued at most 4 hours ahead (ICAO Annex 3, 7.1.6), so a window that ends later is `unknown` unless one is already there. One that ends before the window is quoted, because it may be renewed. The whole route is checked for the whole window; check climb and descent, at their own levels, as separate assumptions.
+
+`holds` means that nothing issued so far is against the assumption. It is not a forecast of its own, and there is no go / no-go verdict.
+
+Example (2026-12-29, for 02:30Z to 05:30Z the next day): LLBG runway 26 with `maxCrosswindKt` 20 is `at_risk`, because "PROB40 TEMPO 2919/3008 21016G26KT" gives a possible 21.3 kt while the prevailing wind gives 8 kt.

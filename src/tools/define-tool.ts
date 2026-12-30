@@ -56,6 +56,12 @@ export function inputJsonSchema(input: z.ZodObject): JsonSchemaObject {
   const { $schema: _ignored, ...schema } = z.toJSONSchema(input, {
     io: "input",
     target: "draft-7",
+    // zod writes a discriminated union as oneOf, which OpenAI's strict mode does not support.
+    override: ({ jsonSchema }) => {
+      if (!jsonSchema.oneOf) return;
+      jsonSchema.anyOf = jsonSchema.oneOf;
+      delete jsonSchema.oneOf;
+    },
   });
   return { ...schema, type: "object" };
 }

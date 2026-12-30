@@ -2,12 +2,12 @@
 
 import { parseArgs } from "node:util";
 
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 
 import { createTools } from "../tools";
 import { toolOptionsFromEnv } from "../mcp-options";
-import { setLogToStderr } from "../utils/logger";
-import { createMcpServer, SERVER_VERSION, type McpToolSet } from "./create-server";
+import { logger, setLogToStderr } from "../utils/logger";
+import { mcpServerFactory, SERVER_VERSION, type McpToolSet } from "./create-server";
 import { startHttpServer } from "./http";
 import { httpOptionsFrom, isLoopback } from "./http-options";
 
@@ -70,8 +70,12 @@ const parse = (argv: string[]) =>
     },
   }).values;
 
-async function serveStdio(toolSet: McpToolSet) {
-  await createMcpServer(toolSet).connect(new StdioServerTransport());
+async function serveOverStdio(toolSet: McpToolSet) {
+  serveStdio(await mcpServerFactory(toolSet), {
+    onerror: (error) => {
+      logger.warn("mcp.stdio.error", { module: "mcp-stdio" }, error);
+    },
+  });
 }
 
 async function serveHttp(toolSet: McpToolSet, values: ReturnType<typeof parse>, write: Write) {
@@ -104,5 +108,5 @@ export async function runCli(argv: string[], output: CliOutput = processOutput):
   if (values.stdio && values.http) throw new Error("Choose one transport: --stdio or --http.");
   setLogToStderr(true); // stdout belongs to the stdio transport
   const toolSet = createTools(toolOptionsFromEnv());
-  await (values.http ? serveHttp(toolSet, values, output.err) : serveStdio(toolSet));
+  await (values.http ? serveHttp(toolSet, values, output.err) : serveOverStdio(toolSet));
 }

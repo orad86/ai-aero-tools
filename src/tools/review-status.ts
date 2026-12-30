@@ -20,6 +20,7 @@ export const REVIEWED_TOOLS: readonly string[] = [
   "calculate_flight_duty_period",
   // cold temperature correction (#50)
   "calculate_cold_temperature_correction",
+  "check_plan_assumptions",
   // aircraft (R2)
   "get_aircraft_performance",
   "get_aircraft_position",
@@ -27,6 +28,7 @@ export const REVIEWED_TOOLS: readonly string[] = [
   // weather (R3)
   "get_metar_taf",
   "get_weather_forecast",
+  "calculate_forecast_accuracy",
   "check_precipitation",
   "calculate_cloud_base",
   // RVR conversion (#51)
@@ -35,6 +37,7 @@ export const REVIEWED_TOOLS: readonly string[] = [
   "analyze_sigwx_charts",
   "get_weather_chart",
   "detect_weather_hazards",
+  "get_briefing_changes",
   "generate_weather_charts",
   // navigation (R4)
   "get_waypoint",

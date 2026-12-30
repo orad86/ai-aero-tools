@@ -18,7 +18,7 @@ Build it with `defineTool` (zod input, `example`, `requiresEnv` / `optionalEnv`,
 1. [docs/conventions.md](docs/conventions.md): the `<verb>_<noun>` name from the closed verb list, camelCase parameters with unit suffixes (`radiusNm`, `altitudeFt`), the description template.
 2. [docs/tool-review-checklist.md](docs/tool-review-checklist.md): every box.
 3. Tests in `tests/tools/<domain>/`: normal case, invalid argument, upstream failure (mocked), one aviation edge case. The contract and isolation tests then cover it automatically.
-4. `npm run docs:tools`, and a `CHANGELOG.md` entry.
+4. `npm run docs:tools`, a line in `skills/aero-tools/references/tool-catalog.md`, and a `CHANGELOG.md` entry.
 
 Done means: the tool passes all four with no new lint warnings in its folder.
 
@@ -41,4 +41,6 @@ Done means: the tool passes all four with no new lint warnings in its folder.
 - `avoidCountries` and `countriesCrossed` work on countries (Natural Earth, de facto boundaries, `src/data/countries.ts`, built by `scripts/build-countries.ts`), not FIRs: no FIR dataset allows reuse. Never bundle a list of closed airspace; the caller supplies the countries.
 - `getAirwayGraph()` throws until `loadAirwayGraph()` has resolved: await the loader at the tool boundary.
 - ES2020 lib: `Array.prototype.at`, `String.prototype.replaceAll` and `Object.hasOwn` are unavailable.
+- The MCP prompts are the recipes in `skills/aero-tools/SKILL.md`, found by their bold name (`src/server/prompts.ts`): rename a recipe in both places.
+- The MCP server delivers everything under `skills/` to its clients: keep symlinks and private files out of it.
 - MCP stdio uses stdout for the protocol, so logs go through `src/utils/logger.ts` (stderr in the server), never `console.log`.

@@ -118,9 +118,10 @@ function findAllCoords(text: string): CoordMatch[] {
 
 // Parses the Q-line found in an icao_message. Example:
 //   Q) LLLL/QRRCA/IV/BO /W /070/400/3247N03441E022
+// Some sources write the whole NOTAM on one line, so item A) ends it too.
 export function parseQLine(icaoMessage: string): QLine | null {
   if (typeof icaoMessage !== "string") return null;
-  const lineMatch = icaoMessage.match(/Q\)\s*([^\n\r]+)/);
+  const lineMatch = icaoMessage.match(/Q\)\s*([^\n\r]+?)(?=\s*\bA\)|[\n\r]|$)/);
   if (!lineMatch) return null;
   const parts = lineMatch[1].split("/").map((s) => s.trim());
   if (parts.length < 8) return null;

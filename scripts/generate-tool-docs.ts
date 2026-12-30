@@ -102,7 +102,8 @@ function singleType(schema: Schema): string {
     if (Array.isArray(schema.items))
       return `[${schema.items.filter(isSchema).map(singleType).join(", ")}]`;
     const items = isSchema(schema.items) ? schema.items : {};
-    const itemType = items.type === "object" ? "object" : singleType(items);
+    const itemType =
+      items.type === "object" || Array.isArray(items.anyOf) ? "object" : singleType(items);
     const wrapped = Array.isArray(items.enum) && items.enum.length > 1 ? `(${itemType})` : itemType;
     return `${wrapped}[]${rangeOf(schema, " items")}`;
   }
@@ -110,19 +111,31 @@ function singleType(schema: Schema): string {
   return `${type}${rangeOf(schema)}`;
 }
 
-/** The object schema inside a field, if it has properties to list. */
-function nestedObject(schema: Schema): Schema | undefined {
-  const { options } = variants(schema);
-  for (const option of options) {
-    if (isSchema(option.properties)) return option;
-    if (option.type === "array" && isSchema(option.items) && isSchema(option.items.properties))
-      return option.items;
-  }
-  return undefined;
+interface NestedObject {
+  schema: Schema;
+  /** How a row names it after the field: "", "[]", or "[weather_minima]" for one kind of item. */
+  suffix: string;
 }
 
-function isArrayField(schema: Schema): boolean {
-  return variants(schema).options.some((option) => option.type === "array");
+/** The kind of a discriminated union's variant: its constant `type`. */
+function kindOf(schema: Schema): string | undefined {
+  const type = isSchema(schema.properties) ? schema.properties.type : undefined;
+  return isSchema(type) && typeof type.const === "string" ? type.const : undefined;
+}
+
+/** The object schemas inside a field that have properties to list: one, or one per kind of array item. */
+function nestedObjects(schema: Schema): NestedObject[] {
+  for (const option of variants(schema).options) {
+    if (isSchema(option.properties)) return [{ schema: option, suffix: "" }];
+    if (option.type !== "array" || !isSchema(option.items)) continue;
+    if (isSchema(option.items.properties)) return [{ schema: option.items, suffix: "[]" }];
+    const kinds = variants(option.items).options.flatMap((item) => {
+      const kind = kindOf(item);
+      return kind ? [{ schema: item, suffix: `[${kind}]` }] : [];
+    });
+    if (kinds.length > 0) return kinds;
+  }
+  return [];
 }
 
 function parameterRows(object: Schema, prefix = "", depth = 1): string[] {
@@ -133,9 +146,11 @@ function parameterRows(object: Schema, prefix = "", depth = 1): string[] {
     const path = `${prefix}${key}`;
     const fallback = value.default === undefined ? "" : code(JSON.stringify(value.default));
     const row = `| ${code(path)} | ${typeOf(value)} | ${required.has(key) ? "yes" : ""} | ${fallback} | ${cell(String(value.description ?? ""))} |`;
-    const nested = nestedObject(value);
-    if (!nested || depth >= MAX_DEPTH) return [row];
-    return [row, ...parameterRows(nested, `${path}${isArrayField(value) ? "[]" : ""}.`, depth + 1)];
+    if (depth >= MAX_DEPTH) return [row];
+    const nested = nestedObjects(value).flatMap(({ schema, suffix }) =>
+      parameterRows(schema, `${path}${suffix}.`, depth + 1),
+    );
+    return [row, ...nested];
   });
 }
 

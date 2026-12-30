@@ -9,9 +9,19 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import {
+  createMcpHandler,
+  isLegacyRequest,
+  type McpHttpHandler,
+  type McpServer,
+} from "@modelcontextprotocol/server";
+import {
+  NodeStreamableHTTPServerTransport,
+  toNodeHandler,
+  toWebRequest,
+} from "@modelcontextprotocol/node";
 
-import { createMcpServer, SERVER_NAME, SERVER_VERSION, type McpToolSet } from "./create-server";
+import { mcpServerFactory, SERVER_NAME, SERVER_VERSION, type McpToolSet } from "./create-server";
 import {
   applyCors,
   bearerToken,
@@ -37,6 +47,10 @@ export interface RunningHttpServer {
 interface Context {
   toolSet: McpToolSet;
   options: HttpOptions;
+  /** Builds the server for one request. */
+  createServer: () => McpServer;
+  /** Answers requests of protocol revision 2026-07-28 and later. */
+  modern: McpHttpHandler;
   /** Per client IP, before the token check. */
   limiter: RateLimiter;
   /** Per token label, after the token check. */
@@ -60,6 +74,10 @@ function sendHealth(res: ServerResponse, toolSet: McpToolSet) {
   );
 }
 
+function logMcpError(error: Error) {
+  logger.warn("mcp.http.rejected", { module: "mcp-http" }, error);
+}
+
 /** Logs who called what: the caller's token label, the JSON-RPC method and, for tools/call, the tool. */
 function logRequest(caller: string, body: unknown) {
   const message = (Array.isArray(body) ? body[0] : body) as
@@ -69,7 +87,26 @@ function logRequest(caller: string, body: unknown) {
   logger.info("mcp.request", { module: "mcp-http", caller, method, tool });
 }
 
-/** Runs one JSON-RPC request through a fresh server and transport (stateless mode). */
+/** Answers a client on a 2025 protocol revision: a fresh server and transport, a plain JSON reply. */
+async function handleLegacy(
+  req: IncomingMessage,
+  res: ServerResponse,
+  call: { body: unknown; createServer: () => McpServer },
+) {
+  const server = call.createServer();
+  const transport = new NodeStreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+  });
+  res.on("close", () => {
+    void transport.close();
+    void server.close();
+  });
+  await server.connect(transport);
+  await transport.handleRequest(req, res, call.body);
+}
+
+/** Reads and logs one request, then answers it in the protocol revision it was sent in (stateless). */
 async function handleMcp(
   req: IncomingMessage,
   res: ServerResponse,
@@ -88,17 +125,11 @@ async function handleMcp(
     return;
   }
   logRequest(ctx.caller, body);
-  const server = createMcpServer(ctx.toolSet);
-  const transport = new StreamableHTTPServerTransport({
-    sessionIdGenerator: undefined,
-    enableJsonResponse: true,
-  });
-  res.on("close", () => {
-    void transport.close();
-    void server.close();
-  });
-  await server.connect(transport);
-  await transport.handleRequest(req, res, body);
+  if (await isLegacyRequest(await toWebRequest(req, body), body)) {
+    await handleLegacy(req, res, { body, createServer: ctx.createServer });
+    return;
+  }
+  await toNodeHandler(ctx.modern, { onerror: logMcpError })(req, res, body);
 }
 
 /** Counts a request against `limiter`; responds 429 and returns false when `key` is over its limit. */
@@ -185,9 +216,18 @@ export async function startHttpServer(
   options: HttpOptions,
 ): Promise<RunningHttpServer> {
   const authenticated = options.authToken !== null || options.tokenHashesFile !== null;
+  const createMcp = await mcpServerFactory(toolSet);
   const ctx: Context = {
     toolSet,
     options,
+    createServer: createMcp,
+    // The tools and the skill never change while the server runs, so it takes no subscriptions:
+    // each would hold a connection open for nothing.
+    modern: createMcpHandler(createMcp, {
+      legacy: "reject",
+      maxSubscriptions: 0,
+      onerror: logMcpError,
+    }),
     limiter: createRateLimiter(options.rateLimitPerMinute),
     tokenLimiter: createRateLimiter(options.tokenRateLimitPerMinute),
     tokens: authenticated ? createTokenStore(options) : null,
