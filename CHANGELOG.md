@@ -2,6 +2,18 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.31] - 2026-12-30
+
+### Added
+
+- The MCP server delivers the `aero-tools` skill ([Skills over MCP](https://claude.com/docs/connectors/building/skills.md)), so a client that supports it gets the whole skill on connecting, with nothing to copy. Other clients can read its files as resources under `skill://aero-tools/` ([#101](https://github.com/orad86/ai-aero-tools/issues/101)).
+- The server speaks MCP protocol revision 2026-07-28. Clients on older revisions are served as before.
+
+### Changed
+
+- The server uses version 2 of the MCP SDK: `@modelcontextprotocol/server` and `@modelcontextprotocol/node` replace `@modelcontextprotocol/sdk`.
+- With `AERO_MCP_CORS_ORIGINS` set, browsers may also send the `Mcp-Method` and `Mcp-Name` headers, which the new revision requires.
+
 ## [3.1.30] - 2026-12-30
 
 ### Added

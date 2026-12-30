@@ -132,6 +132,10 @@ jobs:
             -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
             -d '{"jsonrpc":"2.0","id":1,"method":"prompts/get","params":{"name":"challenge-plan"}}' \
             | grep -q 'Challenge the plan'
+          curl -sf -X POST localhost:3000/mcp \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"skill://aero-tools/SKILL.md"}}' \
+            | grep -q 'name: aero-tools'
           docker logs aero
 
       - name: Serves tools/list over stdio (as an MCP client runs it)

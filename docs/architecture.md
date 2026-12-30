@@ -57,10 +57,10 @@ A tool that returns images puts them in `data.images` (`ToolImage`: `mimeType`, 
 
 `src/mcp-server.ts` is the `bin`. It calls `runCli` (`src/server/cli.ts`), which serves stdio by default or HTTP with `--http`.
 
-- `create-server.ts`: `createMcpServer({ tools, handlers })` uses the SDK's low-level `Server`, so the tools' JSON Schemas pass through unchanged. It also sends the instructions and serves the prompts.
+- `create-server.ts`: `createMcpServer({ tools, handlers }, extensions)` builds the SDK's `McpServer` and sets its own handlers for tools and prompts, so the tools' JSON Schemas pass through unchanged and the tools check their own arguments. It also sends the instructions. `mcpServerFactory(toolSet)` loads the `skills/` folder once and returns a function that builds servers delivering it (the SDK's skills extension, SEP-2640).
 - `instructions.ts`: the text a client puts in the model's context, at most 4,096 characters (Claude Code's limit). A line that names a tool the server doesn't offer is left out.
 - `prompts.ts` and `recipes.ts`: the skill's recipes as MCP prompts, read from `skills/aero-tools/SKILL.md`, the only place they are written.
-- `http.ts`: `node:http` with the SDK's `StreamableHTTPServerTransport`. Stateless: a fresh server and transport per request. `POST /mcp` and `GET /health`.
+- `http.ts`: `node:http` in front of the SDK. Stateless: a fresh server per request. Requests of protocol revision 2026-07-28 go to `createMcpHandler`, older ones to a `NodeStreamableHTTPServerTransport`; both answer with plain JSON. Subscriptions are refused, since nothing the server lists changes while it runs. `POST /mcp` and `GET /health`.
 - `http-guards.ts` and `rate-limit.ts`: the checks on `/mcp`, in this order: Host allowlist, CORS, per-IP rate limit, bearer token (timing-safe), method, 1 MB body cap.
 
 Logs go to stderr so that stdout carries only the protocol. Settings and security: [deployment.md](deployment.md).

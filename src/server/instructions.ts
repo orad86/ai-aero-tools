@@ -35,6 +35,8 @@ Reporting:
 
 const SKILL_URL = "https://github.com/orad86/ai-aero-tools/tree/main/skills/aero-tools";
 
+const SKILL_LINE = `The full guide is the aero-tools skill, which this server delivers: load it before a request that takes several tools. If your client doesn't list it, the user can install it: ${SKILL_URL}`;
+
 function promptLines(prompts: readonly McpPrompt[]): string {
   const list = prompts.map(({ name, summary }) => `- ${name}: ${summary}`).join("\n");
   return `Step-by-step recipes, which the user starts as prompts (slash commands) of this server. When a request fits one, mention it:\n${list}`;
@@ -50,7 +52,6 @@ export function serverInstructions(
     INTRO,
     ...(chains.length > 0 ? [`Which tool:\n${chains.join("\n")}`] : []),
     RULES,
-    ...(prompts.length > 0 ? [promptLines(prompts)] : []),
-    `The full guide is the aero-tools skill, which the user can install: ${SKILL_URL}`,
+    ...(prompts.length > 0 ? [promptLines(prompts), SKILL_LINE] : []),
   ].join("\n\n");
 }

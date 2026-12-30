@@ -101,9 +101,20 @@ The optional `flight` argument is free text. Without it the model takes the flig
 
 A prompt is left out when the filters above remove a tool it can't do without. If they remove another tool it uses, its text says which one, so that the model reports what stays unchecked.
 
+## The agent skill
+
+The server delivers the [`aero-tools` skill](../skills/aero-tools/SKILL.md) to clients that support [Skills over MCP](https://claude.com/docs/connectors/building/skills.md), so nobody has to copy a folder. According to Anthropic's documentation, that is Claude Code 2.1.331 or later (2.1.347 for connectors added on claude.ai) and Claude chats on a paid plan. `claude -p` and the Agent SDK don't load skills from servers.
+
+Other clients can read the files as resources: `skill://aero-tools/SKILL.md`, `skill://aero-tools/references/setup.md` and `skill://aero-tools/references/tool-catalog.md`.
+
+If you copied the skill into `~/.claude/skills` before, delete that copy once your client lists the server's: the server's always matches its tools.
+
+A server whose filters leave none of the recipes above delivers no skill.
+
 ## What the client receives
 
 - **Instructions:** when it connects, about 3,000 characters on which tools to chain and how to report results. Claude Code puts them in the model's context at the start of the session. They name only tools the server offers.
+- **Skill:** its name and description, from which the client decides when to load the rest.
 - **Tool list:** each tool's name, description and JSON Schema (draft-07), as in [tools-reference.md](tools-reference.md).
 - **A successful call:** one text block holding the tool's `data` as JSON. Chart tools (`get_weather_chart`, `analyze_sigwx_charts`) add one image block per chart (PNG or GIF), and their JSON lists each image by title instead of carrying its base64, so the model reads the chart itself.
 - **A failed call:** one text block with the error and `isError: true`. Invalid arguments list every problem and include a valid example, so the model can correct the call itself.

@@ -42,4 +42,5 @@ Done means: the tool passes all four with no new lint warnings in its folder.
 - `getAirwayGraph()` throws until `loadAirwayGraph()` has resolved: await the loader at the tool boundary.
 - ES2020 lib: `Array.prototype.at`, `String.prototype.replaceAll` and `Object.hasOwn` are unavailable.
 - The MCP prompts are the recipes in `skills/aero-tools/SKILL.md`, found by their bold name (`src/server/prompts.ts`): rename a recipe in both places.
+- The MCP server delivers everything under `skills/` to its clients: keep symlinks and private files out of it.
 - MCP stdio uses stdout for the protocol, so logs go through `src/utils/logger.ts` (stderr in the server), never `console.log`.
