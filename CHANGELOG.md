@@ -25,6 +25,7 @@ All notable changes to `ai-aero-tools` are documented here. The project follows 
 - Notamify answers held only the first 30 NOTAMs of a location, without saying so. All pages are now read, up to 300 NOTAMs, and a longer list is flagged in `isPossiblyIncomplete` and `notes` ([#70](https://github.com/orad86/ai-aero-tools/issues/70)).
 - A SkyLink request that ends in a connection error, a timeout or HTTP 502, 503 or 504 is made once more, as for the weather sources; before, one dropped connection cost the airport's NOTAMs ([#93](https://github.com/orad86/ai-aero-tools/issues/93)).
 - An empty SkyLink answer is flagged in `isPossiblyIncomplete` and `notes`. SkyLink gives the same answer for a code it doesn't know, so LLHZ read as having no NOTAMs while its FIR had some ([#93](https://github.com/orad86/ai-aero-tools/issues/93)).
+- A NOTAM written on one line, as SkyLink returns many military and US ones, lost its Q) line: no position, no levels and no NOTAM code. It is now read like the others, so `flight` can judge it and `render_notam_map` can draw it ([#96](https://github.com/orad86/ai-aero-tools/issues/96)).
 
 ## [3.1.23] - 2026-12-29
 
