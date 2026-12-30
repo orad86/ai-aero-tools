@@ -68,7 +68,7 @@ Working today:
 - NOTAMs filtered to your route, time and level, and shorter lists for busy airports (`get_notams`)
 - What changed since the last briefing (`get_briefing_changes`)
 - Whether the assumptions behind the plan still hold (`check_plan_assumptions`)
-- An [agent skill](skills/aero-tools/SKILL.md) that uses them to watch a flight, cross-check an operational flight plan and argue against a plan
+- An [agent skill](skills/aero-tools/SKILL.md) that uses them to watch a flight, cross-check an operational flight plan and challenge a plan
 
 Next: the same NOTAM filter in `generate_flight_briefing`.
 

@@ -6,7 +6,7 @@ All notable changes to `ai-aero-tools` are documented here. The project follows 
 
 ### Added
 
-- `skills/aero-tools`: an agent skill for using the tools together, with setup, a catalog of all 58 tools and recipes. Four recipes are new: watch a flight, brief the assumptions, cross-check an OFP, attack the plan. None of them gives a go / no-go verdict. The skill is in the repository, not in the npm package ([#91](https://github.com/orad86/ai-aero-tools/issues/91)).
+- `skills/aero-tools`: an agent skill for using the tools together, with setup, a catalog of all 58 tools and recipes. Four recipes are new: watch a flight, brief the assumptions, cross-check an OFP, challenge the plan. None of them gives a go / no-go verdict. The skill is in the repository, not in the npm package ([#91](https://github.com/orad86/ai-aero-tools/issues/91)).
 
 ### Fixed
 
