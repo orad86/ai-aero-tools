@@ -1,20 +1,20 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.orad86/ai-aero-tools",
-  "title": "AI Aero Tools",
-  "description": "Aviation tools for AI agents: weather, NOTAMs, routing, airports, flight planning and maps.",
+  "name": "io.github.orad86/aviation-flight-planning",
+  "title": "AI Aero Tools: aviation and flight planning",
+  "description": "Flight planning for pilots and dispatchers: NOTAMs, METAR, TAF, SIGMET, routes, fuel, briefings.",
   "repository": {
     "url": "https://github.com/orad86/ai-aero-tools",
     "source": "github"
   },
   "websiteUrl": "https://github.com/orad86/ai-aero-tools#readme",
-  "version": "3.1.35",
+  "version": "3.1.36",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "ai-aero-tools",
-      "version": "3.1.35",
+      "version": "3.1.36",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
@@ -57,7 +57,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/orad86/ai-aero-tools:3.1.35",
+      "identifier": "ghcr.io/orad86/ai-aero-tools:3.1.36",
       "transport": {
         "type": "stdio"
       },

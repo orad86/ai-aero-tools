@@ -155,7 +155,7 @@ jobs:
 
       - name: Carries the MCP Registry label
         run: |
-          test "$(docker inspect --format '{{ index .Config.Labels "io.modelcontextprotocol.server.name" }}' ai-aero-tools:ci)" = "io.github.orad86/ai-aero-tools"
+          test "$(docker inspect --format '{{ index .Config.Labels "io.modelcontextprotocol.server.name" }}' ai-aero-tools:ci)" = "io.github.orad86/aviation-flight-planning"
 
       - name: Refuses to start without a token
         run: |

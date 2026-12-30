@@ -2,6 +2,13 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.36] - 2026-12-30
+
+### Changed
+
+- The MCP Registry entry is now `io.github.orad86/aviation-flight-planning` (it was `io.github.orad86/ai-aero-tools`), because the Registry's search matches names. The npm package, the Docker image and the install commands keep their names ([#113](https://github.com/orad86/ai-aero-tools/issues/113)).
+- The npm, Registry and Docker descriptions and the npm keywords use the words pilots and dispatchers search for, and the README says who the package is for.
+
 ## [3.1.35] - 2026-12-30
 
 ### Changed
