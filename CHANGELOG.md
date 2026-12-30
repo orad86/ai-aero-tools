@@ -2,6 +2,12 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.29] - 2026-12-30
+
+### Fixed
+
+- `check_flight_compliance` left `alternateFuelLbs` out of the required fuel without saying so when the rule needs no alternate (VFR, or IFR with the 1-2-3 rule met). The legal minimum is unchanged; `notes` now says the alternate fuel is not in it, and `warnings` gives the shortfall when the fuel on board would not cover it ([#97](https://github.com/orad86/ai-aero-tools/issues/97)).
+
 ## [3.1.28] - 2026-12-29
 
 ### Added

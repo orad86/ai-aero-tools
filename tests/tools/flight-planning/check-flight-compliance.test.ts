@@ -100,6 +100,29 @@ describe("check_flight_compliance", () => {
     expect(charter.isCompliant).toBe(true); // a warning, not a failure
   });
 
+  it("says when the alternate fuel given is not in the required total", async () => {
+    const vfr = { ...ifr, flightRules: "VFR" }; // 300 trip + 60 reserve, 80 for the alternate
+    const covered = await ok(vfr);
+    expect(covered.fuel.alternateLbs).toBe(0);
+    expect(covered.fuel.totalLbs).toBe(360);
+    expect(covered.notes.join(" ")).toContain("alternateFuelLbs (80 lbs) is not in the required");
+    expect(covered.notes.join(" ")).toContain("needs 440 lbs; the fuel on board covers that too");
+    expect(covered.warnings).toEqual([]);
+
+    const short = await ok({ ...vfr, fuelOnboardLbs: 400 });
+    expect(short.isCompliant).toBe(true); // legal: 91.151 asks for no alternate fuel
+    expect(short.warnings.join(" ")).toContain("the fuel on board is 40 lbs short of that");
+    expect(short.notes).toEqual([]);
+  });
+
+  it("says the same on an IFR flight that needs no alternate, and nothing when it is counted", async () => {
+    expect((await ok(ifr)).notes.join(" ")).toContain("alternateFuelLbs (80 lbs)");
+    expect((await ok({ ...ifr, alternateFuelLbs: 0 })).notes).toEqual([]);
+    const required = await ok({ ...ifr, destinationForecast: { ceilingFt: 900, visibilitySm: 2 } });
+    expect(required.fuel.alternateLbs).toBe(80);
+    expect([...required.notes, ...required.warnings].join(" ")).not.toContain("alternateFuelLbs");
+  });
+
   it("rejects lowercase flight rules and negative fuel", async () => {
     const result = await checkFlightComplianceTool.execute({
       ...ifr,

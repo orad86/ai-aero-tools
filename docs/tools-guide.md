@@ -968,6 +968,8 @@ Long-haul fuel policies (`operationType`):
 
 A larger `contingencyFuelLbs` replaces the rule's contingency. Without `holdingFuelFlowPph`, the holding reserve is at the cruise flow, and `notes` asks for it.
 
+Alternate fuel is in the required total only when the rule asks for an alternate: never on a VFR flight, nor on an IFR flight that meets the 1-2-3 rule. If you give `alternateFuelLbs` anyway, `notes` says it was left out and that the fuel on board covers it too. If it does not, `warnings` gives the shortfall, while `isCompliant` stays about the legal minimum.
+
 ```ts
 await handlers.check_flight_compliance({
   flightRules: "IFR",

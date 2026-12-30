@@ -1,5 +1,11 @@
 import { round } from "../../../utils/geodesy";
-import { fuelBreakdown, fuelCheck, fuelNotes, type FuelBreakdown } from "./fuel";
+import {
+  fuelBreakdown,
+  fuelCheck,
+  fuelNotes,
+  uncountedAlternateFuel,
+  type FuelBreakdown,
+} from "./fuel";
 import {
   alternateCheck,
   alternateRequiredReason,
@@ -45,6 +51,10 @@ export function checkFlightCompliance(input: CheckFlightComplianceInput): Compli
     ...(weather ? [weather] : []),
     fuelCheck(input, fuel),
   ];
+  const uncounted = uncountedAlternateFuel(input, fuel, reason !== null);
+  const warnings = checks
+    .filter((check) => check.status === "warning")
+    .map((check) => check.details);
   const deficitLbs = Math.max(0, round(fuel.totalLbs - input.fuelOnboardLbs));
   return {
     isCompliant: checks.every((check) => check.status !== "fail"),
@@ -55,7 +65,7 @@ export function checkFlightCompliance(input: CheckFlightComplianceInput): Compli
     fuelDeficitLbs: deficitLbs,
     fuel,
     recommendations: recommendationsFor(input, deficitLbs, reason),
-    warnings: checks.filter((check) => check.status === "warning").map((check) => check.details),
-    notes: fuelNotes(input),
+    warnings: uncounted && !uncounted.isCovered ? [...warnings, uncounted.text] : warnings,
+    notes: uncounted?.isCovered ? [...fuelNotes(input), uncounted.text] : fuelNotes(input),
   };
 }
