@@ -82,8 +82,28 @@ None is needed. Pass any you have in the same `env` block:
 
 `get_notams` and the briefing's NOTAMs need `SKYLINK_NOTAM_API_KEY` ([SkyLink](https://skylinkapi.com)) or `NOTAMIFY_API_KEY` ([Notamify](https://notamify.com)); with both, the second is the fallback. Without either, `get_notams` fails with a message naming them, and the briefing leaves NOTAMs out with a note. `API_NINJAS_KEY` adds figures to `get_aircraft_performance`. All variables: [.env.example](../.env.example).
 
+## Recipes as commands
+
+The server offers six prompts, taken from the recipes of the [agent skill](../skills/aero-tools/SKILL.md). The user starts them; the model can't.
+
+| Prompt              | What it does                                                                      |
+| ------------------- | --------------------------------------------------------------------------------- |
+| `plan-flight`       | Route, winds, fuel, NOTAMs and documents for a VFR or IFR flight                  |
+| `quick-weather`     | Flight category, wind, trend and hazards at one or more airports                  |
+| `brief-assumptions` | What has to stay true for the plan to work, and whether it does now               |
+| `watch-flight`      | Checks again until departure and speaks up only when something changes            |
+| `cross-check-ofp`   | Compares an operational flight plan with current weather, NOTAMs and its own sums |
+| `challenge-plan`    | An interview that questions every weak point of the plan, in rounds               |
+
+In Claude Code, with the server named `aero`, type `/aero:challenge-plan LLBG to LCLK tomorrow 0800Z, C172, VFR`. Other clients list prompts in their own menu. A client without prompt support still gets the tools and the instructions.
+
+The optional `flight` argument is free text. Without it the model takes the flight from the conversation or asks.
+
+A prompt is left out when the filters above remove a tool it can't do without. If they remove another tool it uses, its text says which one, so that the model reports what stays unchecked.
+
 ## What the client receives
 
+- **Instructions:** when it connects, about 3,000 characters on which tools to chain and how to report results. Claude Code puts them in the model's context at the start of the session. They name only tools the server offers.
 - **Tool list:** each tool's name, description and JSON Schema (draft-07), as in [tools-reference.md](tools-reference.md).
 - **A successful call:** one text block holding the tool's `data` as JSON. Chart tools (`get_weather_chart`, `analyze_sigwx_charts`) add one image block per chart (PNG or GIF), and their JSON lists each image by title instead of carrying its base64, so the model reads the chart itself.
 - **A failed call:** one text block with the error and `isError: true`. Invalid arguments list every problem and include a valid example, so the model can correct the call itself.

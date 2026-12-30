@@ -128,6 +128,10 @@ jobs:
             -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
             -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
             | node -e 'const r = JSON.parse(require("fs").readFileSync(0)); if (r.result.tools.length !== 58) process.exit(1); console.log(r.result.tools.length, "tools")'
+          curl -sf -X POST localhost:3000/mcp \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"prompts/get","params":{"name":"challenge-plan"}}' \
+            | grep -q 'Challenge the plan'
           docker logs aero
 
       - name: Serves tools/list over stdio (as an MCP client runs it)

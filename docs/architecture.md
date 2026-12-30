@@ -57,7 +57,9 @@ A tool that returns images puts them in `data.images` (`ToolImage`: `mimeType`, 
 
 `src/mcp-server.ts` is the `bin`. It calls `runCli` (`src/server/cli.ts`), which serves stdio by default or HTTP with `--http`.
 
-- `create-server.ts`: `createMcpServer({ tools, handlers })` uses the SDK's low-level `Server`, so the tools' JSON Schemas pass through unchanged.
+- `create-server.ts`: `createMcpServer({ tools, handlers })` uses the SDK's low-level `Server`, so the tools' JSON Schemas pass through unchanged. It also sends the instructions and serves the prompts.
+- `instructions.ts`: the text a client puts in the model's context, at most 4,096 characters (Claude Code's limit). A line that names a tool the server doesn't offer is left out.
+- `prompts.ts` and `recipes.ts`: the skill's recipes as MCP prompts, read from `skills/aero-tools/SKILL.md`, the only place they are written.
 - `http.ts`: `node:http` with the SDK's `StreamableHTTPServerTransport`. Stateless: a fresh server and transport per request. `POST /mcp` and `GET /health`.
 - `http-guards.ts` and `rate-limit.ts`: the checks on `/mcp`, in this order: Host allowlist, CORS, per-IP rate limit, bearer token (timing-safe), method, 1 MB body cap.
 

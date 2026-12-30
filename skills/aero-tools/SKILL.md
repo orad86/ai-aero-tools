@@ -177,7 +177,8 @@ The full list with one line each is in [references/tool-catalog.md](references/t
 Each recipe calls its steps in parallel where nothing depends on the step before.
 
 **Quick weather check (one or more airports):** `get_metar_taf` per airport, plus
-`detect_weather_hazards` if anything is marginal. Report flight category, wind against the runway,
+`get_runway_in_use` for the wind on each runway (its components, not your own arithmetic) and
+`detect_weather_hazards` if anything is marginal. Report flight category, headwind and crosswind,
 ceiling and visibility trend through the ETA, and hazards.
 
 **Local VFR trip:**
@@ -221,7 +222,7 @@ PA-28 are verified) plus station loads and fuel. Lead with in/out of envelope an
 
 ### Recipes for watching and challenging a plan
 
-These four look for what is wrong or has changed. None of them ends in "go" or "you're fine to fly":
+A recipe here looks for what is wrong or has changed. It never ends in "go" or "you're fine to fly":
 that decision is the pilot's. Report what was found, what was not checked, and stop there.
 
 **Brief the assumptions:** what has to stay true for this plan to work?

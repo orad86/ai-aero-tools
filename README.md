@@ -53,7 +53,7 @@ More clients, the tool filters, keys and troubleshooting: [docs/mcp.md](docs/mcp
 
 ### Agent skill
 
-[`skills/aero-tools`](skills/aero-tools/SKILL.md) teaches an agent how to use the tools together: which source answers which question, which tools to chain, and recipes such as an IFR plan, watching a flight for changes, cross-checking an OFP or challenging a plan. It is not part of the npm package. For Claude Code, copy the folder into your skills:
+[`skills/aero-tools`](skills/aero-tools/SKILL.md) teaches an agent how to use the tools together: which source answers which question, which tools to chain, and recipes such as an IFR plan, watching a flight for changes, cross-checking an OFP or challenging a plan. The MCP server already gives a connected agent the short version: instructions, and six of the recipes as commands ([docs/mcp.md](docs/mcp.md#recipes-as-commands)). For the full skill in Claude Code, copy the folder into your skills:
 
 ```bash
 git clone --depth 1 https://github.com/orad86/ai-aero-tools.git

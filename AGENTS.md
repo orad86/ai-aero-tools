@@ -41,4 +41,5 @@ Done means: the tool passes all four with no new lint warnings in its folder.
 - `avoidCountries` and `countriesCrossed` work on countries (Natural Earth, de facto boundaries, `src/data/countries.ts`, built by `scripts/build-countries.ts`), not FIRs: no FIR dataset allows reuse. Never bundle a list of closed airspace; the caller supplies the countries.
 - `getAirwayGraph()` throws until `loadAirwayGraph()` has resolved: await the loader at the tool boundary.
 - ES2020 lib: `Array.prototype.at`, `String.prototype.replaceAll` and `Object.hasOwn` are unavailable.
+- The MCP prompts are the recipes in `skills/aero-tools/SKILL.md`, found by their bold name (`src/server/prompts.ts`): rename a recipe in both places.
 - MCP stdio uses stdout for the protocol, so logs go through `src/utils/logger.ts` (stderr in the server), never `console.log`.

@@ -2,6 +2,13 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.30] - 2026-12-30
+
+### Added
+
+- The MCP server tells the agent how to use it. Its instructions (sent when a client connects) say which tools to chain, how to report what wasn't checked, and which recipes exist. Six recipes are MCP prompts, which clients show as commands: `plan-flight`, `quick-weather`, `brief-assumptions`, `watch-flight`, `cross-check-ofp` and `challenge-plan`, each with an optional description of the flight. Both follow the `AERO_TOOLS_*` filters ([#99](https://github.com/orad86/ai-aero-tools/issues/99)).
+- The `skills/aero-tools` folder ships in the npm package and the Docker image; the prompts are read from it.
+
 ## [3.1.29] - 2026-12-30
 
 ### Fixed
