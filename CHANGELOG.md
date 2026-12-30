@@ -2,6 +2,12 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.34] - 2026-12-30
+
+### Added
+
+- Claude reviews a pull request when it opens or is marked ready, and comments on what it finds. The review is advice: it does not approve or block. Pull requests from forks are not reviewed automatically ([#109](https://github.com/orad86/ai-aero-tools/issues/109)).
+
 ## [3.1.33] - 2026-12-30
 
 ### Added
