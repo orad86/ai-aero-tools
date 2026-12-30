@@ -1,10 +1,17 @@
 // What a TAF forecasts at a given time: the prevailing conditions, and the temporary ones of the
 // TEMPO and PROB groups. The base forecast and each FM or BECMG are full states in the decoded TAF,
-// each ending where the next begins; a TEMPO or PROB group holds only the elements that change.
+// each ending where the next begins, except a base forecast whose BECMG starts with the TAF: that one
+// ends when the change is complete. A TEMPO or PROB group holds only the elements that change.
 // ICAO Annex 3, Appendix 5, 1.3-1.4: a BECMG change happens at an unspecified time in its period, so
 // until it is complete both the state before it and the state after it are possible.
 
-import type { DecodedTaf, TafPeriod, Visibility, Wind } from "./aviation-weather";
+import {
+  isTemporary,
+  type DecodedTaf,
+  type TafPeriod,
+  type Visibility,
+  type Wind,
+} from "./aviation-weather";
 
 export interface TafConditions {
   wind: Wind;
@@ -17,9 +24,6 @@ export interface TafConditions {
 
 /** Only the elements the temporary groups mention. */
 export type TemporaryConditions = Partial<TafConditions>;
-
-const isTemporary = (period: TafPeriod): boolean =>
-  period.changeIndicator === "TEMPO" || (period.changeIndicator ?? "").startsWith("PROB");
 
 const covers = (period: TafPeriod, atMs: number): boolean =>
   Date.parse(period.fromUtc) <= atMs && atMs < Date.parse(period.toUtc);
@@ -40,7 +44,8 @@ function prevailingOf(period: TafPeriod): TafConditions {
 /** The possible prevailing conditions at a time: one, or two while a BECMG is under way (before, after). */
 export function prevailingAt(taf: DecodedTaf, atMs: number): TafConditions[] {
   const states = taf.periods.filter((period) => !isTemporary(period));
-  const index = states.findIndex((period) => covers(period, atMs));
+  // The last one: a base forecast overlaps a BECMG that starts with the TAF.
+  const index = states.map((period) => covers(period, atMs)).lastIndexOf(true);
   const current = states[index];
   if (!current) return [];
   const before = states[index - 1];
