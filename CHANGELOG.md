@@ -10,6 +10,7 @@ All notable changes to `ai-aero-tools` are documented here. The project follows 
 
 ### Changed
 
+- The agent skill and its six commands have their own section near the top of the README, and appear in the demo and the preview image.
 - The safety warning in the README is shorter and comes after the demo.
 
 ## [3.1.31] - 2026-12-30

@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { handlers, setLogLevel, tools } from "../src";
+import { PROMPTS } from "../src/server/prompts";
 import { escapeHtml } from "../src/utils/escape-xml";
 
 setLogLevel("warn");
@@ -123,9 +124,10 @@ code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
 #doc{position:absolute;inset:0;background:#fff;overflow:hidden}
 #doc iframe{border:0;width:1240px;height:9000px;transform:scale(${WIDTH / 1240});transform-origin:0 0}
 .card h2{font-size:30px;line-height:1.2;margin-bottom:18px}
-.card dl{display:grid;grid-template-columns:200px 1fr;gap:9px 0;font-size:20px}
+.card dl{display:grid;grid-template-columns:200px 1fr;gap:5px 0;font-size:20px}
 .card dt{color:#8fa6c2}.card dd{font-weight:600}
-.card h3{font-size:18px;color:#f0c36a;margin:24px 0 8px}
+.card h3{font-size:18px;color:#f0c36a;margin:18px 0 6px}
+.cmd{font-size:16px;line-height:1.35;margin-bottom:8px;color:#c3d0e0}.cmd code{font-size:18px;color:#8fd0ff}
 .card li{font-size:18px;margin:0 0 5px 20px;color:#dbe4ef}
 [hidden]{display:none!important}`;
 
@@ -137,6 +139,17 @@ function hhmm(minutes: number): string {
 /** The map without its margin: the 720 x 520 area inside the 800 x 600 image, or its right part. */
 function cropMap(svg: string, width = 720): string {
   return svg.replace('viewBox="0 0 800 600"', `viewBox="${760 - width} 40 ${width} 520"`);
+}
+
+/** Three of the skill's commands, with the server's own descriptions. */
+function skillCommands(): string {
+  return ["challenge-plan", "watch-flight", "brief-assumptions"]
+    .map((name) => {
+      const prompt = PROMPTS.find((p) => p.name === name);
+      if (!prompt) throw new Error(`The server has no prompt ${name}.`);
+      return `<p class="cmd"><code>/aero:${name}</code><br>${escapeHtml(prompt.summary)}</p>`;
+    })
+    .join("");
 }
 
 function demoPage({ route, weather, map, briefing }: Awaited<ReturnType<typeof fly>>): string {
@@ -181,7 +194,8 @@ ${steps
 <div class="metar mono" id="metar">${escapeHtml(weather.metar.raw)}<br>${escapeHtml(weather.taf?.raw ?? "")}</div></div>
 <div class="card" id="card"><h2>${F.from} to ${F.to}, ready to check</h2>
 <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(String(v))}</dd>`).join("")}</dl>
-<h3>The tools also say what to verify</h3><ul>${checks.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul></div></div>
+<h3>The tools also say what to verify</h3><ul>${checks.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul>
+<h3>Go further with the built-in skill</h3>${skillCommands()}</div></div>
 <div id="foot">Replay of real tool output, ${flightDate}. For planning and study, not operational navigation.</div>
 <div id="doc"><iframe srcdoc="${escapeHtml(briefing.formattedHtml)}"></iframe></div>
 <script>
@@ -207,7 +221,7 @@ h1{font-size:76px;line-height:1.05;letter-spacing:-1px}p{font-size:34px;line-hei
 .m{position:absolute;right:0;top:0;width:600px;height:640px;overflow:hidden}
 .m svg{position:absolute;right:0;top:0;height:640px;width:600px}</style>
 <div class="t"><h1>ai-aero-tools</h1><p>Let an AI assistant plan a flight, with figures you can check.</p>
-<p class="s">${tools.length} open-source aviation tools<br>MCP server and TypeScript library</p></div><div class="m">${cropMap(svg, 487)}</div>`;
+<p class="s">${tools.length} open-source aviation tools, and a skill<br>that plans, watches and challenges a flight</p></div><div class="m">${cropMap(svg, 487)}</div>`;
 }
 
 interface Frame {
@@ -234,7 +248,7 @@ function storyboard(): Frame[] {
   add(2600, { done: 4, scroll: NAV_LOG });
   scrollTo(NAV_LOG, BALANCE);
   add(2400, { done: 4, scroll: BALANCE });
-  add(6000, { done: 4, card: true });
+  add(8000, { done: 4, card: true });
   return frames;
 }
 let NAV_LOG = 0;
@@ -265,7 +279,8 @@ async function openChrome(dir: string) {
   const waiting = new Map<number, (message: any) => void>();
   socket.addEventListener("message", (event) => {
     const message = JSON.parse(String(event.data));
-    waiting.get(message.id)?.(message);
+    const settle = waiting.get(message.id);
+    if (typeof settle === "function") settle(message);
     waiting.delete(message.id);
   });
   const send = (method: string, params: object = {}): Promise<any> =>
@@ -304,10 +319,11 @@ async function openChrome(dir: string) {
       const { data } = await send("Page.captureScreenshot", { format: "png" });
       writeFileSync(file, Buffer.from(data, "base64"));
     },
-    close() {
-      socket.close();
-      chrome.kill();
-      return new Promise((resolve) => chrome.once("exit", resolve));
+    async close() {
+      // Asked to close, Chrome also ends its helper processes, which write to the profile folder.
+      const exited = new Promise((resolve) => chrome.once("exit", resolve));
+      await send("Browser.close");
+      await exited;
     },
   };
 }
