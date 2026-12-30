@@ -1,13 +1,50 @@
 # ai-aero-tools
 
-> [!WARNING]
-> **Not for operational navigation.** These tools are planning and study aids. Weather, NOTAMs and traffic come from third-party sources that can be late, incomplete or wrong; the navigation data is a frozen snapshot that is already out of date. Verify everything against official sources. The pilot in command decides.
-
 Aviation tools for AI agents: 58 tools for weather, NOTAMs, routing, airports, aircraft performance, flight-planning calculations, flight documents, regulations and maps. Each tool takes one JSON object and returns `{ success, data }` or `{ success: false, error }`, so any model that can call functions can use it alone or chain it with the others.
 
+![A pilot asks for an IFR flight from Athens to Thessaloniki in a Cessna 172S. Five tools return the airway route, a map, the weather, a full briefing and the NOTAMs. The summary gives time, fuel and weight, warns that a runway at Thessaloniki is closed on arrival, and lists what still has to be checked.](docs/images/demo.gif)
+
+_Real tool output from 30 December 2026, replayed. The request and tool calls are scripted by [scripts/build-demo.ts](scripts/build-demo.ts), with no AI model. NOTAMs need a key._
+
+> [!WARNING]
+> **For planning and study, not operational navigation.** Live data can be late, incomplete or wrong, and the airway data is a frozen snapshot, already out of date. Verify everything against official sources. The pilot in command decides.
+
+- **Agent skill** that teaches your assistant to use the tools like a careful dispatcher: plan a flight, watch it for changes, or challenge the plan. See [below](#the-skill-more-than-a-toolbox).
 - **MCP server** for Claude Desktop, Claude Code, Cursor or any MCP client: stdio by default, or Streamable HTTP with Docker.
 - **Library** with the tools in OpenAI function-calling format, adapters for the Anthropic Messages API and MCP, and a handler for each tool.
 - **No key needed** for any tool but `get_notams`, which needs a SkyLink or Notamify key (without one, the briefing leaves its NOTAM section out with a note). The chart tools return the chart images for your model to read; an API Ninjas key is an optional upgrade.
+
+## The skill: more than a toolbox
+
+Tools give an assistant facts. The [`aero-tools` skill](skills/aero-tools/SKILL.md) teaches it how to work with them: which source answers which question, which tools to chain, and to say what it couldn't check. Six of its recipes are ready-made commands:
+
+| Command             | What your assistant does                                                               |
+| ------------------- | -------------------------------------------------------------------------------------- |
+| `challenge-plan`    | Questions you on every weak point of your plan, in rounds, with figures from the tools |
+| `watch-flight`      | Checks again until departure, and speaks up only when something changes                |
+| `brief-assumptions` | Lists what has to stay true for the plan to work, and checks whether it does now       |
+| `cross-check-ofp`   | Compares an operational flight plan with current weather, NOTAMs and its own sums      |
+| `plan-flight`       | Plans a VFR or IFR flight: route, winds, fuel, NOTAMs and documents                    |
+| `quick-weather`     | Gives flight category, wind, trend and hazards at one or more airports                 |
+
+In Claude Code, for example:
+
+```text
+/aero:challenge-plan LLBG to LCLK tomorrow 0800Z, C172, VFR
+```
+
+None of them ends in "go": that decision stays with the pilot. `watch-flight` repeats its checks through your client's own scheduler, if it has one.
+
+![The challenge-plan command is given the same flight. The assistant makes 33 tool calls, then asks about the airport slot, the closed runway at Thessaloniki and an engine failure over water, each with a recommended answer.](docs/images/skill-demo.gif)
+
+_Excerpt of a real run with Claude Opus 5.6, shortened in time. [Read the whole first round](docs/challenge-plan-example.md)._
+
+**Nothing extra to install.** The MCP server delivers the whole skill to clients that load skills from servers, and the six commands to clients that support MCP prompts ([which clients](docs/mcp.md#the-agent-skill)). To copy it into Claude Code by hand instead:
+
+```bash
+git clone --depth 1 https://github.com/orad86/ai-aero-tools.git
+mkdir -p ~/.claude/skills && cp -R ai-aero-tools/skills/aero-tools ~/.claude/skills/
+```
 
 ## When it helps
 
@@ -50,15 +87,6 @@ claude mcp add aero -- npx -y ai-aero-tools
 Then ask, for example: _"What are the METAR and TAF for LLBG, and what is the crosswind on runway 12?"_
 
 More clients, the tool filters, keys and troubleshooting: [docs/mcp.md](docs/mcp.md). Ready-made configs: [examples/mcp/](examples/mcp/).
-
-### Agent skill
-
-[`skills/aero-tools`](skills/aero-tools/SKILL.md) teaches an agent how to use the tools together: which source answers which question, which tools to chain, and recipes such as an IFR plan, watching a flight for changes, cross-checking an OFP or challenging a plan. The MCP server delivers it: a client that loads skills from MCP servers gets the whole skill on connecting ([docs/mcp.md](docs/mcp.md#the-agent-skill)). Every other client gets the short version: instructions, and six of the recipes as commands. To install the skill by hand in Claude Code, copy the folder into your skills:
-
-```bash
-git clone --depth 1 https://github.com/orad86/ai-aero-tools.git
-mkdir -p ~/.claude/skills && cp -R ai-aero-tools/skills/aero-tools ~/.claude/skills/
-```
 
 ### Try it on Glama
 
