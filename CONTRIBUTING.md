@@ -32,6 +32,8 @@ npm run bench:check       # the benchmark answer key against the tools (needs th
 
 CI runs the same commands and fails if `docs/tools-reference.md` or the README tool table is out of date. It also builds and starts the Docker image, installs the packed npm package, and looks for secrets and for new dependencies with a known high or critical vulnerability.
 
+Pull requests from a branch of this repository also get a review by Claude, as comments. It can be wrong: answer or ignore a comment you disagree with. It does not run on pull requests from forks, which a maintainer reviews.
+
 ### Changing a workflow
 
 `.github/workflows/actions.lock` holds the exact commit of every GitHub Action. Never edit it by hand. After adding or changing a `uses:` line, update it with GitHub's `gh` extension and commit both files:
