@@ -2,6 +2,12 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.40] - 2027-01-01
+
+### Added
+
+- A release is prepared for the maintainer to publish with one click. When `main` holds a version that npm does not have, `scripts/release/prepare.ts` checks it: the three manifests agree, no tag or release exists, npm does not have it, the changelog has its entry, every check on the commit has passed, and the commit is still the head of `main`. When all pass, `release-prepare.yml` writes a draft release with the changelog entries since the last published version and an issue `Release vX.Y.Z is ready to publish`. It never tags or publishes. After the Release workflow finishes, it confirms on the issue that npm has the version. [docs/releasing.md](docs/releasing.md) describes the flow ([#123](https://github.com/orad86/ai-aero-tools/issues/123)).
+
 ## [3.1.38] - 2027-01-01
 
 ### Added

@@ -1,0 +1,61 @@
+{
+  "check_runs": [
+    {
+      "app": { "slug": "github-actions" },
+      "conclusion": "failure",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131957759/job/164530294044",
+      "id": 164530294044,
+      "name": "Test \u0026 Build (Node 22)",
+      "status": "completed"
+    },
+    {
+      "app": { "slug": "github-actions" },
+      "conclusion": "success",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131957759/job/164530293957",
+      "id": 164530293957,
+      "name": "Dependency review",
+      "status": "completed"
+    },
+    {
+      "app": { "slug": "github-actions" },
+      "conclusion": "success",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131957759/job/164530293939",
+      "id": 164530293939,
+      "name": "Secret scan",
+      "status": "completed"
+    },
+    {
+      "app": { "slug": "github-actions" },
+      "conclusion": "failure",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131957759/job/164530293914",
+      "id": 164530293914,
+      "name": "Test \u0026 Build (Node 24)",
+      "status": "completed"
+    },
+    {
+      "app": { "slug": "github-actions" },
+      "conclusion": "failure",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131957759/job/164530293704",
+      "id": 164530293704,
+      "name": "Docker image",
+      "status": "completed"
+    },
+    {
+      "app": { "slug": "github-actions" },
+      "conclusion": "success",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131957603/job/164530292769",
+      "id": 164530292769,
+      "name": "Workflow checks",
+      "status": "completed"
+    },
+    {
+      "app": { "slug": "github-advanced-security" },
+      "conclusion": "neutral",
+      "details_url": "https://github.com/orad86/ai-aero-tools/runs/164530274375",
+      "id": 164530274375,
+      "name": "CodeQL",
+      "status": "completed"
+    }
+  ],
+  "total_count": 7
+}

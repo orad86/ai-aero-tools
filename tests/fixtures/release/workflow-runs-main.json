@@ -1,0 +1,77 @@
+{
+  "total_count": 8,
+  "workflow_runs": [
+    {
+      "conclusion": "success",
+      "event": "dynamic",
+      "head_sha": "1a6742b6e086084087f1e2bb452f55f716de4463",
+      "id": 53131864510,
+      "name": "npm_and_yarn in / for sanitize-html, @anthropic-ai/sdk, @aws-sdk/client-dynamodb, @aws-sdk/lib-dynamodb, @typescript-eslint/eslint-plugin, @typescript-eslint/parser, eslint, openai, prettier, tsx, typescript-eslint - Update #1845669809",
+      "path": "dynamic/dependabot/dependabot-updates",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "event": "dynamic",
+      "head_sha": "1a6742b6e086084087f1e2bb452f55f716de4463",
+      "id": 53131863135,
+      "name": "npm_and_yarn in / for @types/node - Update #1845669783",
+      "path": "dynamic/dependabot/dependabot-updates",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "event": "dynamic",
+      "head_sha": "1a6742b6e086084087f1e2bb452f55f716de4463",
+      "id": 53131861597,
+      "name": "npm_and_yarn in / for @vitest/coverage-v8 - Update #1845669713",
+      "path": "dynamic/dependabot/dependabot-updates",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "event": "dynamic",
+      "head_sha": "1a6742b6e086084087f1e2bb452f55f716de4463",
+      "id": 53131859328,
+      "name": "npm_and_yarn in / for vitest - Update #1845669551",
+      "path": "dynamic/dependabot/dependabot-updates",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "event": "push",
+      "head_sha": "1a6742b6e086084087f1e2bb452f55f716de4463",
+      "id": 53131725295,
+      "name": "Workflow checks",
+      "path": ".github/workflows/workflow-checks.yml",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "event": "push",
+      "head_sha": "1a6742b6e086084087f1e2bb452f55f716de4463",
+      "id": 53131725274,
+      "name": "Scorecard",
+      "path": ".github/workflows/scorecard.yml",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "event": "dynamic",
+      "head_sha": "1a6742b6e086084087f1e2bb452f55f716de4463",
+      "id": 53131725214,
+      "name": "Push on main",
+      "path": "dynamic/github-code-scanning/codeql",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "event": "push",
+      "head_sha": "1a6742b6e086084087f1e2bb452f55f716de4463",
+      "id": 53131725308,
+      "name": "CI/CD",
+      "path": ".github/workflows/ci.yml",
+      "status": "completed"
+    }
+  ]
+}

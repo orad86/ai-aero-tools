@@ -1,0 +1,135 @@
+{
+  "check_runs": [
+    {
+      "app": {
+        "slug": "github-actions"
+      },
+      "conclusion": "success",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131864510/job/164529993303",
+      "id": 164529993303,
+      "name": "Dependabot",
+      "status": "completed"
+    },
+    {
+      "app": {
+        "slug": "github-actions"
+      },
+      "conclusion": "success",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131863135/job/164529987836",
+      "id": 164529987836,
+      "name": "Dependabot",
+      "status": "completed"
+    },
+    {
+      "app": {
+        "slug": "github-actions"
+      },
+      "conclusion": "success",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131861597/job/164529982957",
+      "id": 164529982957,
+      "name": "Dependabot",
+      "status": "completed"
+    },
+    {
+      "app": {
+        "slug": "github-actions"
+      },
+      "conclusion": "success",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131859328/job/164529976474",
+      "id": 164529976474,
+      "name": "Dependabot",
+      "status": "completed"
+    },
+    {
+      "app": {
+        "slug": "github-actions"
+      },
+      "conclusion": "success",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131725214/job/164529542518",
+      "id": 164529542518,
+      "name": "Analyze (javascript-typescript)",
+      "status": "completed"
+    },
+    {
+      "app": {
+        "slug": "github-actions"
+      },
+      "conclusion": "success",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131725214/job/164529542266",
+      "id": 164529542266,
+      "name": "Analyze (actions)",
+      "status": "completed"
+    },
+    {
+      "app": {
+        "slug": "github-actions"
+      },
+      "conclusion": "skipped",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131725308/job/164529539019",
+      "id": 164529539019,
+      "name": "Dependency review",
+      "status": "completed"
+    },
+    {
+      "app": {
+        "slug": "github-actions"
+      },
+      "conclusion": null,
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131725308/job/164529538078",
+      "id": 164529538078,
+      "name": "Docker image",
+      "status": "in_progress"
+    },
+    {
+      "app": {
+        "slug": "github-actions"
+      },
+      "conclusion": null,
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131725308/job/164529537989",
+      "id": 164529537989,
+      "name": "Test & Build (Node 24)",
+      "status": "in_progress"
+    },
+    {
+      "app": {
+        "slug": "github-actions"
+      },
+      "conclusion": "success",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131725308/job/164529537949",
+      "id": 164529537949,
+      "name": "Test & Build (Node 22)",
+      "status": "completed"
+    },
+    {
+      "app": {
+        "slug": "github-actions"
+      },
+      "conclusion": "success",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131725308/job/164529537699",
+      "id": 164529537699,
+      "name": "Secret scan",
+      "status": "completed"
+    },
+    {
+      "app": {
+        "slug": "github-actions"
+      },
+      "conclusion": "success",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131725295/job/164529537491",
+      "id": 164529537491,
+      "name": "Workflow checks",
+      "status": "completed"
+    },
+    {
+      "app": {
+        "slug": "github-actions"
+      },
+      "conclusion": "success",
+      "details_url": "https://github.com/orad86/ai-aero-tools/actions/runs/53131725274/job/164529537337",
+      "id": 164529537337,
+      "name": "Scorecard",
+      "status": "completed"
+    }
+  ],
+  "total_count": 13
+}

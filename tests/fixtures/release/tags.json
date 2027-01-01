@@ -1,0 +1,70 @@
+[
+  {
+    "object": { "sha": "1690216d34229710dbb2d62c45b3e59014dbcb31", "type": "commit" },
+    "ref": "refs/tags/v3.0.0"
+  },
+  {
+    "object": { "sha": "285d37db0fbf93422d29960d869551be82d085e2", "type": "tag" },
+    "ref": "refs/tags/v3.0.1"
+  },
+  {
+    "object": { "sha": "6b535fd61662a35cf0b618bf6cf1d7640a550073", "type": "tag" },
+    "ref": "refs/tags/v3.1.0"
+  },
+  {
+    "object": { "sha": "84ab97806af59f8e45211144fa574c5841c14077", "type": "tag" },
+    "ref": "refs/tags/v3.1.11"
+  },
+  {
+    "object": { "sha": "383a839ad8ae44924bf6ec63a9a00ebf0f70cb93", "type": "tag" },
+    "ref": "refs/tags/v3.1.15"
+  },
+  {
+    "object": { "sha": "8802ce81ce4161dd0e2540da24f58dabf350e33d", "type": "commit" },
+    "ref": "refs/tags/v3.1.19"
+  },
+  {
+    "object": { "sha": "ea326c41a13990ef4c5363e6b1bbb7be3847e0f6", "type": "tag" },
+    "ref": "refs/tags/v3.1.2"
+  },
+  {
+    "object": { "sha": "6c69c5cbe4653c236d92b4b1e885cf4120676584", "type": "commit" },
+    "ref": "refs/tags/v3.1.20"
+  },
+  {
+    "object": { "sha": "be927fd7b2c5d906eb9e3b79b2cc9bc816d49ad6", "type": "tag" },
+    "ref": "refs/tags/v3.1.3"
+  },
+  {
+    "object": { "sha": "83fbd08236ebb258d3fb7c7201516dcbb8c30645", "type": "commit" },
+    "ref": "refs/tags/v3.1.31"
+  },
+  {
+    "object": { "sha": "9c8c1aa50b9bfbd8212e3bb897155662d82d5d00", "type": "commit" },
+    "ref": "refs/tags/v3.1.36"
+  },
+  {
+    "object": { "sha": "5d6d6abaf8806d0f3807c4d2c77f1170615dca59", "type": "tag" },
+    "ref": "refs/tags/v3.1.4"
+  },
+  {
+    "object": { "sha": "21ffa7b66e3bbac85bcedfe797cd7b255e49b501", "type": "tag" },
+    "ref": "refs/tags/v3.1.5"
+  },
+  {
+    "object": { "sha": "89483dc800d93aceecb1bd6a49773aac9af1bee4", "type": "tag" },
+    "ref": "refs/tags/v3.1.6"
+  },
+  {
+    "object": { "sha": "b0c666f903989319a457b4b5cb6d4f3fc7bc34dc", "type": "tag" },
+    "ref": "refs/tags/v3.1.7"
+  },
+  {
+    "object": { "sha": "385db9370f24d902819224659807cad939986099", "type": "tag" },
+    "ref": "refs/tags/v3.1.8"
+  },
+  {
+    "object": { "sha": "d968d044af148e35efc566a8d7ce46f1c777e360", "type": "tag" },
+    "ref": "refs/tags/v3.1.9"
+  }
+]
