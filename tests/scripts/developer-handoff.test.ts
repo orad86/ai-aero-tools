@@ -158,6 +158,13 @@ describe("the pull request's title and description", () => {
     );
   });
 
+  it("does the same for GH-12 and for a keyword with no space after it", () => {
+    expect(withoutOtherClosings("Closes GH-45, closes GH-87, fixes#80", 87, REPO)).toBe(
+      "Closes issue 45, closes GH-87, fixes issue 80",
+    );
+    expect(finalTitle("Resolve GH-45", 87, REPO)).toBe("Resolve issue 45");
+  });
+
   it("keeps a mention from notifying anyone, and leaves an address and code alone", () => {
     expect(withoutMentions("Thanks @orad86 and @a-team/reviewers.")).toBe(
       "Thanks @\u200borad86 and @\u200ba-team/reviewers.",

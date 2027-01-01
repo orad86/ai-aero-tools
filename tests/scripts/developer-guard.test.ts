@@ -302,6 +302,16 @@ describe("closesOtherIssue", () => {
     expect(closesOtherIssue(`Fix https://github.com/${REPO}/pull/94`, 12, REPO)).toEqual(["#94"]);
     expect(closesOtherIssue("See #80, related to #81. Prefixes #3 too.", 12, REPO)).toEqual([]);
   });
+
+  it("knows the other ways GitHub reads a closing line: GH-12, no space, www", () => {
+    expect(closesOtherIssue("Closes GH-45", 12, REPO)).toEqual(["#45"]);
+    expect(closesOtherIssue("closes gh-12, fixes: GH-12", 12, REPO)).toEqual([]);
+    expect(closesOtherIssue("fixes#80 and resolved:#81", 12, REPO)).toEqual(["#80", "#81"]);
+    expect(closesOtherIssue(`Fix https://www.github.com/${REPO}/issues/94`, 12, REPO)).toEqual([
+      "#94",
+    ]);
+    expect(closesOtherIssue("Uses GH-45 as an example, see GH-46", 12, REPO)).toEqual([]);
+  });
 });
 
 describe("judge", () => {

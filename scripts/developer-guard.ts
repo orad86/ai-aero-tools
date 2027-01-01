@@ -185,19 +185,20 @@ export function secretInText(text: string): string | null {
 }
 
 /**
- * GitHub's closing keywords, before "#12", "owner/name#12" or the address of an issue or pull
- * request. Groups: the keyword, the gap, the repository before "#", the number after "#", the
- * repository in an address, the number in an address.
+ * GitHub's closing keywords, before "#12", "owner/name#12", "GH-12" or the address of an issue or
+ * pull request. Groups: the keyword, the gap, the repository before "#", the number after "#", the
+ * repository in an address, the number in an address, the number after "GH-". The gap may be
+ * empty: taking "fixes#12" for a closing line refuses too much, never too little.
  */
 export const CLOSING =
-  /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)(\s*:?\s+)(?:([\w.-]+\/[\w.-]+)?#(\d+)|https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+))/gi;
+  /\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)(\s*:?\s*)(?:([\w.-]+\/[\w.-]+)?#(\d+)|https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(\d+)|GH-(\d+))/gi;
 
 /** The issues, other than the run's own, that this text would close when it reaches main. */
 export function closesOtherIssue(text: string, issue: number, repo: string): string[] {
   const found = new Set<string>();
   for (const match of text.matchAll(CLOSING)) {
     const target = (match[3] ?? match[5] ?? repo).toLowerCase();
-    const number = Number(match[4] ?? match[6]);
+    const number = Number(match[4] ?? match[6] ?? match[7]);
     const own = target === repo.toLowerCase();
     if (own && number === issue) continue;
     found.add(own ? `#${number}` : `${target}#${number}`);

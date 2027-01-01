@@ -139,11 +139,12 @@ export function withoutMentions(markdown: string): string {
 export function withoutOtherClosings(markdown: string, issue: number, repo: string): string {
   return markdown.replace(CLOSING, (match: string, keyword: string, gap: string, ...rest) => {
     const groups = rest as (string | undefined)[];
-    const [prefix, hash, urlRepo, urlNumber] = groups;
-    const number = Number(hash ?? urlNumber);
+    const [prefix, hash, urlRepo, urlNumber, ghNumber] = groups;
+    const number = Number(hash ?? urlNumber ?? ghNumber);
     const target = (prefix ?? urlRepo ?? repo).toLowerCase();
     if (number === issue && target === repo.toLowerCase()) return match;
-    return `${keyword}${gap}issue ${number}${target === repo.toLowerCase() ? "" : ` of ${target}`}`;
+    const words = `issue ${number}${target === repo.toLowerCase() ? "" : ` of ${target}`}`;
+    return `${keyword}${/\s$/.test(gap) ? gap : `${gap} `}${words}`;
   });
 }
 export const AGENT_SENTENCE =
