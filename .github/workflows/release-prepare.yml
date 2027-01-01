@@ -9,7 +9,7 @@ name: Release preparation
 #   2. When release.yml finishes, it checks that npm has the version, says so on the issue and
 #      closes it. When the release failed, the issue stays open with what failed.
 #   3. On a pull request that changes these files it runs their tests and a dry run against main.
-# docs/releasing.md describes the flow and what the owner does.
+# docs/agents.md ("Releases") describes the flow and what the owner does.
 
 on:
   push:

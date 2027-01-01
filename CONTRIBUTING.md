@@ -85,7 +85,7 @@ Generated data files say so in their header. Do not edit them by hand.
 
 ## Releasing (maintainers)
 
-When `main` holds a version that npm does not have and every check on its commit has passed, [release-prepare.yml](.github/workflows/release-prepare.yml) writes a draft release `vX.Y.Z` and an issue `Release vX.Y.Z is ready to publish`. Open the draft, read it and press "Publish release": that creates the tag. [docs/releasing.md](docs/releasing.md) has the checks and what to do when one fails.
+When `main` holds a version that npm does not have and every check on its commit has passed, [release-prepare.yml](.github/workflows/release-prepare.yml) writes a draft release `vX.Y.Z` and an issue `Release vX.Y.Z is ready to publish`. Open the draft, read it and press "Publish release": that creates the tag. [docs/agents.md](docs/agents.md#releases) has the checks and what to do when one fails.
 
 The tag `vX.Y.Z` on a commit of `main`, with the version in `package.json` and `server.json`, is what publishes: [release.yml](.github/workflows/release.yml) runs the CI checks again, then publishes to npm, GHCR and the MCP Registry. A version with a hyphen (`4.0.0-rc.1`) goes to npm's `next` tag.
 

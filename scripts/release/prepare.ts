@@ -8,7 +8,7 @@
 //
 // It reads GitHub through the gh CLI (GH_TOKEN) and npm through "npm view". It never creates a tag,
 // never publishes a release and never runs "npm publish": with --file it writes a draft release and
-// an issue, and the owner publishes. docs/releasing.md describes the whole flow.
+// an issue, and the owner publishes. docs/agents.md ("Releases") describes the whole flow.
 //
 // The exit code is 0 whenever it could answer, ready or not; the answer is in the report.
 
