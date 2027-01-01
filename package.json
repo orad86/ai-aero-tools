@@ -1,7 +1,7 @@
 {
   "name": "ai-aero-tools",
   "mcpName": "io.github.orad86/aviation-flight-planning",
-  "version": "3.1.36",
+  "version": "3.1.39",
   "description": "Aviation MCP server and library for pilots, dispatchers and operators: flight planning, preflight briefings, NOTAMs, METAR, TAF and SIGMET weather, airway routes, airports, fuel, weight and balance.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

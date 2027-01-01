@@ -1,0 +1,402 @@
+{
+  "formatVersion": 1,
+  "id": "b738-faor-hkjk",
+  "title": "737-800, Johannesburg to Nairobi, FL350",
+  "source": "ROADMAP.md, section \"Two test flights\" (a run of generate_flight_briefing in December 2026)",
+  "notes": [
+    "The roadmap says the briefing tool was given the aircraft type, a cruise level and a cruise speed, but not which speed: inputs.performance is null.",
+    "The nav log of that run used forecast winds, which the roadmap does not record: inputs.winds is null.",
+    "The roadmap gives no departure time of day, and no fuel policy figures: departureTimeOfDayUtc and inputs.reserves are null.",
+    "No climb or descent is planned, so the airport elevations are not needed and are null.",
+    "The roadmap calls this route weak: 3,255 NM where the direct distance is 1,572 NM. The route is an input here, so its length stays the expected figure even when the route tool finds a shorter one."
+  ],
+  "inputs": {
+    "departureIcao": "FAOR",
+    "destinationIcao": "HKJK",
+    "aircraftType": "B738",
+    "cruiseAltitudeFt": 35000,
+    "month": "2026-12",
+    "departureTimeOfDayUtc": null,
+    "departureElevationFt": null,
+    "destinationElevationFt": null,
+    "route": {
+      "source": "The roadmap does not list the route. These are the points find_enroute_route returns for waypoints [FAOR, HKJK] at cruiseAltitudeFt 35000 from the data bundled in ai-aero-tools 3.1.36 (commit 9c8c1aa, airway graph of AIRAC cycle 2604); the tool gives their length as 3255 NM, which rounds to the roadmap's figure.",
+      "points": [
+        {
+          "identifier": "FAOR",
+          "latitude": -26.140081,
+          "longitude": 28.246801
+        },
+        {
+          "identifier": "NESAG",
+          "latitude": -24.946722,
+          "longitude": 28.850983,
+          "via": "DCT"
+        },
+        {
+          "identifier": "UTIGU",
+          "latitude": -23.829997,
+          "longitude": 28.618978,
+          "via": "UZ7"
+        },
+        {
+          "identifier": "IMPOD",
+          "latitude": -23.612003,
+          "longitude": 28.268847,
+          "via": "UT433"
+        },
+        {
+          "identifier": "EKBAP",
+          "latitude": -23.516931,
+          "longitude": 28.116094,
+          "via": "UT433"
+        },
+        {
+          "identifier": "ETMIT",
+          "latitude": -23.213469,
+          "longitude": 27.628525,
+          "via": "UT433"
+        },
+        {
+          "identifier": "OKLAP",
+          "latitude": -21.16265,
+          "longitude": 27.473883,
+          "via": "UB540"
+        },
+        {
+          "identifier": "UDKOL",
+          "latitude": -20.080178,
+          "longitude": 27.186278,
+          "via": "UM214"
+        },
+        {
+          "identifier": "UDBAR",
+          "latitude": -19.983333,
+          "longitude": 27.160833,
+          "via": "UM214"
+        },
+        {
+          "identifier": "DUSVA",
+          "latitude": -19.421111,
+          "longitude": 27.013056,
+          "via": "UM214"
+        },
+        {
+          "identifier": "UTROV",
+          "latitude": -19.085833,
+          "longitude": 26.925556,
+          "via": "UM214"
+        },
+        {
+          "identifier": "XOTON",
+          "latitude": -18.590556,
+          "longitude": 26.796944,
+          "via": "UM214"
+        },
+        {
+          "identifier": "XOSIV",
+          "latitude": -18.047222,
+          "longitude": 26.656667,
+          "via": "UM214"
+        },
+        {
+          "identifier": "IBNIR",
+          "latitude": -17.232778,
+          "longitude": 26.448056,
+          "via": "UM214"
+        },
+        {
+          "identifier": "DURTO",
+          "latitude": -16.788333,
+          "longitude": 26.328333,
+          "via": "UM214"
+        },
+        {
+          "identifier": "IXATA",
+          "latitude": -15.373333,
+          "longitude": 25.946944,
+          "via": "UM214"
+        },
+        {
+          "identifier": "DUGBA",
+          "latitude": -13.430833,
+          "longitude": 25.433056,
+          "via": "UM214"
+        },
+        {
+          "identifier": "ITLOR",
+          "latitude": -12.166667,
+          "longitude": 25.103611,
+          "via": "UM214"
+        },
+        {
+          "identifier": "ETOXO",
+          "latitude": -11.526667,
+          "longitude": 24.938056,
+          "via": "UM214"
+        },
+        {
+          "identifier": "AKMEX",
+          "latitude": -10.016667,
+          "longitude": 24.55,
+          "via": "UM214"
+        },
+        {
+          "identifier": "AMRIL",
+          "latitude": -8.571667,
+          "longitude": 22,
+          "via": "UA406"
+        },
+        {
+          "identifier": "PORAT",
+          "latitude": -7.505,
+          "longitude": 20.291667,
+          "via": "UA406"
+        },
+        {
+          "identifier": "KIVDO",
+          "latitude": -7.236667,
+          "longitude": 19.866667,
+          "via": "UA406"
+        },
+        {
+          "identifier": "BUSIV",
+          "latitude": -6.773333,
+          "longitude": 19.763333,
+          "via": "UM731"
+        },
+        {
+          "identifier": "KAPNA",
+          "latitude": -5.843014,
+          "longitude": 19.531072,
+          "via": "UM731"
+        },
+        {
+          "identifier": "LINUD",
+          "latitude": -5.416667,
+          "longitude": 20.41,
+          "via": "UM216"
+        },
+        {
+          "identifier": "EPRIX",
+          "latitude": -4.795575,
+          "longitude": 21.679472,
+          "via": "UM216"
+        },
+        {
+          "identifier": "RAPOL",
+          "latitude": -4.043333,
+          "longitude": 23.21,
+          "via": "UM216"
+        },
+        {
+          "identifier": "BIKIP",
+          "latitude": -3.329925,
+          "longitude": 23.072153,
+          "via": "UM214"
+        },
+        {
+          "identifier": "LOSMI",
+          "latitude": -3.265,
+          "longitude": 23.523333,
+          "via": "UA613"
+        },
+        {
+          "identifier": "ISDOP",
+          "latitude": -2.253333,
+          "longitude": 24.015,
+          "via": "UH325"
+        },
+        {
+          "identifier": "AMGES",
+          "latitude": -1.43,
+          "longitude": 24.396667,
+          "via": "UH325"
+        },
+        {
+          "identifier": "NIGAK",
+          "latitude": -0.259244,
+          "longitude": 24.955511,
+          "via": "UH325"
+        },
+        {
+          "identifier": "KGI",
+          "latitude": 0.492578,
+          "longitude": 25.31343,
+          "via": "H325"
+        },
+        {
+          "identifier": "BOTVA",
+          "latitude": 0.4425,
+          "longitude": 26.170461,
+          "via": "UL434"
+        },
+        {
+          "identifier": "DEPUV",
+          "latitude": 0.334033,
+          "longitude": 27.9403,
+          "via": "UL434"
+        },
+        {
+          "identifier": "EPEPA",
+          "latitude": 0.246667,
+          "longitude": 29.361667,
+          "via": "UL434"
+        },
+        {
+          "identifier": "AGVIR",
+          "latitude": 0.241667,
+          "longitude": 29.425,
+          "via": "UL434"
+        },
+        {
+          "identifier": "OPERO",
+          "latitude": 0.213333,
+          "longitude": 29.901667,
+          "via": "L434"
+        },
+        {
+          "identifier": "MUBAK",
+          "latitude": 0.173333,
+          "longitude": 30.595278,
+          "via": "UL434"
+        },
+        {
+          "identifier": "EPVIL",
+          "latitude": 0.123333,
+          "longitude": 31.358333,
+          "via": "UL434"
+        },
+        {
+          "identifier": "XANTI",
+          "latitude": 0.101028,
+          "longitude": 31.700972,
+          "via": "UL434"
+        },
+        {
+          "identifier": "UTRUG",
+          "latitude": 0.244639,
+          "longitude": 31.913056,
+          "via": "UY288"
+        },
+        {
+          "identifier": "DUDVO",
+          "latitude": 0.327556,
+          "longitude": 32.0355,
+          "via": "UY288"
+        },
+        {
+          "identifier": "UNBOL",
+          "latitude": 0.537917,
+          "longitude": 32.346056,
+          "via": "UY288"
+        },
+        {
+          "identifier": "NABRO",
+          "latitude": 1.826389,
+          "longitude": 34.25,
+          "via": "UY288"
+        },
+        {
+          "identifier": "PATAR",
+          "latitude": 2.447928,
+          "longitude": 34.975403,
+          "via": "UL432"
+        },
+        {
+          "identifier": "LOV",
+          "latitude": 3.1075,
+          "longitude": 35.612739,
+          "via": "UL432"
+        },
+        {
+          "identifier": "RUDOL",
+          "latitude": 3.996667,
+          "longitude": 37.418333,
+          "via": "UM216"
+        },
+        {
+          "identifier": "LOTAS",
+          "latitude": 0.997208,
+          "longitude": 36.534194,
+          "via": "UM308"
+        },
+        {
+          "identifier": "APGEP",
+          "latitude": -0.580736,
+          "longitude": 36.376847,
+          "via": "UM441"
+        },
+        {
+          "identifier": "ETUNU",
+          "latitude": -0.838956,
+          "longitude": 36.3517,
+          "via": "UM441"
+        },
+        {
+          "identifier": "ETGAP",
+          "latitude": -1.107839,
+          "longitude": 36.324275,
+          "via": "UM441"
+        },
+        {
+          "identifier": "GENIK",
+          "latitude": -1.351497,
+          "longitude": 36.299969,
+          "via": "UM441"
+        },
+        {
+          "identifier": "ANVIV",
+          "latitude": -1.497772,
+          "longitude": 36.285381,
+          "via": "UM441"
+        },
+        {
+          "identifier": "XAKRI",
+          "latitude": -2.213144,
+          "longitude": 36.214003,
+          "via": "UM441"
+        },
+        {
+          "identifier": "HKJK",
+          "latitude": -1.31923997402,
+          "longitude": 36.9277992249,
+          "via": "DCT"
+        }
+      ]
+    },
+    "performance": null,
+    "winds": null,
+    "reserves": null
+  },
+  "expected": {
+    "routeDistanceNm": {
+      "value": 3255,
+      "tolerance": 0.5,
+      "source": "ROADMAP.md, section \"Two test flights\" (a run of generate_flight_briefing in December 2026): \"A route of 3,255 NM\"",
+      "note": "The roadmap prints whole nautical miles, so the tolerance is half a nautical mile."
+    },
+    "directDistanceNm": {
+      "value": 1572,
+      "tolerance": 0.5,
+      "source": "ROADMAP.md, section \"Two test flights\" (a run of generate_flight_briefing in December 2026): \"the direct distance is 1,572\"",
+      "note": "The roadmap prints whole nautical miles, so the tolerance is half a nautical mile."
+    },
+    "flightTimeMin": {
+      "value": null,
+      "note": "The roadmap gives no flight time for this flight."
+    },
+    "tripFuelLbs": {
+      "value": null,
+      "note": "The roadmap says the run gave fuel with contingency and final reserve, and that trip fuel is about twice what it should be, but prints no fuel figure."
+    },
+    "contingencyFuelLbs": {
+      "value": null,
+      "note": "The roadmap gives no contingency fuel figure for this flight."
+    },
+    "finalReserveFuelLbs": {
+      "value": null,
+      "note": "The roadmap gives no final reserve fuel figure for this flight."
+    }
+  }
+}

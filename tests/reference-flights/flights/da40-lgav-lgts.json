@@ -1,0 +1,107 @@
+{
+  "formatVersion": 1,
+  "id": "da40-lgav-lgts",
+  "title": "DA40, Athens to Thessaloniki, FL090",
+  "source": "ROADMAP.md, section \"Two test flights\" (a run of generate_flight_briefing in December 2026)",
+  "notes": [
+    "The roadmap says the briefing tool was given the aircraft type, a cruise level and a cruise speed, but not which speed: inputs.performance is null.",
+    "The nav log of that run used forecast winds, which the roadmap does not record: inputs.winds is null.",
+    "The roadmap gives no departure time of day, and no fuel policy figures: departureTimeOfDayUtc and inputs.reserves are null.",
+    "No climb or descent is planned, so the airport elevations are not needed and are null."
+  ],
+  "inputs": {
+    "departureIcao": "LGAV",
+    "destinationIcao": "LGTS",
+    "aircraftType": "DA40",
+    "cruiseAltitudeFt": 9000,
+    "month": "2026-12",
+    "departureTimeOfDayUtc": null,
+    "departureElevationFt": null,
+    "destinationElevationFt": null,
+    "route": {
+      "source": "The roadmap does not list the route. These are the points find_enroute_route returns for waypoints [LGAV, LGTS] at cruiseAltitudeFt 9000 from the data bundled in ai-aero-tools 3.1.36 (commit 9c8c1aa, airway graph of AIRAC cycle 2604); the tool gives their length as 162.1 NM, which rounds to the roadmap's figure.",
+      "points": [
+        {
+          "identifier": "LGAV",
+          "latitude": 37.936401,
+          "longitude": 23.9445
+        },
+        {
+          "identifier": "SIGFO",
+          "latitude": 38.943056,
+          "longitude": 23.651111,
+          "via": "DCT"
+        },
+        {
+          "identifier": "SKP",
+          "latitude": 39.181667,
+          "longitude": 23.616667,
+          "via": "B1"
+        },
+        {
+          "identifier": "BAMOS",
+          "latitude": 39.294722,
+          "longitude": 23.561111,
+          "via": "L617"
+        },
+        {
+          "identifier": "IBIDI",
+          "latitude": 39.416944,
+          "longitude": 23.501944,
+          "via": "L617"
+        },
+        {
+          "identifier": "AGISA",
+          "latitude": 39.733333,
+          "longitude": 23.348333,
+          "via": "UL617"
+        },
+        {
+          "identifier": "AMSIV",
+          "latitude": 39.910278,
+          "longitude": 23.261667,
+          "via": "L617"
+        },
+        {
+          "identifier": "LGTS",
+          "latitude": 40.51928,
+          "longitude": 22.970009,
+          "via": "DCT"
+        }
+      ]
+    },
+    "performance": null,
+    "winds": null,
+    "reserves": null
+  },
+  "expected": {
+    "routeDistanceNm": {
+      "value": 162,
+      "tolerance": 0.5,
+      "source": "ROADMAP.md, section \"Two test flights\" (a run of generate_flight_briefing in December 2026): \"Route (162 NM)\"",
+      "note": "The roadmap prints whole nautical miles, so the tolerance is half a nautical mile."
+    },
+    "directDistanceNm": {
+      "value": null,
+      "note": "The roadmap gives no direct distance for this flight."
+    },
+    "flightTimeMin": {
+      "value": 81,
+      "tolerance": 0.5,
+      "source": "ROADMAP.md, section \"Two test flights\" (a run of generate_flight_briefing in December 2026): \"1 h 21 min\"",
+      "note": "Not measured: the time needs the cruise speed and the forecast winds of that run, and the roadmap records neither. The roadmap prints whole minutes, so the tolerance is half a minute."
+    },
+    "tripFuelLbs": {
+      "value": null,
+      "note": "The roadmap gives no trip fuel for this flight: the briefing tool had no cruise fuel flow for the DA40 and asked for it."
+    },
+    "contingencyFuelLbs": {
+      "value": null,
+      "note": "The roadmap gives no contingency fuel for this flight."
+    },
+    "finalReserveFuelLbs": {
+      "value": null,
+      "note": "The roadmap gives no final reserve fuel for this flight."
+    }
+  }
+}

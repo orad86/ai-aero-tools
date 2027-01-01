@@ -28,6 +28,7 @@ Done means: the tool passes all four with no new lint warnings in its folder.
 - [docs/data-pipeline.md](docs/data-pipeline.md): datasets, loaders, provenance and staleness, rebuilding.
 - [docs/tools-reference.md](docs/tools-reference.md) is generated; [docs/tools-guide.md](docs/tools-guide.md) holds each tool's method and limits.
 - [DATA-SOURCES.md](DATA-SOURCES.md): licence and terms of every dataset and service. Check it before adding a source.
+- [docs/reference-flights.md](docs/reference-flights.md): whole flights planned by the test suite and compared with known figures; the file format, and what stays out of a file.
 
 ## Known traps
 
