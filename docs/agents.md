@@ -2,11 +2,11 @@
 
 Part of the work on this project is done by AI agents that run in GitHub Actions. They are not hidden: an agent's pull request says it was written by one, and the maintainer reviews and merges every one of them. This page is for the maintainer, who gives the agents their work, and for anyone who wants to know what they may do.
 
-| Agent            | What it does                                                                         | State                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| Reviewer         | Comments on pull requests. Advice only: it does not approve or block.                | Running: [claude-review.yml](../.github/workflows/claude-review.yml)           |
-| Developer        | Builds one issue the maintainer handed to it, and opens one pull request.            | Built, first run not made: [developer.yml](../.github/workflows/developer.yml) |
-| Release Engineer | Prepares a release as a draft for the maintainer to publish. Scripts only, no model. | Running: [release-prepare.yml](../.github/workflows/release-prepare.yml)       |
+| Agent            | What it does                                                                                                              | State                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Reviewer         | Comments on pull requests, the Developer's included, with `claude-sonnet-5-6`. Advice only: it does not approve or block. | Running: [claude-review.yml](../.github/workflows/claude-review.yml)           |
+| Developer        | Builds one issue the maintainer handed to it, and opens one pull request.                                                 | Built, first run not made: [developer.yml](../.github/workflows/developer.yml) |
+| Release Engineer | Prepares a release as a draft for the maintainer to publish. Scripts only, no model.                                      | Running: [release-prepare.yml](../.github/workflows/release-prepare.yml)       |
 
 The Developer has never run for real. Everything that needs no model is tested and has run in Actions: the gate, the task, the handoff between the two jobs, the guard and the report. The model's run, the Claude GitHub App's token and the pull request it opens are proven only by the first run the maintainer starts: see [The first run](#the-first-run). Its standing instructions are [.github/agents/developer.md](../.github/agents/developer.md).
 
@@ -246,7 +246,7 @@ For the first run:
 2. `gh workflow run developer.yml`, then `gh run watch`.
 3. When it ends, set `AGENT_PACE` back to `pause` until you have read the result.
 
-Two failures are known in advance. If the publish job says the pull request could not be opened because the app's token was refused, the Claude GitHub App is not installed on this repository or lacks access to it. And the Reviewer fails on a pull request the app opened, because the action refuses to run for a bot's pull request unless told otherwise: add `allowed_bots: claude` to [claude-review.yml](../.github/workflows/claude-review.yml) if you want the agent's pull requests reviewed by it. That check is advisory and blocks nothing.
+One failure is known in advance. If the publish job says the pull request could not be opened because the app's token was refused, the Claude GitHub App is not installed on this repository or lacks access to it.
 
 ## What a run can still do
 
