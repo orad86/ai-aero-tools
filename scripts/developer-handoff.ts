@@ -165,9 +165,13 @@ export function finalBody(input: {
   return `${body}\n\nRun: ${runUrl} (model \`${shown(model)}\`).\n`;
 }
 
-/** One line of title: no line breaks, no control characters, no mention. */
-export function finalTitle(title: string): string {
-  const line = withoutMentions(shown(title.replace(/\s+/g, " ").trim()));
+/**
+ * One line of title: no line breaks, no control characters, no mention, and no closing keyword
+ * for another issue. A squash merge makes the title the commit's subject, which closes what it names.
+ */
+export function finalTitle(title: string, issue: number, repo: string): string {
+  const oneLine = shown(title.replace(/\s+/g, " ").trim());
+  const line = withoutMentions(withoutOtherClosings(oneLine, issue, repo));
   return line.length > MAX_TITLE ? line.slice(0, MAX_TITLE) : line;
 }
 
@@ -213,7 +217,7 @@ function sessionOf(value: unknown): Session {
  */
 export function readHandoff(
   json: string | null,
-  expected: { issue: number; base: string },
+  expected: { issue: number; base: string; repo: string },
 ): Plan & { body: string | null } {
   const plan = (
     reason: string | null,
@@ -273,7 +277,7 @@ export function readHandoff(
   if (branch.length > 80 || !branchPattern(expected.issue).test(branch)) {
     return plan(`the branch is not agent/issue-${expected.issue}-<slug>`, known);
   }
-  const title = finalTitle(answer.title);
+  const title = finalTitle(answer.title, expected.issue, expected.repo);
   if (title === "") return plan("the model returned no pull request title", known);
   if (answer.body.trim() === "") return plan("the model returned no description", known);
   if (answer.body.length > MAX_BODY) {
@@ -371,7 +375,11 @@ export function unpack(input: UnpackInput, git: Git): Plan {
     }
     json = readFileSync(file, "utf8");
   }
-  const { body, ...read } = readHandoff(json, { issue: input.issue, base: input.base });
+  const { body, ...read } = readHandoff(json, {
+    issue: input.issue,
+    base: input.base,
+    repo: input.repo,
+  });
   let plan: Plan = read;
   if (plan.ready && plan.branch !== null && body !== null) {
     const bundle = join(input.dir, "work.bundle");

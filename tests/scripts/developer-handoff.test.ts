@@ -57,7 +57,7 @@ const handoff = (change: Partial<Handoff> | Record<string, unknown> = {}): strin
     ...change,
   });
 const read = (change?: Parameters<typeof handoff>[0]) =>
-  readHandoff(handoff(change), { issue: 87, base: BASE });
+  readHandoff(handoff(change), { issue: 87, base: BASE, repo: REPO });
 
 describe("sessionFrom", () => {
   it("reads the model, the turns and the duration from a real session's records", () => {
@@ -169,11 +169,21 @@ describe("the pull request's title and description", () => {
   });
 
   it("makes the title one line of at most 150 characters, with no mention", () => {
-    expect(finalTitle("  Fix the\nroute\u0007 for @orad86  ")).toBe(
+    expect(finalTitle("  Fix the\nroute\u0007 for @orad86  ", 87, REPO)).toBe(
       "Fix the route? for @\u200borad86",
     );
-    expect(finalTitle("x".repeat(400))).toHaveLength(150);
-    expect(finalTitle(" \n ")).toBe("");
+    expect(finalTitle("x".repeat(400), 87, REPO)).toHaveLength(150);
+    expect(finalTitle(" \n ", 87, REPO)).toBe("");
+  });
+
+  it("keeps a title from closing another issue when it becomes a squash commit's subject", () => {
+    expect(finalTitle("Fixes #45: tidy the tool", 87, REPO)).toBe("Fixes issue 45: tidy the tool");
+    expect(finalTitle("Examples in Python (closes #87, resolves other/repo#3)", 87, REPO)).toBe(
+      "Examples in Python (closes #87, resolves issue 3 of other/repo)",
+    );
+    expect(read({ answer: { ...ANSWER, title: "Fix #45 and #87" } }).title).toBe(
+      "Fix issue 45 and #87",
+    );
   });
 
   it("shows a report without control characters, cut to the length asked for", () => {
@@ -219,7 +229,7 @@ describe("readHandoff", () => {
   });
 
   it("says the build job left nothing when there is no file", () => {
-    const plan = readHandoff(null, { issue: 87, base: BASE });
+    const plan = readHandoff(null, { issue: 87, base: BASE, repo: REPO });
     expect(plan.ready).toBe(false);
     expect(plan.reason).toMatch(/^the build job left no result/);
     expect(plan.issue).toBe(87);
@@ -236,11 +246,14 @@ describe("readHandoff", () => {
       "the build job's result starts from another commit of main",
     ],
   ])("refuses a result that is %s", (_name, json, reason) => {
-    expect(readHandoff(json, { issue: 87, base: BASE })).toMatchObject({ ready: false, reason });
+    expect(readHandoff(json, { issue: 87, base: BASE, repo: REPO })).toMatchObject({
+      ready: false,
+      reason,
+    });
   });
 
   it("takes the issue and the base from the workflow, never from the file", () => {
-    const plan = readHandoff(handoff({ issue: 1 }), { issue: 87, base: BASE });
+    const plan = readHandoff(handoff({ issue: 1 }), { issue: 87, base: BASE, repo: REPO });
     expect(plan.issue).toBe(87);
     expect(plan.ready).toBe(false);
   });

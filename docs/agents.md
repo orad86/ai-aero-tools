@@ -256,6 +256,7 @@ The guard and the split into two jobs close the paths to the repository. They do
 - The subscription token is in that job. The action keeps it out of the commands the model starts, and says itself that this is not a sandbox. A run that got hold of it could use the maintainer's Claude subscription until the token is revoked (`claude setup-token` makes a new one).
 - The guard reads names and added lines. It does not judge what the code does: a harmful change inside `src/` passes it and is stopped, or not, by the maintainer's review. Nothing an agent opens merges without that review: `main` requires it.
 - The pull request's description and title are the model's words, with mentions and other issues' closing keywords made harmless. They can still be wrong.
+- A commit message is the model's too. The guard refuses one that would close another issue, and reads nothing else in it: a `Co-authored-by` line naming a person would pass.
 - Nothing works on an open pull request yet. When the maintainer asks for a change on the agent's pull request, no run picks it up.
 
 ## Releases
