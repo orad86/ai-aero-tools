@@ -1,0 +1,47 @@
+[
+  {
+    "draft": false,
+    "html_url": "https://github.com/orad86/ai-aero-tools/releases/tag/v3.1.36",
+    "id": 503921006,
+    "name": "3.1.36",
+    "prerelease": false,
+    "tag_name": "v3.1.36",
+    "target_commitish": "main"
+  },
+  {
+    "draft": false,
+    "html_url": "https://github.com/orad86/ai-aero-tools/releases/tag/v3.1.31",
+    "id": 503650904,
+    "name": "3.1.31",
+    "prerelease": false,
+    "tag_name": "v3.1.31",
+    "target_commitish": "main"
+  },
+  {
+    "draft": false,
+    "html_url": "https://github.com/orad86/ai-aero-tools/releases/tag/v3.1.20",
+    "id": 502954882,
+    "name": "3.1.20",
+    "prerelease": false,
+    "tag_name": "v3.1.20",
+    "target_commitish": "6c69c5cbe4653c236d92b4b1e885cf4120676584"
+  },
+  {
+    "draft": false,
+    "html_url": "https://github.com/orad86/ai-aero-tools/releases/tag/v3.1.19",
+    "id": 502941549,
+    "name": "3.1.19",
+    "prerelease": false,
+    "tag_name": "v3.1.19",
+    "target_commitish": "main"
+  },
+  {
+    "draft": false,
+    "html_url": "https://github.com/orad86/ai-aero-tools/releases/tag/v3.1.15",
+    "id": 502765593,
+    "name": "3.1.15",
+    "prerelease": false,
+    "tag_name": "v3.1.15",
+    "target_commitish": "main"
+  }
+]

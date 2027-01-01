@@ -3,6 +3,10 @@ rules:
   adhoc-packages:
     ignore:
       - ci.yml # installs the package it has just built, as a user would
+  dangerous-triggers:
+    ignore:
+      # workflow_run after Release: the job runs main's code, and reads no artifact and no pull request
+      - release-prepare.yml
   self-repository:
     ignore:
       - release.yml # actionlint 1.7.12 does not know the "$/" syntax yet

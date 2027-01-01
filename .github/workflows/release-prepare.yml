@@ -1,0 +1,141 @@
+name: Release preparation
+
+# The Release Engineer: scripts, no model. It prepares a release and never publishes one.
+#   1. On every push to main (and by hand, "Run workflow") it asks scripts/release/prepare.ts whether
+#      main holds a version that npm does not have and whether that version is ready. When it is, it
+#      writes one draft release vX.Y.Z on that commit and one issue "Release vX.Y.Z is ready to
+#      publish" for the owner. A draft release creates no tag and publishes nothing: the owner reads
+#      it and presses "Publish release", and the tag that creates starts release.yml.
+#   2. When release.yml finishes, it checks that npm has the version, says so on the issue and
+#      closes it. When the release failed, the issue stays open with what failed.
+#   3. On a pull request that changes these files it runs their tests and a dry run against main.
+# docs/agents.md ("Releases") describes the flow and what the owner does.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Report only. File no draft release and no issue.
+        type: boolean
+        default: false
+  pull_request:
+    branches: [main]
+    paths:
+      - scripts/release/**
+      - tests/release/**
+      - tests/fixtures/release/**
+      - .github/workflows/release-prepare.yml
+      - .github/workflows/release.yml
+  # Runs the copy of this file on main, with main's code, whatever commit the release was for.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+# Each job asks for what it needs.
+permissions: {}
+
+jobs:
+  dry-run:
+    name: Release preparation (dry run)
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read # the check runs of main's head
+      actions: read # its workflow runs
+      statuses: read # its commit statuses
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - run: npm ci --ignore-scripts
+
+      - name: Tests of the release scripts
+        run: npx vitest run tests/release
+
+      - name: Dry run against main (files nothing)
+        run: npx tsx scripts/release/prepare.ts --dry-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  prepare:
+    name: Prepare the release
+    if: >-
+      ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && github.ref == 'refs/heads/main'
+      && !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # A newer commit on main replaces the run for the older one: only the head can be released.
+    concurrency:
+      group: release-prepare
+      cancel-in-progress: true
+    permissions:
+      contents: write # create or update the draft release; a draft creates no tag
+      issues: write # open or update the issue for the owner
+      checks: read
+      actions: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - run: npm ci --ignore-scripts
+
+      # The other workflows have only just started on a fresh push: the script waits for them, at
+      # most 45 minutes, and a check that is still unfinished or has failed means "not ready".
+      - name: Check the version on main, and file it when it is ready
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then MODE="--dry-run"; else MODE="--file"; fi
+          npx tsx scripts/release/prepare.ts --commit "$GITHUB_SHA" --wait-minutes 45 "$MODE"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+
+  confirm:
+    name: Confirm the release
+    # Only a release started by a pushed tag: head_branch is then the tag.
+    if: >-
+      ${{ github.event_name == 'workflow_run'
+      && github.event.workflow_run.event == 'push'
+      && !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write # comment on the release issue, and close it when npm has the version
+      actions: read # the jobs of the Release run
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - run: npm ci --ignore-scripts
+
+      - name: Is the version on npm?
+        run: npx tsx scripts/release/confirm.ts --tag "$TAG" --run-id "$RUN_ID" --conclusion "$CONCLUSION"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}

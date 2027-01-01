@@ -1,0 +1,23 @@
+{
+  "total_count": 2,
+  "workflow_runs": [
+    {
+      "conclusion": "failure",
+      "event": "pull_request",
+      "head_sha": "db1b59894ca688d3bf944ee643bc34293545cec8",
+      "id": 53131957759,
+      "name": "CI/CD",
+      "path": ".github/workflows/ci.yml",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "event": "pull_request",
+      "head_sha": "db1b59894ca688d3bf944ee643bc34293545cec8",
+      "id": 53131957603,
+      "name": "Workflow checks",
+      "path": ".github/workflows/workflow-checks.yml",
+      "status": "completed"
+    }
+  ]
+}

@@ -29,6 +29,7 @@ Done means: the tool passes all four with no new lint warnings in its folder.
 - [docs/tools-reference.md](docs/tools-reference.md) is generated; [docs/tools-guide.md](docs/tools-guide.md) holds each tool's method and limits.
 - [DATA-SOURCES.md](DATA-SOURCES.md): licence and terms of every dataset and service. Check it before adding a source.
 - [docs/agents.md](docs/agents.md): the AI agents that work on the repository in GitHub Actions, the pace switch (`AGENT_PACE`), the `agent-ready` label and the gate (`scripts/developer-gate.ts`). The Developer's standing instructions are [.github/agents/developer.md](.github/agents/developer.md).
+- [docs/agents.md, "Releases"](docs/agents.md#releases): how a release is prepared (`scripts/release/`, `release-prepare.yml`) and what the owner does. Agents never tag, publish a release or run `npm publish`.
 
 ## Known traps
 
