@@ -2,6 +2,12 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.39] - 2027-01-01
+
+### Added
+
+- Reference flights: a JSON format for one flight (inputs, and expected figures each with a tolerance and a source) and a runner in the test suite that plans each flight with the pure tools and fails with the figure, the expected value, the value found and the tolerance. Seeded with the roadmap's two test flights, which compare the route distance of both and the direct distance of one; the roadmap gives no other figure that can be planned offline. How to add a flight, and what stays out of a file: [docs/reference-flights.md](docs/reference-flights.md) ([#117](https://github.com/orad86/ai-aero-tools/issues/117)).
+
 ## [3.1.36] - 2026-12-30
 
 ### Changed
