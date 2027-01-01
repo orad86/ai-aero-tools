@@ -2,6 +2,16 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.38] - 2027-01-01
+
+### Added
+
+- `scripts/build-airports.ts` rebuilds the bundled airports from OurAirports' `airports.csv` (public domain) with one command: it downloads the file, keeps the open airports that have an ICAO code, and stops when the file is cut short or its layout changed. `docs/data-pipeline.md` describes the rules ([#116](https://github.com/orad86/ai-aero-tools/issues/116)).
+
+### Changed
+
+- The bundled airports are rebuilt from OurAirports as fetched on 2027-01-01: 10,898 airports, up from 9,390. The 1,508 new ones include Paris Charles de Gaulle (LFPG) and Honolulu (PHNL), which `find_nearby_airports` and the other tools that read the bundled list did not know. Every code that resolved before still does: 23 whose ICAO code OurAirports has withdrawn or changed stay under the old code with today's data, and 22 that OurAirports now marks closed or no longer has are kept as they were. Names, types and positions follow OurAirports: 10 airports moved by more than 1 NM, and 232 changed type. The new airports have no runway length until `runway-lengths.ts` is rebuilt.
+
 ## [3.1.36] - 2026-12-30
 
 ### Changed
