@@ -65,9 +65,10 @@ export const DATASETS: Record<DatasetId, DatasetMeta> = {
   },
   airports: {
     dataSource: "bundled_airport_database",
-    source: "OurAirports (https://ourairports.com/data/)",
+    source:
+      "OurAirports airports.csv, the airports with an ICAO code (https://ourairports.com/data/); scripts/build-airports.ts",
     license: "Public domain",
-    builtAt: "2026-02-15T22:15:29.861Z",
+    builtAt: "2027-01-01T11:16:56.390Z",
     followsAirac: false,
     frozen: false,
   },
