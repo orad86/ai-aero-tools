@@ -83,7 +83,6 @@ function state(change: Partial<GateState> = {}): GateState {
   return {
     now: NOW,
     paceRaw: "normal",
-    paceSetAt: null,
     pulls: PULLS,
     issues: [ready(115)],
     ...change,
@@ -98,10 +97,18 @@ describe("parsePace", () => {
     expect(parsePace("pause").kind).toBe("pause");
     expect(parsePace(" Normal ").kind).toBe("normal");
     expect(parsePace("LIVE").kind).toBe("live");
-    expect(parsePace("sprint: Routing data")).toEqual({
+    expect(parsePace("Sprint: Routing data from 2027-01-02T09:00Z")).toEqual({
       kind: "sprint",
       topic: "Routing data",
+      from: "2027-01-02T09:00Z",
       note: null,
+    });
+  });
+
+  it("takes the last 'from' for the start, so a topic may hold the word", () => {
+    expect(parsePace("sprint: routes from Israel from 2027-01-02T09:00:30+02:00")).toMatchObject({
+      topic: "routes from Israel",
+      from: "2027-01-02T09:00:30+02:00",
     });
   });
 
@@ -113,8 +120,23 @@ describe("parsePace", () => {
     expect(parsePace("  ").kind).toBe("pause");
     expect(parsePace("fast").kind).toBe("pause");
     expect(parsePace("fast").note).toMatch(/"fast", which is not pause, normal, live/);
-    expect(parsePace("sprint:").kind).toBe("pause");
     expect(parsePace("normal please").kind).toBe("pause");
+  });
+
+  it.each([
+    "sprint:",
+    "sprint: routing",
+    "sprint: routing from tomorrow",
+    "sprint: routing from 2027-01-02",
+    "sprint: routing from 2027-01-02T09:00",
+    "sprint: routing from 2027-13-45T09:00Z",
+    "sprint: from 2027-01-02T09:00Z",
+  ])("takes %j for pause: a sprint needs a topic and a start time with its zone", (value) => {
+    const pace = parsePace(value);
+    expect(pace.kind).toBe("pause");
+    expect(pace.note).toMatch(
+      /a sprint needs a topic and its start time, as in "sprint: <topic> from/,
+    );
   });
 });
 
@@ -398,10 +420,10 @@ describe("decide: which issue", () => {
 });
 
 describe("decide: sprint", () => {
-  const sprint = (topic: string, change: Partial<GateState> = {}) =>
+  // NOW is 2027-01-02T12:00:00Z.
+  const sprint = (topic: string, from = "2027-01-02T00:00Z", change: Partial<GateState> = {}) =>
     state({
-      paceRaw: `sprint: ${topic}`,
-      paceSetAt: "2027-01-02T00:00:00Z",
+      paceRaw: `sprint: ${topic} from ${from}`,
       issues: [ready(36), ready(115), ready(117)],
       ...change,
     });
@@ -412,7 +434,7 @@ describe("decide: sprint", () => {
     expect(decision).toMatchObject({
       run: true,
       issueNumber: 117,
-      pace: "sprint: Reference Flights",
+      pace: "sprint: Reference Flights from 2027-01-02T00:00Z",
     });
     expect(decision.issues[0]).toEqual({
       number: 36,
@@ -425,9 +447,8 @@ describe("decide: sprint", () => {
     const byLabel = ready(115, {
       issue: { labels: [{ name: "agent-ready" }, { name: "Navigation" }] },
     });
-    expect(decide(sprint("navigation", { issues: [ready(36), byLabel] }), CONFIG).issueNumber).toBe(
-      115,
-    );
+    const issues = [ready(36), byLabel];
+    expect(decide(sprint("navigation", undefined, { issues }), CONFIG).issueNumber).toBe(115);
   });
 
   it("does not run when nothing matches the topic", () => {
@@ -437,17 +458,29 @@ describe("decide: sprint", () => {
     });
   });
 
-  it("ends 24 hours after the pace was set", () => {
-    const lastHour = decide(sprint("scoreboard", { paceSetAt: "2027-01-01T12:00:00Z" }), CONFIG);
-    expect(lastHour).toMatchObject({ run: true, issueNumber: 115 });
-    const ended = decide(sprint("scoreboard", { paceSetAt: "2027-01-01T11:59:00Z" }), CONFIG);
+  it("ends 24 hours after its start", () => {
+    const lastMinute = decide(sprint("scoreboard", "2027-01-01T12:00Z"), CONFIG);
+    expect(lastMinute).toMatchObject({ run: true, issueNumber: 115 });
+    const ended = decide(sprint("scoreboard", "2027-01-01T11:59Z"), CONFIG);
     expect(ended.run).toBe(false);
-    expect(ended.reason).toMatch(/^The sprint has ended: AGENT_PACE was set 24\.0 hours ago/);
+    expect(ended.reason).toMatch(/^The sprint has ended: it started 24\.0 hours ago/);
+    // The same instant written with a zone: 13:59 at +02:00 is 11:59 UTC.
+    expect(decide(sprint("scoreboard", "2027-01-01T13:59+02:00"), CONFIG).run).toBe(false);
   });
 
-  it("refuses to decide when the time the pace was set is unknown", () => {
-    expect(() => decide(sprint("scoreboard", { paceSetAt: null }), CONFIG)).toThrow(ReadError);
-    expect(() => decide(sprint("scoreboard", { paceSetAt: "soon" }), CONFIG)).toThrow(ReadError);
+  it("does not run on a start time that is still to come, beyond five minutes of clock error", () => {
+    expect(decide(sprint("scoreboard", "2027-01-02T12:04Z"), CONFIG).run).toBe(true);
+    const early = decide(sprint("scoreboard", "2027-01-03T09:00Z"), CONFIG);
+    expect(early.run).toBe(false);
+    expect(early.reason).toMatch(/^The sprint has not started/);
+  });
+
+  it("does not run on a sprint without a start time", () => {
+    const decision = decide(state({ paceRaw: "sprint: scoreboard" }), CONFIG);
+    expect(decision).toMatchObject({ run: false, pace: "pause" });
+    expect(decision.reason).toMatch(
+      /^Pace is pause: AGENT_PACE is "sprint: scoreboard": a sprint needs/,
+    );
   });
 });
 
@@ -476,7 +509,6 @@ const PULLS_URL = `GET /repos/${REPO}/pulls?state=open&per_page=100`;
 const ISSUES_URL = `GET /repos/${REPO}/issues?state=open&labels=agent-ready&per_page=100`;
 const TIMELINE_URL = (number: number) =>
   `GET /repos/${REPO}/issues/${number}/timeline?per_page=100`;
-const VARIABLE_URL = `GET /repos/${REPO}/actions/variables/AGENT_PACE`;
 // The answer GitHub's GraphQL API gave for issue 117 on 2027-01-01.
 const EDIT_ANSWER = { data: { repository: { issue: { lastEditedAt: null, editor: null } } } };
 
@@ -523,6 +555,24 @@ describe("GitHubReader.list", () => {
     await expect(read({ [PULLS_URL]: new Error("getaddrinfo ENOTFOUND") })).rejects.toThrow(
       "Could not read the open pull requests: getaddrinfo ENOTFOUND",
     );
+  });
+});
+
+describe("GitHubReader.list: a list that never ends", () => {
+  it("fails after 50 pages instead of reading for ever or cutting the list", async () => {
+    let calls = 0;
+    const endless: Fetch = async (url) => {
+      calls += 1;
+      return new Response("[]", { headers: { link: `<${url}>; rel="next"` } });
+    };
+    const reading = new GitHubReader("t", endless).list(
+      "/repos/a/b/pulls",
+      "the open pull requests",
+    );
+    await expect(reading).rejects.toThrow(
+      "Could not read the open pull requests: more than 50 pages",
+    );
+    expect(calls).toBe(50);
   });
 });
 
@@ -618,33 +668,16 @@ describe("main", () => {
     expect(asked).toEqual([]);
   });
 
-  it("reads when the pace was set for a sprint, and only then", async () => {
-    const setAt = {
-      body: {
-        name: "AGENT_PACE",
-        value: "sprint: scoreboard",
-        updated_at: new Date().toISOString(),
-      },
-    };
-    const sprint = { ...ENV, AGENT_PACE: "sprint: scoreboard" };
-    const readable = github(routes({ [VARIABLE_URL]: setAt }));
-    const result = await main(sprint, [], readable.fetcher);
-    expect(readable.asked).toContain(VARIABLE_URL);
-    expect(JSON.parse(result.line)).toMatchObject({
-      run: true,
-      issueNumber: 115,
-      pace: "sprint: scoreboard",
-    });
-
-    const unreadable = await main(
-      sprint,
+  it("reads a sprint from the variable alone: the token cannot read when it was set", async () => {
+    const from = new Date(Date.now() - 3_600_000).toISOString();
+    const { fetcher, asked } = github(routes());
+    const result = await main(
+      { ...ENV, AGENT_PACE: `sprint: scoreboard from ${from}` },
       [],
-      github(routes({ [VARIABLE_URL]: { status: 403, body: {} } })).fetcher,
+      fetcher,
     );
-    expect(unreadable.exitCode).toBe(2);
-    expect(JSON.parse(unreadable.line).reason).toMatch(
-      /Could not read the time AGENT_PACE was set/,
-    );
+    expect(JSON.parse(result.line)).toMatchObject({ run: true, issueNumber: 115 });
+    expect(asked.filter((url) => url.includes("/actions/variables"))).toEqual([]);
   });
 });
 
@@ -671,10 +704,7 @@ describe("configFrom and outputLines", () => {
   });
 
   it("writes one line per output", () => {
-    const decision = decide(
-      state({ paceRaw: "sprint: two\nlines", paceSetAt: NOW.toISOString() }),
-      CONFIG,
-    );
+    const decision = decide(state({ paceRaw: "sprint: two\nlines" }), CONFIG);
     const lines = outputLines(decision).split("\n");
     expect(lines).toHaveLength(5);
     expect(lines.slice(0, 2)).toEqual(["run=false", "issue="]);

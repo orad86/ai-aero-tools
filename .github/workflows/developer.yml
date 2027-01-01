@@ -58,19 +58,3 @@ jobs:
           AGENT_PACE: ${{ vars.AGENT_PACE }} # unset means pause
           AGENT_LOGINS: ${{ vars.AGENT_LOGINS }} # unset means claude[bot]
         run: npx tsx scripts/developer-gate.ts
-
-  # Temporary, removed by the next commit of this pull request: a sprint ends 24 hours after
-  # AGENT_PACE was set, so can the workflow's token read when a repository variable was set?
-  probe:
-    name: Probe (temporary)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: read
-    steps:
-      - name: Read the variable's record with actions read
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api -i "repos/$GITHUB_REPOSITORY/actions/variables/AGENT_PACE" | head -1 || true
-          gh api -i "repos/$GITHUB_REPOSITORY/actions/variables" | head -1 || true

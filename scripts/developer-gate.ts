@@ -7,6 +7,10 @@
 // (optional, the agent's accounts, comma-separated), GITHUB_REPOSITORY or --repo, GITHUB_TOKEN or
 // GH_TOKEN. Output: one line of JSON on stdout, and the same decision in $GITHUB_OUTPUT when set.
 //
+// A sprint carries its own start time ("sprint: <topic> from 2027-01-02T09:00Z") because the token a
+// workflow gets cannot read when a repository variable was set: GET .../actions/variables answers
+// 403 with every permission a workflow can ask for (tried in Actions on 2027-01-01).
+//
 // Exit codes: 0 = decided (run or do not run), 2 = could not read something it needs. A read that
 // fails is never taken for "nothing there": the gate stops instead of deciding on half the facts.
 //
@@ -46,23 +50,34 @@ export class ReadError extends Error {}
 
 export type Pace =
   | { kind: "pause" | "normal" | "live"; note: string | null }
-  | { kind: "sprint"; topic: string; note: null };
+  | { kind: "sprint"; topic: string; from: string; note: null };
+
+const SPRINT_EXAMPLE = '"sprint: <topic> from 2027-01-02T09:00Z"';
+const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 /** The pace a value of AGENT_PACE stands for. Anything that is not a pace is `pause`. */
 export function parsePace(raw: string | undefined): Pace {
   const value = (raw ?? "").trim();
-  if (value === "") return { kind: "pause", note: "the repository variable AGENT_PACE is not set" };
+  const pause = (note: string): Pace => ({ kind: "pause", note });
+  if (value === "") return pause("the repository variable AGENT_PACE is not set");
   const lower = value.toLowerCase();
   if (lower === "pause" || lower === "normal" || lower === "live") {
     return { kind: lower, note: null };
   }
-  const sprint = /^sprint\s*:\s*(.+)$/i.exec(value);
-  if (sprint && sprint[1] !== undefined)
-    return { kind: "sprint", topic: sprint[1].trim(), note: null };
-  return {
-    kind: "pause",
-    note: `AGENT_PACE is ${JSON.stringify(value)}, which is not pause, normal, live or "sprint: <topic>"`,
-  };
+  const shown = JSON.stringify(value);
+  if (!/^sprint\s*:/i.test(value)) {
+    return pause(`AGENT_PACE is ${shown}, which is not pause, normal, live or ${SPRINT_EXAMPLE}`);
+  }
+  // The last "from" is the start time, so a topic may hold the word.
+  const sprint = /^sprint\s*:\s*(.+)\s+from\s+(\S+)$/i.exec(value);
+  const topic = sprint?.[1]?.trim() ?? "";
+  const from = sprint?.[2] ?? "";
+  if (topic === "" || !UTC_TIME.test(from) || Number.isNaN(Date.parse(from))) {
+    return pause(
+      `AGENT_PACE is ${shown}: a sprint needs a topic and its start time, as in ${SPRINT_EXAMPLE}`,
+    );
+  }
+  return { kind: "sprint", topic, from, note: null };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -113,8 +128,6 @@ export interface IssueRecord {
 export interface GateState {
   now: Date;
   paceRaw: string | undefined;
-  /** When AGENT_PACE was last set. Read only for a sprint, which ends 24 hours after it. */
-  paceSetAt: string | null;
   pulls: ApiPull[];
   issues: IssueRecord[];
 }
@@ -250,28 +263,29 @@ function refusal(
   return null;
 }
 
+/** A start time this far ahead is a clock that disagrees, not a sprint planned for later. */
+const CLOCK_SLACK_MS = 5 * 60_000;
+
 /** Why the pace forbids a run, or null when it allows one. */
-function paceRefusal(pace: Pace, state: GateState): string | null {
+function paceRefusal(pace: Pace, now: Date): string | null {
   if (pace.kind === "pause") return `Pace is pause${pace.note ? `: ${pace.note}` : ""}.`;
   if (pace.kind === "live") {
     return "Pace is live: the owner is working hands-on, so the Developer waits.";
   }
   if (pace.kind !== "sprint") return null;
-  const setAt = state.paceSetAt === null ? NaN : Date.parse(state.paceSetAt);
-  if (Number.isNaN(setAt)) {
-    throw new ReadError(
-      "Pace is a sprint, and a sprint ends 24 hours after it was set, but the time AGENT_PACE was set could not be read.",
-    );
+  const sinceMs = now.getTime() - Date.parse(pace.from);
+  if (sinceMs < -CLOCK_SLACK_MS) {
+    return `The sprint has not started: AGENT_PACE says it starts at ${pace.from}, which is still to come.`;
   }
-  const hours = (state.now.getTime() - setAt) / 3_600_000;
+  const hours = sinceMs / 3_600_000;
   if (hours > DEFAULTS.sprintHours) {
-    return `The sprint has ended: AGENT_PACE was set ${hours.toFixed(1)} hours ago (${state.paceSetAt}) and a sprint lasts ${DEFAULTS.sprintHours} hours. Set the pace again.`;
+    return `The sprint has ended: it started ${hours.toFixed(1)} hours ago (${pace.from}) and a sprint lasts ${DEFAULTS.sprintHours} hours. Set the pace again.`;
   }
   return null;
 }
 
 function paceText(pace: Pace): string {
-  return pace.kind === "sprint" ? `sprint: ${pace.topic}` : pace.kind;
+  return pace.kind === "sprint" ? `sprint: ${pace.topic} from ${pace.from}` : pace.kind;
 }
 
 function byAge<T extends { created_at: string; number: number }>(a: T, b: T): number {
@@ -314,7 +328,7 @@ export function decide(state: GateState, config: GateConfig): Decision {
     checkedAt: state.now.toISOString(),
   });
 
-  const paceReason = paceRefusal(pace, state);
+  const paceReason = paceRefusal(pace, state.now);
   if (paceReason) return result(false, paceReason, null);
   if (agentPulls.length >= DEFAULTS.maxOpenAgentPrs) {
     const list = agentPulls.map((pull) => `#${pull.number}`).join(", ");
@@ -425,20 +439,6 @@ export class GitHubReader {
       throw new ReadError(`Could not read ${what}: GraphQL gave no issue`);
     return { at: issue.lastEditedAt, by: issue.editor?.login ?? null };
   }
-
-  /** When the repository variable AGENT_PACE was last set. */
-  async paceSetAt(repo: string): Promise<string> {
-    const what = "the time AGENT_PACE was set (a sprint ends 24 hours after it)";
-    const response = await this.request(
-      `${API}/repos/${repo}/actions/variables/AGENT_PACE`,
-      { method: "GET" },
-      what,
-    );
-    const body = (await response.json().catch(() => null)) as { updated_at?: unknown } | null;
-    if (typeof body?.updated_at !== "string")
-      throw new ReadError(`Could not read ${what}: no updated_at`);
-    return body.updated_at;
-  }
 }
 
 /** Everything `decide` needs, read now. Throws ReadError when any read fails. */
@@ -465,9 +465,7 @@ export async function readState(
     );
     issues.push({ issue, timeline, edit: await reader.issueEdit(repo, issue.number) });
   }
-  const paceSetAt =
-    parsePace(input.paceRaw).kind === "sprint" ? await reader.paceSetAt(repo) : null;
-  return { now: input.now, paceRaw: input.paceRaw, paceSetAt, pulls, issues };
+  return { now: input.now, paceRaw: input.paceRaw, pulls, issues };
 }
 
 // ---------------------------------------------------------------------------------------------

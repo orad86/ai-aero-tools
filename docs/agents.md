@@ -17,20 +17,22 @@ One repository variable, `AGENT_PACE`, says how hard the Developer works. Only s
 
 ```bash
 gh variable set AGENT_PACE --body normal
-gh variable set AGENT_PACE --body "sprint: routing"
+gh variable set AGENT_PACE --body "sprint: routing from $(date -u +%Y-%m-%dT%H:%MZ)"
 gh variable set AGENT_PACE --body live
 gh variable set AGENT_PACE --body pause
 gh variable get AGENT_PACE
 ```
 
-| Value             | Meaning                                                                                                 |
-| ----------------- | ------------------------------------------------------------------------------------------------------- |
-| `pause`           | The Developer does not run.                                                                             |
-| `normal`          | It builds the oldest issue handed to it.                                                                |
-| `sprint: <topic>` | It builds only issues whose title or labels contain the topic. A sprint ends 24 hours after it was set. |
-| `live`            | The maintainer is working hands-on, so the Developer does not run.                                      |
+| Value                         | Meaning                                                                                            |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| `pause`                       | The Developer does not run.                                                                        |
+| `normal`                      | It builds the oldest issue handed to it.                                                           |
+| `sprint: <topic> from <time>` | It builds only issues whose title or labels contain the topic, for 24 hours from the time written. |
+| `live`                        | The maintainer is working hands-on, so the Developer does not run.                                 |
 
 A variable that is not set, or holds anything else, means `pause`. When a sprint ends the Developer stops: set the pace again.
+
+A sprint carries its start time, in UTC or with its offset (`2027-01-02T09:00Z`, `2027-01-02T11:00+02:00`), because the token a workflow gets cannot read when a variable was set. The command above writes the current time. A sprint without a start time, or with one the gate cannot read, means `pause`, and one that starts later does not run until then.
 
 ## Handing an issue to the Developer
 
@@ -47,13 +49,13 @@ The gate is [scripts/developer-gate.ts](../scripts/developer-gate.ts). It runs b
 
 It does not start a run when:
 
-| Condition                                               | Why                                                                                      |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| The pace is `pause` or `live`, unset or not a pace      | The maintainer has not said go. A missing or mistyped switch is read as off.             |
-| The sprint was set more than 24 hours ago               | A sprint is a short push. It must not keep going because it was forgotten.               |
-| Two pull requests by the agent are open                 | The maintainer's review is the limit. More pull requests would only wait.                |
-| The agent's oldest open pull request is over 5 days old | Something is stuck. New work on top of it makes the pile bigger and the conflicts worse. |
-| No issue can be built                                   | There is nothing to do.                                                                  |
+| Condition                                                     | Why                                                                                      |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| The pace is `pause` or `live`, unset or not a pace            | The maintainer has not said go. A missing or mistyped switch is read as off.             |
+| The sprint started more than 24 hours ago, or has not started | A sprint is a short push. It must not keep going because it was forgotten.               |
+| Two pull requests by the agent are open                       | The maintainer's review is the limit. More pull requests would only wait.                |
+| The agent's oldest open pull request is over 5 days old       | Something is stuck. New work on top of it makes the pile bigger and the conflicts worse. |
+| No issue can be built                                         | There is nothing to do.                                                                  |
 
 A pull request is the agent's when `claude[bot]` opened it or it carries the label `agent`. To name other accounts, set the repository variable `AGENT_LOGINS` to a comma-separated list.
 
@@ -95,10 +97,10 @@ The gate prints one line of JSON and writes `run`, `issue`, `reason` and `decisi
 
 `issues` lists every open issue that carries `agent-ready`, with `eligible` and the reason. The gate counts even when the pace says not to run, so the decision always shows what it would have to work with.
 
-| Exit code | Meaning                                                                                                                         |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| 0         | It decided: run, or do not run.                                                                                                 |
-| 2         | It could not read something (the pull requests, the issues, an issue's history, the time a sprint was set). Nothing is decided. |
+| Exit code | Meaning                                                                                                           |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| 0         | It decided: run, or do not run.                                                                                   |
+| 2         | It could not read something (the pull requests, the issues, an issue's history or last edit). Nothing is decided. |
 
 A read that fails is never taken for "nothing there": an empty answer and no answer are different facts, and only the first may start a run.
 
