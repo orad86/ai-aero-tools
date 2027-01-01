@@ -65,6 +65,16 @@ describe("evaluate: main on 2027-01-01", () => {
   });
 });
 
+describe("renderReport", () => {
+  it("keeps evidence with a bar, a backslash or a line break inside its table cell", () => {
+    const error = "gh api x: bad | worse \\ worst\nsecond line";
+    const report = renderReport(evaluate(mainState({ tags: { ok: false, error } })));
+    expect(report).toContain(
+      "| FAIL | the tags could not be read: gh api x: bad \\| worse \\\\ worst second line |",
+    );
+  });
+});
+
 describe("evaluate: what makes a version not ready", () => {
   it("manifests disagree: server.json's image tag is behind", () => {
     const serverJson = text("server.json").replace(

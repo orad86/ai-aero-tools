@@ -576,6 +576,14 @@ export function evaluate(state: RepoState): Result {
   return { ...partial, headline: headlineOf(partial), notes };
 }
 
+/** Text as one cell of a Markdown table: backslashes and bars escaped, on one line. */
+function cell(text: string): string {
+  return text
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|")
+    .replace(/\s*\n\s*/g, " ");
+}
+
 /** The report for the run summary and the terminal. */
 export function renderReport(result: Result): string {
   const lines = [
@@ -587,7 +595,7 @@ export function renderReport(result: Result): string {
     "| --- | --- | --- |",
     ...result.checks.map(
       (check) =>
-        `| ${check.name} | ${check.pass ? "pass" : "FAIL"} | ${check.evidence.replace(/\|/g, "\\|")} |`,
+        `| ${cell(check.name)} | ${check.pass ? "pass" : "FAIL"} | ${cell(check.evidence)} |`,
     ),
     "",
   ];
