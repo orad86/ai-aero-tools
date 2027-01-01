@@ -155,6 +155,39 @@ npm run bench:check -- --offline  # what CI runs
 
 It calls the tool that fits each question and compares the result with the expected answer. `known_issue` marks a tool error that is already filed.
 
+## Scoreboard (free)
+
+The [roadmap](../ROADMAP.md) states the project's numbers in prose. This command measures them and writes them to one file, [scoreboard.json](scoreboard.json), so that a number that moves shows as a change in that file.
+
+```bash
+npm run bench:scoreboard                     # writes bench/scoreboard.json
+npm run bench:scoreboard -- --out <file>     # writes another file
+npm run bench:scoreboard -- --pairs <file>   # routes another list of airport pairs
+```
+
+It runs offline, on the bundled data and `find_enroute_route`. It calls no model and no network, and never starts a paid run.
+
+The file has `generatedAtUtc` (read from the clock), `packageVersion`, and `figures`. Each figure has a `value`, its `meaning`, the `source` that produced it, and a `note`. A figure that could not be measured has the value `null` and a note that says why. No figure is copied from the roadmap.
+
+| Exit code | Meaning                                           |
+| --------- | ------------------------------------------------- |
+| 0         | Every figure was measured                         |
+| 2         | At least one figure is `null`                     |
+| 1         | The script itself failed (an unknown option, say) |
+
+| Figure                          | What it counts                                                                                                                         |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `routePairsTested`              | The airport pairs in `bench/scoreboard-pairs.json`, each routed once by `find_enroute_route` with the two airports and no other option |
+| `routePairsWithoutAirwayRoute`  | Pairs whose route has `isDirectFallback`: no airway route joins the two ends, so the tool flies a gap direct                           |
+| `routePairsOver25PercentLonger` | Of the other pairs, those whose `totalDistanceNm` is more than 1.25 times the great-circle distance between the two airports           |
+| `airportsMissing`               | Airports that the bundled list (`src/data/airports.ts`) lacks                                                                          |
+| `weightBalanceVerifiedProfiles` | Built-in `calculate_weight_balance` profiles whose figures come from a cited handbook or data sheet. The note names them               |
+| `weightBalanceTypicalProfiles`  | The other built-in profiles: typical figures, labelled as unverified. The note names them                                              |
+
+- **The list of airport pairs is not in the repository yet.** `bench/scoreboard-pairs.json` is a JSON array of pairs such as `{ "from": "EFHK", "to": "ESSA" }`. Without it the three route figures are `null`. If the tool rejects one pair (an unknown airport, for example), the three are `null` too and the note names the pair: correct the list.
+- **`airportsMissing` is always `null` for now.** Counting needs a complete airport list to compare with, such as OurAirports' `airports.csv`, which is a download, and a rule for which of its entries count. Neither is in the repository.
+- **Profiles are counted, not names or aircraft.** A profile with two names (`C172` and `C172S`) counts once. The two C152 profiles (standard and long-range tanks) count as two.
+
 ## Run it (paid)
 
 ```bash
