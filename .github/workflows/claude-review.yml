@@ -1,14 +1,14 @@
 name: Claude review
 
-# An advisory review by Claude when a pull request opens or is marked ready. It only comments: it
-# does not approve, push or block, so do not make it a required check.
+# An advisory review by Claude when a pull request opens, is marked ready, or gets new commits. It
+# only comments: it does not approve, push or block, so do not make it a required check.
 # Needs the secret CLAUDE_CODE_OAUTH_TOKEN (from "claude setup-token"); without it the review is skipped.
-# To review again after more commits, re-run the job from the pull request's checks.
+# A push while a review is running cancels it and starts one for the newer commit (concurrency below).
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, synchronize]
 
 permissions: {}
 
