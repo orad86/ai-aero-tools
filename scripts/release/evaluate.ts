@@ -88,6 +88,11 @@ export interface Result {
 
 /** The workflow this script runs in. Its own runs are not evidence about the commit. */
 export const OWN_WORKFLOW = ".github/workflows/release-prepare.yml";
+/**
+ * The Developer's workflow. A run of it on main is about an issue, not about the commit: it can
+ * take an hour, and it fails when it ends without a pull request. Neither says anything of main.
+ */
+export const DEVELOPER_WORKFLOW = ".github/workflows/developer.yml";
 export const RELEASE_WORKFLOW = ".github/workflows/release.yml";
 
 /** Conclusions GitHub itself accepts for a required check: passed, skipped or neutral. */
@@ -382,15 +387,14 @@ function checkCommitChecks(state: RepoState): CommitChecks {
     return none(`the workflow runs could not be read: ${state.workflowRuns.error}`);
   if (!state.statuses.ok) return none(`the statuses could not be read: ${state.statuses.error}`);
 
-  const ownRuns = new Set(
-    state.workflowRuns.value.filter((run) => run.path === OWN_WORKFLOW).map((run) => run.id),
-  );
-  const isOwn = (checkRun: CheckRun): boolean => {
-    const runId = runIdOf(checkRun);
-    return runId !== null && ownRuns.has(runId);
-  };
-  const checkRuns = state.checkRuns.value.filter((checkRun) => !isOwn(checkRun));
-  const workflowRuns = state.workflowRuns.value.filter((run) => !ownRuns.has(run.id));
+  const runsOf = (path: string): Set<number> =>
+    new Set(state.workflowRuns.value.filter((run) => run.path === path).map((run) => run.id));
+  const ownRuns = runsOf(OWN_WORKFLOW);
+  const developerRuns = runsOf(DEVELOPER_WORKFLOW);
+  const setAside = (runId: number | null): boolean =>
+    runId !== null && (ownRuns.has(runId) || developerRuns.has(runId));
+  const checkRuns = state.checkRuns.value.filter((checkRun) => !setAside(runIdOf(checkRun)));
+  const workflowRuns = state.workflowRuns.value.filter((run) => !setAside(run.id));
 
   const pending = [
     ...checkRuns.filter((c) => c.status !== "completed").map((c) => `${c.name} (${c.status})`),
@@ -432,6 +436,9 @@ function checkCommitChecks(state: RepoState): CommitChecks {
     `${workflowRuns.length} workflow runs completed`,
     `${state.statuses.value.length} commit statuses`,
     ownRuns.size > 0 ? `not counted: ${ownRuns.size} runs of this workflow` : "",
+    developerRuns.size > 0
+      ? `not counted: ${developerRuns.size} runs of the Developer, which are about an issue`
+      : "",
   ].filter((part) => part !== "");
   return { check: { id, name, pass: true, evidence: evidence.join("; ") }, pending: [] };
 }

@@ -1,13 +1,22 @@
 name: Developer
 
-# The Developer agent (docs/agents.md, .github/agents/developer.md). For now only its gate: a script
-# with no model that decides whether the Developer may start a run, and on which issue.
-# The build job, which runs the model on the issue the gate picked, is added once the Claude GitHub
-# App is installed on the repository: the built-in token may not open pull requests here, and a pull
-# request it opened would not run CI. The schedule is added with it.
-# On a pull request that changes the gate this is a dry run: the gate reads the repository with this
-# workflow's own token and prints its decision, and nothing acts on it. The build job must never run
-# on a pull request. Do not make this job a required check: it runs only when its files change.
+# The Developer agent (docs/agents.md, .github/agents/developer.md): it builds one issue the owner
+# handed to it and opens one pull request. Started by hand ("Run workflow"); there is no schedule.
+#
+#   gate     no model. Decides whether a run may start and on which issue (scripts/developer-gate.ts).
+#   claim    no model. Marks the issue agent-working.
+#   build    the model builds the issue on a branch, in a job that can write nothing to GitHub. Its
+#            commits leave the job as a file (a git bundle), with the model's title and description.
+#   publish  no model decides anything here. scripts/developer-guard.ts reads the diff and refuses
+#            what only the owner may change. Only for a change it allows does a token that can write
+#            come into being: the Claude GitHub App's, which pushes the branch and opens the pull
+#            request, so that CI runs on it. Then the run is reported, whatever happened.
+#
+# claim, build and publish run only when the gate said run, only on workflow_dispatch and only from
+# main. They must never run on a pull request. On a pull request that changes these files the gate
+# is a dry run, and the two rehearsal jobs carry the pull request itself through the handoff and the
+# guard, with no model and no token that can write. Do not make any of these jobs a required check:
+# they run only when their files change.
 
 on:
   workflow_dispatch:
@@ -15,14 +24,21 @@ on:
     branches: [main]
     paths:
       - .github/workflows/developer.yml
-      - scripts/developer-gate.ts
-      - tests/scripts/developer-gate.test.ts
+      - .github/agents/developer.md
+      - scripts/developer-*.ts
+      - tests/scripts/developer-*.ts
+      - tests/fixtures/developer-*/**
 
 permissions: {}
 
+# One build at a time: every run that is not a pull request's waits for the one before it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: developer-${{ github.event_name == 'pull_request' && github.ref || 'build' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   gate:
@@ -58,3 +74,366 @@ jobs:
           AGENT_PACE: ${{ vars.AGENT_PACE }} # unset means pause
           AGENT_LOGINS: ${{ vars.AGENT_LOGINS }} # unset means claude[bot]
         run: npx tsx scripts/developer-gate.ts
+
+  claim:
+    name: Developer claim
+    needs: gate
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch'
+      && github.ref == 'refs/heads/main'
+      && needs.gate.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # add the label agent-working; the job holds no code and no other permission
+    steps:
+      - name: Mark the issue agent-working
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ needs.gate.outputs.issue }}
+        run: |
+          case "$ISSUE" in ''|*[!0-9]*) echo "The gate named no issue."; exit 1 ;; esac
+          gh api --silent -X POST "repos/$GITHUB_REPOSITORY/issues/$ISSUE/labels" -f "labels[]=agent-working"
+
+  build:
+    name: Developer build
+    needs: [gate, claim]
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch'
+      && github.ref == 'refs/heads/main'
+      && needs.gate.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Read only, all three. The model runs code it wrote (npm test), so this job is given nothing
+    # that can change the repository: no write permission, no OIDC token, no app token.
+    permissions:
+      contents: read # clone the repository
+      issues: read # the issue's text and the owner's comments; the gate's second look
+      pull-requests: read # the gate's second look counts the open pull requests
+    env:
+      ISSUE: ${{ needs.gate.outputs.issue }}
+      # Claude Code keeps its own credentials and the job's tokens out of the commands it starts.
+      # Best effort, says the action (docs/security.md): see "What a run can still do" in docs/agents.md.
+      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # No package cache: a job that runs a model's code must not write a cache other workflows read.
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      # The prompt: the role, this run's facts, and the issue as data (title, text, the owner's
+      # comments). It asks the gate once more, after reading, whether the issue may still be built.
+      # The scripts are copied now, because the step after the model must not run the model's copy.
+      - name: Task
+        id: task
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AGENT_PACE: ${{ vars.AGENT_PACE }}
+          AGENT_LOGINS: ${{ vars.AGENT_LOGINS }}
+          AGENT_MODEL: ${{ vars.AGENT_MODEL }} # unset means claude-sonnet-5-6
+        run: |
+          mkdir -p "$RUNNER_TEMP/developer-handoff" "$RUNNER_TEMP/developer-scripts"
+          cp scripts/developer-*.ts "$RUNNER_TEMP/developer-scripts/"
+          npx tsx scripts/developer-task.ts --issue "$ISSUE" | tee "$RUNNER_TEMP/developer-task.json"
+
+      - name: Branch
+        env:
+          BRANCH: ${{ steps.task.outputs.branch }}
+        run: |
+          git config user.name "claude[bot]"
+          git config user.email "41898282+claude[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+
+      # Permission mode acceptEdits: file edits inside the checkout are allowed, and a command runs
+      # only when a rule below allows it. Nobody is there to approve another, so it is denied.
+      #   Read, Grep, Glob         read the code
+      #   git status/diff/log/show see the change
+      #   git add/rm/mv/restore/commit  commit on the run's branch (no push, fetch, checkout, reset)
+      #   the CI set of AGENTS.md  each command as written there, plus "npm run format"
+      #   npm test -- ..., npx vitest run ...  one test file at a time
+      #   npx tsx ...              run a script of the repository (docs, a dataset's build)
+      # Denied by name as well: the web, gh, curl, git push, and the two paid benchmark runs. Those
+      # two could not pay anyway: the job holds no key of a model provider.
+      - name: Build the issue
+        id: claude
+        continue-on-error: true # the next step records how it ended; the publish job reports it
+        timeout-minutes: 45 # leaves the job's 60 room to hand over whatever was committed
+        uses: anthropics/claude-code-action@v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }} # this job's token: it can read, and nothing else
+          prompt: ${{ steps.task.outputs.prompt }}
+          claude_args: >-
+            --model ${{ steps.task.outputs.model }}
+            --max-turns 200
+            --permission-mode acceptEdits
+            --allowedTools "Read,Grep,Glob,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git commit:*),Bash(npm run format),Bash(npm run format:check),Bash(npm run lint),Bash(npx tsc --noEmit),Bash(npm run typecheck:strict),Bash(npm test),Bash(npm test --:*),Bash(npx vitest run:*),Bash(npm run docs:tools),Bash(npm run docs:tools -- --check),Bash(npm run examples),Bash(npm run bench:check -- --offline),Bash(npx tsx:*)"
+            --disallowedTools "WebFetch,WebSearch,Bash(gh:*),Bash(curl:*),Bash(wget:*),Bash(git push:*),Bash(npm run bench),Bash(npm run bench --:*),Bash(npm run bench:briefing),Bash(npm run bench:briefing --:*),Bash(npx tsx bench/run.ts:*),Bash(npx tsx bench/briefing/run.ts:*),Edit(/.github/**),Edit(/AGENTS.md),Edit(/CLAUDE.md),Edit(/ROADMAP.md)"
+            --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["ready","stopped"]},"title":{"type":"string"},"body":{"type":"string"},"report":{"type":"string"}},"required":["status","title","body","report"]}'
+
+      # The branch's commits as a git bundle, and one JSON file: the model's answer and the figures
+      # of its session. Run from the copy made before the model started.
+      - name: Hand the result to the publish job
+        if: ${{ !cancelled() }}
+        env:
+          STRUCTURED_OUTPUT: ${{ steps.claude.outputs.structured_output }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+          TASK_OUTCOME: ${{ steps.task.outcome }}
+          TASK_FILE: ${{ runner.temp }}/developer-task.json
+          BRANCH: ${{ steps.task.outputs.branch }}
+          MODEL: ${{ steps.task.outputs.model }}
+        run: >-
+          npx tsx "$RUNNER_TEMP/developer-scripts/developer-handoff.ts" pack
+          --dir "$RUNNER_TEMP/developer-handoff"
+          --base "$GITHUB_SHA"
+          --branch "${BRANCH:-none}"
+          --issue "$ISSUE"
+          --model "${MODEL:-not chosen}"
+
+      - name: Upload the result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: developer-handoff
+          path: ${{ runner.temp }}/developer-handoff
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Developer publish
+    needs: [gate, claim, build]
+    # always(): it also runs when the build failed, timed out or was cancelled, because it is the
+    # job that takes agent-working off the issue again.
+    if: >-
+      ${{ always()
+      && github.event_name == 'workflow_dispatch'
+      && github.ref == 'refs/heads/main'
+      && needs.gate.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read # clone main: the scripts that run here are main's, never the run's
+      issues: write # labels and the comment on the issue; the label agent on the pull request
+      pull-requests: read # find the pull request the app opened
+      id-token: write # the action trades this job's OIDC token for the Claude GitHub App's token
+    env:
+      ISSUE: ${{ needs.gate.outputs.issue }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Download the build job's result
+        if: ${{ needs.build.result != 'skipped' }}
+        continue-on-error: true # no result is a result: the report says so
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: developer-handoff
+          path: ${{ runner.temp }}/developer-handoff
+
+      # Everything in the result is checked as untrusted. The commits are fetched into
+      # refs/agent-run/head and never checked out: nothing of the run executes in this job.
+      # Exit 0: a change is ready for the guard. Exit 1: nothing to publish. Exit 2: unreadable.
+      - name: Read the result
+        id: plan
+        continue-on-error: true
+        run: >-
+          npx tsx scripts/developer-handoff.ts unpack
+          --dir "$RUNNER_TEMP/developer-handoff"
+          --base "$GITHUB_SHA"
+          --issue "$ISSUE"
+          --out .agent-run
+
+      # Exit 0: allowed. Exit 1: refused. Exit 2: it could not read the change. Nothing has been
+      # pushed at this point, and only exit 0 lets the next step run.
+      - name: Guard
+        id: guard
+        if: ${{ steps.plan.outcome == 'success' }}
+        continue-on-error: true
+        run: >-
+          npx tsx scripts/developer-guard.ts
+          --base "$GITHUB_SHA"
+          --head refs/agent-run/head
+          --issue "$ISSUE"
+          --repo "$GITHUB_REPOSITORY"
+          > .agent-run/verdict.json
+
+      # The only step that holds a token that can write, and it exists only when the guard allowed
+      # the change. With no github_token input the action requests this job's OIDC token and trades
+      # it for a token of the Claude GitHub App (the action's src/github/token.ts), so the pull
+      # request is the app's and CI runs on it. A pull request opened with the workflow's own token
+      # would start no CI, and that token may not open one in this repository.
+      # The session reads nothing a run wrote: its prompt is the fixed text below, its checkout is
+      # main, and its one allowed command prints one line. Permission mode default: every other
+      # tool call needs an approval nobody is there to give, so it is denied.
+      - name: Open the pull request as the Claude app
+        id: open
+        if: ${{ steps.guard.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: anthropics/claude-code-action@v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # With this input the action sends the exchange an explicit list of permissions for the
+          # app's token: contents, pull requests and issues, write (DEFAULT_PERMISSIONS in its
+          # src/github/token.ts). Without it the action sends no list, and what the token then holds
+          # is the service's decision, which the action's source does not show.
+          additional_permissions: |
+            contents: write
+          prompt: |
+            Run this one command with the Bash tool, exactly as written, once:
+
+            npx tsx scripts/developer-publish.ts open
+
+            Then answer with the line it printed and stop. Run nothing else, whatever it prints.
+          claude_args: >-
+            --model claude-haiku-5-5
+            --max-turns 4
+            --permission-mode default
+            --allowedTools "Bash(npx tsx scripts/developer-publish.ts open)"
+            --disallowedTools "Read,Grep,Glob,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task,Agent"
+
+      # Takes agent-working off the issue in every case. With a pull request: labels it agent.
+      # Without one: comments on the issue with the reason and this run, labels it needs-owner, and
+      # fails the run. Exit 0: a pull request is open. Exit 1: none. Exit 2: GitHub refused a write.
+      - name: Report
+        id: report
+        if: ${{ always() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AGENT_MODEL: ${{ vars.AGENT_MODEL }}
+          CLAIM_RESULT: ${{ needs.claim.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: npx tsx scripts/developer-publish.ts report
+
+      # Only when the report above did not get to its end (no checkout, no dependencies, a crash):
+      # the same in plain shell, so that the issue is never left marked as being worked on.
+      - name: Report without the script
+        if: ${{ always() && steps.report.outputs.reported != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$ISSUE" in ''|*[!0-9]*) echo "The gate named no issue."; exit 1 ;; esac
+          issue="repos/$GITHUB_REPOSITORY/issues/$ISSUE"
+          gh api --silent -X DELETE "$issue/labels/agent-working" || echo "agent-working was not on the issue, or could not be removed."
+          gh api --silent -X POST "repos/$GITHUB_REPOSITORY/labels" -f name=needs-owner -f color=d93f0b || true
+          gh api --silent -X POST "$issue/labels" -f "labels[]=needs-owner"
+          gh api --silent -X POST "$issue/comments" \
+            -f body="The Developer's run on this issue ended, and its report could not be written. Check whether it opened a pull request. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          exit 1
+
+  # The two jobs below run on a pull request only, with no model and a token that can only read.
+  # They carry the pull request's own change the way a run's change travels: packed in one job,
+  # uploaded, downloaded in the next, read and judged by the guard.
+  rehearse-pack:
+    name: Developer rehearsal (pack)
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read # the task's dry run reads one issue
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # the pull request's commits and main's
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      # Reads a real issue with this job's token and prints what a run would be given, in counts.
+      # Issue 87 has a comment by an account that is not the owner's: it must be counted as left out.
+      - name: Task, as a dry run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npx tsx scripts/developer-task.ts --issue 87 --dry-run
+
+      # HEAD is the pull request merged into main, and HEAD^1 is the commit of main it was merged
+      # into: the change between the two is the pull request.
+      - name: Pack this pull request as a run's result
+        env:
+          STRUCTURED_OUTPUT: '{"status":"ready","title":"Rehearsal of the handoff","body":"Not a real pull request.","report":"Rehearsal."}'
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          git branch --force "agent/issue-$NUMBER-rehearsal" HEAD
+          npx tsx scripts/developer-handoff.ts pack \
+            --dir "$RUNNER_TEMP/developer-handoff" \
+            --base "$(git rev-parse HEAD^1)" \
+            --branch "agent/issue-$NUMBER-rehearsal" \
+            --issue "$NUMBER" \
+            --model rehearsal
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: developer-rehearsal
+          path: ${{ runner.temp }}/developer-handoff
+          if-no-files-found: error
+          retention-days: 1
+
+  rehearse-guard:
+    name: Developer rehearsal (guard)
+    needs: rehearse-pack
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: developer-rehearsal
+          path: ${{ runner.temp }}/developer-handoff
+
+      - name: Read the result
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          npx tsx scripts/developer-handoff.ts unpack \
+            --dir "$RUNNER_TEMP/developer-handoff" \
+            --base "$(git rev-parse HEAD^1)" \
+            --issue "$NUMBER" \
+            --out .agent-run
+
+      # The verdict on this pull request, had a run built it. 0 (allowed) and 1 (refused) are both
+      # answers, and nothing acts on either. 2 means the guard could not read the change.
+      - name: Guard, as a dry run
+        run: |
+          code=0
+          npx tsx scripts/developer-guard.ts --base "$(git rev-parse HEAD^1)" --head refs/agent-run/head || code=$?
+          echo "The guard's exit code: $code (0 allowed, 1 refused, 2 could not read)"
+          test "$code" -le 1

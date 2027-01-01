@@ -301,6 +301,16 @@ describe("decide: issues that are never picked", () => {
     expect(reasonFor(record)).toBe("it carries agent-working: a run is already building it");
   });
 
+  it("refuses an issue that carries needs-owner, until the owner removes the label", () => {
+    const stopped = ready(115, {
+      issue: { labels: [{ name: "agent-ready" }, { name: "needs-owner" }] },
+    });
+    expect(reasonFor(stopped)).toBe(
+      "it carries needs-owner: a run stopped on it, and the owner removes the label to let the agent try again",
+    );
+    expect(decide(state({ issues: [ready(115)] }), CONFIG).issueNumber).toBe(115);
+  });
+
   it("refuses an issue kept for people (real: 87 carries both labels)", () => {
     expect(reasonFor(ready(87))).toBe('it carries "good first issue", which is kept for people');
     const helpWanted = ready(115, {

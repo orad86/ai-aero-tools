@@ -1,0 +1,25 @@
+{
+  "data": {
+    "repository": {
+      "issue": {
+        "number": 87,
+        "title": "Examples: call the tools from Python",
+        "body": "The package is TypeScript, but any language can use it through MCP. Many AI developers work in Python, and we have no example for them.\n\nWrite a short script that starts the server with `npx -y ai-aero-tools`, connects with the official [MCP Python SDK](https://py.sdk.modelcontextprotocol.io/), lists the tools and calls one that needs no key.\n\n**Suggested call:** `calculate_e6b` with `calculation: \"wind_correction\"`, `trueCourseDeg: 90`, `tasKt: 120`, `windDirectionDeg: 360`, `windSpeedKt: 20`.\n\n**Where**\n- `examples/python/`: the script and a pinned `requirements.txt`\n- `examples/README.md`\n\n**Done when**\n- it runs from a clean virtual environment with the commands in the README\n- it prints the number of tools and the calculation's explanation\n- a tool error is printed clearly, not as a stack trace\n- no model and no API key are needed\n\n---\n\n> **Before you start:** comment here so two people don't do the same work. Setup is in [CONTRIBUTING.md](https://github.com/orad86/ai-aero-tools/blob/main/CONTRIBUTING.md); the tests need no keys. For a code change, add a line to `CHANGELOG.md`, but leave the version number alone: the maintainer sets it at release. Questions are welcome here.\n",
+        "state": "OPEN",
+        "author": { "login": "orad86" },
+        "comments": {
+          "pageInfo": { "hasNextPage": false, "endCursor": "Y3Vyc29yOnYyOpHPAAAAAejbh0c=" },
+          "nodes": [
+            {
+              "author": { "login": "drex11137-bot" },
+              "authorAssociation": "NONE",
+              "editor": null,
+              "createdAt": "2026-12-29T22:16:49Z",
+              "body": "I’ll add a Python MCP SDK example that starts `npx -y ai-aero-tools`, lists the available tools, invokes the keyless `calculate_e6b` wind-correction operation, and reports MCP tool errors cleanly. I’ll include pinned requirements and run the example checks."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

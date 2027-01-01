@@ -2,6 +2,17 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.41] - 2027-01-02
+
+### Added
+
+- The Developer's build job: started by hand, it has a model build the issue the gate chose and opens one pull request for it. The model works in a job that can only read the repository. Its commits leave that job as a file, a script with no model (`scripts/developer-guard.ts`) reads the diff, and only for a change it allows does a second job push the branch and open the pull request as the Claude GitHub App, so that CI runs on it. The guard refuses a change that touches `.github/`, `AGENTS.md`, `CLAUDE.md`, the agents' own scripts, `package.json` beyond its version, a generated data file, a file or line that looks like a secret, or more than 40 files or 3,000 changed lines. A run that ends without a pull request says why on the issue and labels it `needs-owner`. No run has been made yet: [docs/agents.md](docs/agents.md#the-first-run) says what the first one has to show ([#126](https://github.com/orad86/ai-aero-tools/issues/126)).
+
+### Changed
+
+- The Developer's gate passes over an issue labelled `needs-owner`, so a run that stopped on an issue is not started on it again until the maintainer removes the label.
+- The Release Engineer no longer counts runs of the Developer's workflow among the checks of a commit. A Developer run on `main` is about an issue: it can take an hour and ends red when it opens no pull request, and a release would have waited for it or been held back by it.
+
 ## [3.1.40] - 2027-01-01
 
 ### Added

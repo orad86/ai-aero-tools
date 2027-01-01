@@ -2,6 +2,7 @@ import type { CheckRun, RepoState, WorkflowRun } from "../../scripts/release/eva
 import {
   compareVersions,
   evaluate,
+  DEVELOPER_WORKFLOW,
   OWN_WORKFLOW,
   parseChangelog,
   readReleaseWorkflow,
@@ -269,6 +270,57 @@ describe("evaluate: what makes a version not ready", () => {
     expect(result.ready).toBe(true);
     expect(result.checks[6].evidence).toContain("13 check runs completed");
     expect(result.checks[6].evidence).toContain("not counted: 1 runs of this workflow");
+  });
+
+  it("a run of the Developer, failed or still running, is not counted either", () => {
+    const run = (id: number, status: string, conclusion: string | null) => ({
+      id,
+      name: "Developer",
+      path: DEVELOPER_WORKFLOW,
+      status,
+      conclusion,
+    });
+    const job = (id: number, name: string, status: string, conclusion: string | null) => ({
+      name,
+      status,
+      conclusion,
+      details_url: `https://github.com/${REPO}/actions/runs/${id}/job/1`,
+    });
+    const result = evaluate(
+      mainState({
+        checkRuns: ok([
+          ...checkRuns("check-runs-main.json"),
+          job(81, "Developer publish", "completed", "failure"),
+          job(82, "Developer build", "in_progress", null),
+        ]),
+        workflowRuns: ok([
+          ...workflowRuns("workflow-runs-main.json"),
+          run(81, "completed", "failure"),
+          run(82, "in_progress", null),
+        ]),
+      }),
+    );
+    expect(result.ready).toBe(true);
+    expect(result.pending).toEqual([]);
+    expect(result.checks[6].evidence).toContain("13 check runs completed");
+    expect(result.checks[6].evidence).toContain(
+      "not counted: 2 runs of the Developer, which are about an issue",
+    );
+  });
+
+  it("a failed run of any other workflow still counts", () => {
+    const other = {
+      id: 83,
+      name: "Scorecard",
+      path: ".github/workflows/scorecard.yml",
+      status: "completed",
+      conclusion: "failure",
+    };
+    const result = evaluate(
+      mainState({ workflowRuns: ok([...workflowRuns("workflow-runs-main.json"), other]) }),
+    );
+    expect(result.ready).toBe(false);
+    expect(result.checks[6].evidence).toContain("workflow Scorecard (failure)");
   });
 
   it("head moved", () => {
