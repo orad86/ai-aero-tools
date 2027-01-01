@@ -2,11 +2,22 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
-## [3.1.37] - 2027-01-01
+## [3.1.39] - 2027-01-01
 
 ### Added
 
 - `npm run bench:scoreboard` measures the numbers the roadmap states and writes them to `bench/scoreboard.json`, each with the check or data file that produced it, and with the time of the run. It runs offline and starts no paid run. A figure it cannot measure is `null` with a note that says why, and the command then exits with code 2. The weight and balance profile counts are measured. The route figures wait for the list of airport pairs (`bench/scoreboard-pairs.json`, not in the repository yet), and the count of missing airports for a complete airport list to compare with ([#115](https://github.com/orad86/ai-aero-tools/issues/115)).
+
+## [3.1.38] - 2027-01-01
+
+### Added
+
+- `scripts/build-airports.ts` rebuilds the bundled airports from OurAirports' `airports.csv` (public domain) with one command: it downloads the file, keeps the open airports that have an ICAO code, sets the build date in `data-meta.ts`, and stops when the file is cut short or its layout changed. `docs/data-pipeline.md` describes the rules ([#116](https://github.com/orad86/ai-aero-tools/issues/116)).
+
+### Changed
+
+- The bundled airports are rebuilt from OurAirports as fetched on 2027-01-01: 10,892 airports, up from 9,390. The 1,525 new ones include Paris Charles de Gaulle (LFPG) and Honolulu (PHNL), which `find_nearby_airports` and the other tools that read the bundled list did not know. Names, types and positions follow OurAirports: 9 airports moved by more than 1 NM, and 231 changed type. The new airports have no runway length until `runway-lengths.ts` is rebuilt.
+- 23 codes are no longer in the bundled list, so a closed airport is not offered as an open one: 14 that OurAirports marks closed (CYJT, ESSK, FBLO, FLEE, GAKO, GAKT, GVAN, HKNV, HSDL, MPVR, MYCS, OAZJ, OPBN, YWIT), 8 it no longer has under that code (EVDA, FAAP, KKYL, LEVS, LZDU, OPJI, OYMK, UKKA), and XXXX, which OurAirports gives to a "North Pole Santa Airport". The other 9,367 still resolve: 23 of them, whose ICAO code OurAirports has withdrawn or changed, stay under the old code with today's data.
 
 ## [3.1.36] - 2026-12-30
 
