@@ -3,7 +3,7 @@
 // answers of the GitHub API and of "npm view", cut down to the fields the scripts read:
 //   check-runs-main.json, workflow-runs-main.json, status-main.json   the checks of main's head
 //   check-runs-failed.json, workflow-runs-failed.json                 a commit whose CI failed (db1b598)
-//   check-runs-pending.json, workflow-runs-pending.json               a commit whose checks were running
+//   check-runs-pending.json, workflow-runs-pending.json               a commit whose checks were running (bf46333)
 //   tags.json, releases.json, branch-main.json, npm-versions.json
 //   package.json, server.json, CHANGELOG.md (down to 3.1.31), package-lock.json (its version fields)
 
