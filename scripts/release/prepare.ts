@@ -40,6 +40,18 @@ function flatten<T>(pages: unknown[], key?: string): T[] {
   );
 }
 
+/**
+ * A list GitHub returns inside an object with its total_count, every page joined. A list that comes
+ * back shorter than its count is refused: a check that was not read must not count as passed.
+ */
+function counted<T>(pages: unknown[], key: string): T[] {
+  const items = flatten<T>(pages, key);
+  const total = (pages[0] as { total_count?: unknown } | undefined)?.total_count;
+  if (typeof total !== "number") throw new Error(`no total_count with the ${key}`);
+  if (items.length < total) throw new Error(`read ${items.length} of ${total} ${key}`);
+  return items;
+}
+
 type Volatile = Pick<RepoState, "branchHead" | "checkRuns" | "workflowRuns" | "statuses">;
 
 /** The facts that change while checks run: the branch head and the commit's checks. */
@@ -55,23 +67,24 @@ export function collectChecks(
       return found.commit.sha;
     }),
     checkRuns: read(() =>
-      flatten<CheckRun>(
+      counted<CheckRun>(
         github.getPages(`repos/${repo}/commits/${commit}/check-runs?per_page=100`),
         "check_runs",
       ),
     ),
     workflowRuns: read(() =>
-      flatten<WorkflowRun>(
+      counted<WorkflowRun>(
         github.getPages(`repos/${repo}/actions/runs?head_sha=${commit}&per_page=100`),
         "workflow_runs",
       ),
     ),
-    statuses: read(() => {
-      const combined = github.get(`repos/${repo}/commits/${commit}/status`) as {
-        statuses: CommitStatus[];
-      };
-      return combined.statuses;
-    }),
+    // The combined status lists 30 statuses a page unless asked for more: every page is read.
+    statuses: read(() =>
+      counted<CommitStatus>(
+        github.getPages(`repos/${repo}/commits/${commit}/status?per_page=100`),
+        "statuses",
+      ),
+    ),
   };
 }
 

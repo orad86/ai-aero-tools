@@ -53,7 +53,7 @@ export function mainRoutes(): Routes {
     [`repos/${REPO}/branches/main`]: json("branch-main.json"),
     [`repos/${REPO}/commits/${MAIN}/check-runs?per_page=100`]: [json("check-runs-main.json")],
     [`repos/${REPO}/actions/runs?head_sha=${MAIN}&per_page=100`]: [json("workflow-runs-main.json")],
-    [`repos/${REPO}/commits/${MAIN}/status`]: json("status-main.json"),
+    [`repos/${REPO}/commits/${MAIN}/status?per_page=100`]: [json("status-main.json")],
     [`repos/${REPO}/git/matching-refs/tags/v?per_page=100`]: [json("tags.json")],
     [`repos/${REPO}/releases?per_page=100`]: [json("releases.json")],
   };
