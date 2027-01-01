@@ -1,0 +1,42 @@
+{
+  "generatedAtUtc": "2027-01-01T00:25:17.442Z",
+  "packageVersion": "3.1.37",
+  "figures": {
+    "routePairsTested": {
+      "value": null,
+      "meaning": "Airport pairs routed with find_enroute_route, with no option but the two ends",
+      "source": "find_enroute_route (bundled airway graph) over the airport pairs in bench/scoreboard-pairs.json",
+      "note": "Not measured: bench/scoreboard-pairs.json does not exist, so there are no pairs to route."
+    },
+    "routePairsWithoutAirwayRoute": {
+      "value": null,
+      "meaning": "Pairs that no airway route connects: the tool flies a gap direct (isDirectFallback)",
+      "source": "find_enroute_route (bundled airway graph) over the airport pairs in bench/scoreboard-pairs.json",
+      "note": "Not measured: bench/scoreboard-pairs.json does not exist, so there are no pairs to route."
+    },
+    "routePairsOver25PercentLonger": {
+      "value": null,
+      "meaning": "Pairs with an airway route whose totalDistanceNm is more than 25% over the great circle between the two ends",
+      "source": "find_enroute_route (bundled airway graph) over the airport pairs in bench/scoreboard-pairs.json",
+      "note": "Not measured: bench/scoreboard-pairs.json does not exist, so there are no pairs to route."
+    },
+    "airportsMissing": {
+      "value": null,
+      "meaning": "Airports that the bundled airport list (src/data/airports.ts) lacks",
+      "source": "None yet: no check in the repository compares the bundled list with a complete one",
+      "note": "Not measured: the count needs a complete airport list to compare with, such as OurAirports' airports.csv (a download, so not available offline), and a rule for which of its entries count."
+    },
+    "weightBalanceVerifiedProfiles": {
+      "value": 5,
+      "meaning": "Built-in weight and balance profiles whose figures come from a cited handbook or data sheet",
+      "source": "src/tools/aircraft/calculate-weight-balance/profiles.ts (BUILT_IN_PROFILES, isVerifiedModel)",
+      "note": "Profiles: C152, C152-LR, C172S, C182T, PA-28-181."
+    },
+    "weightBalanceTypicalProfiles": {
+      "value": 24,
+      "meaning": "Built-in weight and balance profiles with typical figures, labelled as unverified",
+      "source": "src/tools/aircraft/calculate-weight-balance/profiles.ts (BUILT_IN_PROFILES, isVerifiedModel)",
+      "note": "Profiles: DA40, DA42, PA44, SR22, C208, BE58, PC12, C525, C560, C650, C750, CL35, GL5T, GLEX, G550, G650, E55P, B738, A320, A321, B77W, B744, B748, E190."
+    }
+  }
+}

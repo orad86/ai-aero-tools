@@ -2,6 +2,12 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.37] - 2027-01-01
+
+### Added
+
+- `npm run bench:scoreboard` measures the numbers the roadmap states and writes them to `bench/scoreboard.json`, each with the check or data file that produced it, and with the time of the run. It runs offline and starts no paid run. A figure it cannot measure is `null` with a note that says why, and the command then exits with code 2. The weight and balance profile counts are measured. The route figures wait for the list of airport pairs (`bench/scoreboard-pairs.json`, not in the repository yet), and the count of missing airports for a complete airport list to compare with ([#115](https://github.com/orad86/ai-aero-tools/issues/115)).
+
 ## [3.1.36] - 2026-12-30
 
 ### Changed
