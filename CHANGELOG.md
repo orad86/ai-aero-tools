@@ -6,7 +6,17 @@ All notable changes to `ai-aero-tools` are documented here. The project follows 
 
 ### Added
 
-- A release is prepared for the maintainer to publish with one click. When `main` holds a version that npm does not have, `scripts/release/prepare.ts` checks it: the three manifests agree, no tag or release exists, npm does not have it, the changelog has its entry, every check on the commit has passed, and the commit is still the head of `main`. When all pass, `release-prepare.yml` writes a draft release with the changelog entries since the last published version and an issue `Release vX.Y.Z is ready to publish`. It never tags or publishes. After the Release workflow finishes, it confirms on the issue that npm has the version. [docs/releasing.md](docs/releasing.md) describes the flow ([#123](https://github.com/orad86/ai-aero-tools/issues/123)).
+- A release is prepared for the maintainer to publish with one click. When `main` holds a version that npm does not have, `scripts/release/prepare.ts` checks it: the three manifests agree, no tag or release exists, npm does not have it, the changelog has its entry, every check on the commit has passed, and the commit is still the head of `main`. When all pass, `release-prepare.yml` writes a draft release with the changelog entries since the last published version and an issue `Release vX.Y.Z is ready to publish`. It never tags or publishes. After the Release workflow finishes, it confirms on the issue that npm has the version. [docs/agents.md](docs/agents.md#releases) describes the flow ([#123](https://github.com/orad86/ai-aero-tools/issues/123)).
+
+## [3.1.39] - 2027-01-01
+
+### Added
+
+- The first parts of the Developer, an AI agent that will build issues the maintainer hands to it: its gate (`scripts/developer-gate.ts`), a script with no model that decides whether a run may start and on which issue; its standing instructions (`.github/agents/developer.md`); and a workflow that runs the gate. Nothing is built by the agent yet. `docs/agents.md` explains the pace switch, the `agent-ready` label and what the gate refuses ([#121](https://github.com/orad86/ai-aero-tools/issues/121)).
+
+### Fixed
+
+- Claude's review also runs when commits are pushed to an open pull request. It ran only when the pull request opened, so later commits were not reviewed ([#122](https://github.com/orad86/ai-aero-tools/issues/122)).
 
 ## [3.1.38] - 2027-01-01
 

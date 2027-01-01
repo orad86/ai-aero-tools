@@ -1,0 +1,60 @@
+name: Developer
+
+# The Developer agent (docs/agents.md, .github/agents/developer.md). For now only its gate: a script
+# with no model that decides whether the Developer may start a run, and on which issue.
+# The build job, which runs the model on the issue the gate picked, is added once the Claude GitHub
+# App is installed on the repository: the built-in token may not open pull requests here, and a pull
+# request it opened would not run CI. The schedule is added with it.
+# On a pull request that changes the gate this is a dry run: the gate reads the repository with this
+# workflow's own token and prints its decision, and nothing acts on it. The build job must never run
+# on a pull request. Do not make this job a required check: it runs only when its files change.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/developer.yml
+      - scripts/developer-gate.ts
+      - tests/scripts/developer-gate.test.ts
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gate:
+    name: Developer gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read # the issues labelled agent-ready and who labelled them
+      pull-requests: read # the agent's open pull requests
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      issue: ${{ steps.gate.outputs.issue }}
+      reason: ${{ steps.gate.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      # Exit 0: decided, run or not (see the JSON line). Exit 2: it could not read something.
+      - name: Decide
+        id: gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AGENT_PACE: ${{ vars.AGENT_PACE }} # unset means pause
+          AGENT_LOGINS: ${{ vars.AGENT_LOGINS }} # unset means claude[bot]
+        run: npx tsx scripts/developer-gate.ts

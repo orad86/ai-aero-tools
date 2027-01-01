@@ -32,7 +32,9 @@ npm run bench:check       # the benchmark answer key against the tools (needs th
 
 CI runs the same commands and fails if `docs/tools-reference.md` or the README tool table is out of date. It also builds and starts the Docker image, installs the packed npm package, and looks for secrets and for new dependencies with a known high or critical vulnerability.
 
-Pull requests from a branch of this repository also get a review by Claude, as comments. It can be wrong: answer or ignore a comment you disagree with. It does not run on pull requests from forks, which a maintainer reviews.
+Pull requests from a branch of this repository also get a review by Claude, as comments, when they open and after each push. It can be wrong: answer or ignore a comment you disagree with. It does not run on pull requests from forks, which a maintainer reviews.
+
+Some issues are built by an AI agent, the Developer: only those the maintainer labels `agent-ready`, and never a `good first issue` or `help wanted` one or an issue assigned to a person. Its pull requests say so, and a maintainer reviews and merges them like any other. [docs/agents.md](docs/agents.md) has the rules.
 
 ### Changing a workflow
 
