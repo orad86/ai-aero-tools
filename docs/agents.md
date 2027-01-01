@@ -2,13 +2,13 @@
 
 Part of the work on this project is done by AI agents that run in GitHub Actions. They are not hidden: an agent's pull request says it was written by one, and the maintainer reviews and merges every one of them. This page is for the maintainer, who gives the agents their work, and for anyone who wants to know what they may do.
 
-| Agent            | What it does                                                                         | State                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| Reviewer         | Comments on pull requests. Advice only: it does not approve or block.                | Running: [claude-review.yml](../.github/workflows/claude-review.yml)     |
-| Developer        | Builds one issue the maintainer handed to it, and opens one pull request.            | Gate and role only: [developer.yml](../.github/workflows/developer.yml)  |
-| Release Engineer | Prepares a release as a draft for the maintainer to publish. Scripts only, no model. | Running: [release-prepare.yml](../.github/workflows/release-prepare.yml) |
+| Agent            | What it does                                                                         | State                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Reviewer         | Comments on pull requests. Advice only: it does not approve or block.                | Running: [claude-review.yml](../.github/workflows/claude-review.yml)           |
+| Developer        | Builds one issue the maintainer handed to it, and opens one pull request.            | Built, first run not made: [developer.yml](../.github/workflows/developer.yml) |
+| Release Engineer | Prepares a release as a draft for the maintainer to publish. Scripts only, no model. | Running: [release-prepare.yml](../.github/workflows/release-prepare.yml)       |
 
-The Developer does not build anything yet. What exists is its gate, a script with no model that decides whether a run may start, and its standing instructions, [.github/agents/developer.md](../.github/agents/developer.md). The job that runs the model is added once the Claude GitHub App is installed on the repository.
+The Developer has never run for real. Everything that needs no model is tested and has run in Actions: the gate, the task, the handoff between the two jobs, the guard and the report. The model's run, the Claude GitHub App's token and the pull request it opens are proven only by the first run the maintainer starts: see [The first run](#the-first-run). Its standing instructions are [.github/agents/developer.md](../.github/agents/developer.md).
 
 Agents never take an issue labelled `good first issue` or `help wanted`, and never one a person is assigned to. Those are for people.
 
@@ -42,7 +42,15 @@ A sprint carries its start time, in UTC or with its offset (`2027-01-02T09:00Z`,
 
 The label is the order. It counts only when the repository's owner applied it: the gate reads who applied it from the issue's history. To take an issue back, remove the label.
 
-Two more labels belong to the agents. `agent-working` marks an issue a run is building. `agent` marks a pull request as an agent's, whichever account opened it. The build job will apply both; until it exists, nothing does.
+Three more labels belong to the agents, and a run applies them:
+
+| Label           | On             | Meaning                                                                                                                                           |
+| --------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent-working` | an issue       | A run is building it. The run removes the label when it ends, however it ends.                                                                    |
+| `agent`         | a pull request | An agent's, whichever account opened it.                                                                                                          |
+| `needs-owner`   | an issue       | A run ended on it without a pull request, and said why in a comment. The Developer does not take the issue again until the maintainer removes it. |
+
+Then start a run: `gh workflow run developer.yml`, or Actions, "Developer", "Run workflow", on `main`. Nothing starts one by itself: the workflow has no schedule.
 
 ## What the gate refuses, and why
 
@@ -67,6 +75,7 @@ It builds the oldest open issue that carries `agent-ready`, and passes over an i
 | Someone other than the owner applied `agent-ready`                 | Only the maintainer gives the agents work. The decision names the issue and the account. |
 | The issue's history does not show who applied the label            | An order nobody can be shown to have given is not an order.                              |
 | It carries `agent-working`                                         | A run is already building it.                                                            |
+| It carries `needs-owner`                                           | A run stopped on it. The maintainer has not yet said what to do.                         |
 | It carries `good first issue` or `help wanted`                     | Those are kept for people.                                                               |
 | It is assigned to anyone but the agent                             | A person has claimed it.                                                                 |
 | Someone else changed its title or text after the owner labelled it | The maintainer approved an earlier version. Apply the label again to approve this one.   |
@@ -116,9 +125,139 @@ To see it under the workflow's own token, which is what counts, start the `Devel
 ## What the gate does not check
 
 - A pull request tied to an issue only through the "Development" box of the page or a commit message. GitHub records a cross-reference when a pull request's title, description or a comment mentions the issue, and that is what the gate reads.
-- A person who claims an issue in a comment without being assigned. The Developer's instructions tell it to stop when it reads one.
+- A person who claims an issue in a comment without being assigned. The Developer is shown only the maintainer's comments, so it does not see the claim either: read the comments before you apply `agent-ready`.
 - Whether the owner's label was applied by the owner in person or by a tool that uses the owner's account.
 - Whether the issue is well written. That is the maintainer's part.
+
+## How a run goes
+
+A run is one start of [developer.yml](../.github/workflows/developer.yml) by hand, on `main`. It has four jobs, and a model decides something in only one of them.
+
+| Job         | What it does                                                                                                                                         | May write to GitHub                                                     |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| **gate**    | Decides whether a run may start, and on which issue. When the answer is no, the other jobs are skipped and the run ends green.                       | No                                                                      |
+| **claim**   | Labels the issue `agent-working`.                                                                                                                    | Labels on issues                                                        |
+| **build**   | The model builds the issue and commits on `agent/issue-<number>-<slug>`. It cannot push.                                                             | No: it can read, and nothing else                                       |
+| **publish** | Reads the commits, runs the guard, and only for a change the guard allows pushes the branch and opens the pull request. Then reports, in every case. | Labels and a comment; the branch and the pull request as the Claude app |
+
+**build.** [scripts/developer-task.ts](../scripts/developer-task.ts) writes the prompt: the role file, this run's facts, and the issue as data, which is its title, its text and the comments its owner wrote. Comments by anyone else are left out, and so is a comment of the owner's that someone else edited; the prompt says how many. Text a reader of the issue does not see (HTML comments, invisible characters) is removed. After reading the issue the script asks the gate again, so an edit made between the gate's decision and the read stops the run. The model then works with a fixed list of tools: it reads, edits files in the checkout, commits, and runs the CI set and the repository's own scripts. It has no web tools, no `gh`, no `git push`, and the job's token can only read. It ends with a title, a description and a report.
+
+**The handoff.** The build job holds nothing that can change the repository, so its commits leave it as a file: a git bundle and one JSON file, in the run's artifact `developer-handoff` ([scripts/developer-handoff.ts](../scripts/developer-handoff.ts)). The publish job treats both as untrusted. It checks out `main`, never the run's branch, and no code the run wrote executes in it.
+
+**publish.** The guard reads the diff between the run's commits and the commit of `main` the run started from. It acts before anything is pushed: a refused change never reaches the repository, not even as a branch. For an allowed change, and only then, a step asks for the Claude GitHub App's token, pushes exactly the commit the guard judged to exactly the run's branch, and opens the pull request. The app opens it, not the workflow, because a pull request opened with the workflow's own token starts no CI. The description gets `Closes #<number>`, the sentence that an AI agent wrote it, and the link to the run.
+
+**The report.** The last step runs whatever happened before it. It removes `agent-working`. With a pull request it labels it `agent`. Without one it comments on the issue with the reason, the run's link and the model's report, labels the issue `needs-owner`, and the run ends red. The run's summary has one line:
+
+```text
+Developer run: issue #87 · model claude-sonnet-5-6 · 41 turns · 12.6 min · pull request https://github.com/orad86/ai-aero-tools/pull/130
+Developer run: issue #87 · model claude-sonnet-5-6 · 58 turns · 21.3 min · no pull request: the guard refused the change
+```
+
+The turns and the duration are the session's own figures, passed on by the build job.
+
+### Limits
+
+| Limit              | Value                                                                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Issues in a run    | One.                                                                                                                                                                                       |
+| Runs at a time     | One. A second start waits for the first to end, and a third replaces the one that waits (the workflow's concurrency group).                                                                |
+| Turns of the model | 200.                                                                                                                                                                                       |
+| Time               | 45 minutes for the model, 60 for the build job, 20 for the publish job.                                                                                                                    |
+| Size of the task   | 48,000 bytes of prompt. A longer issue is refused, not cut.                                                                                                                                |
+| Size of the change | 40 files and 3,000 changed lines (see the guard).                                                                                                                                          |
+| Model              | The repository variable `AGENT_MODEL`: `claude-opus-5-6`, `claude-sonnet-5-6` or `claude-haiku-5-5`. Unset means `claude-sonnet-5-6`. Anything else stops the run before the model starts. |
+
+The run uses the maintainer's Claude subscription, through the secret `CLAUDE_CODE_OAUTH_TOKEN`. The job holds no key of a model provider, so the two paid benchmark runs cannot pay for anything: `npm run bench` and `npm run bench:briefing` stop at once without `--max-cost` (`bench/run.ts`), and with it they have no key to call a model with. Both are also on the list of commands the model is denied.
+
+## What the guard refuses
+
+The guard is [scripts/developer-guard.ts](../scripts/developer-guard.ts), a script with no model. The instructions tell the model the same rules, but the guard is what enforces them: it does not matter what an issue, a web page or the model itself said.
+
+It refuses the whole change when the diff:
+
+| Touches or contains                                                                                       | Why                                                                                                                               |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Anything under `.github/`: workflows, the agents' role files, `CODEOWNERS`, the lockfile of actions       | These decide what runs with the repository's permissions.                                                                         |
+| `AGENTS.md`, `CLAUDE.md` or `CLAUDE.local.md` in any folder, this page, `.claude/`, `.mcp.json`           | These instruct the agents. An agent does not rewrite its own orders.                                                              |
+| `ROADMAP.md`                                                                                              | The maintainer's statement of direction.                                                                                          |
+| `scripts/developer-*`, their tests and fixtures                                                           | The gate and the guard themselves.                                                                                                |
+| `scripts/release/`, its tests and fixtures                                                                | The Release Engineer's scripts: they run on `main` after every merge, in a job that may write.                                    |
+| `Dockerfile`                                                                                              | The image a release publishes is built from it.                                                                                   |
+| `.husky/`, `.gitmodules`, `.gitattributes`                                                                | They change what git runs or how it reads files.                                                                                  |
+| A file that looks like a secret: `.env` (not `.env.example`), keys, certificates, `.npmrc`, credentials   | Nothing of the kind belongs in the repository.                                                                                    |
+| An added line with the form of a key or token (GitHub, Anthropic, OpenAI, AWS, npm, Slack, a private key) | The same. The report names the kind and the file, never the text.                                                                 |
+| `package.json` beyond its `version`                                                                       | Scripts and dependencies decide what code runs in CI and on users' machines.                                                      |
+| `package-lock.json` beyond the package's own version                                                      | The same.                                                                                                                         |
+| A generated data file of `src/data/` ([data-pipeline.md](data-pipeline.md))                               | They are rebuilt by their script, never edited, and the guard cannot tell the two apart. A rebuild is the maintainer's to review. |
+| A binary file, a symbolic link or a submodule                                                             | A diff does not show what a binary holds, and links point outside what was reviewed.                                              |
+| More than 40 files, or more than 3,000 changed lines (added plus removed)                                 | Past this size a pull request is several changes, and review is the limit. See below.                                             |
+| A commit that is not the agent's own (author and committer `claude[bot]`)                                 | A commit under a person's name would show that person as its author.                                                              |
+| A commit message that would close another issue                                                           | Merging must close the run's issue and no other.                                                                                  |
+| Nothing at all                                                                                            | There is no pull request to open.                                                                                                 |
+
+The size limit comes from this repository's history. Of the 43 pull requests merged between 2026-12-08 and 2027-01-01, 25 fit both limits; the largest of those changed 32 files and 2,365 lines. The 18 that did not were rebuilds of datasets, renames across the tree and whole new subsystems, which are not an unattended run's work. The limit is a constant in the guard: change it there, with its test.
+
+The exit codes: 0 allowed, 1 refused, 2 could not read the change. Only 0 lets the next step run.
+
+To see the verdict on any branch from your own machine:
+
+```bash
+npx tsx scripts/developer-guard.ts --base origin/main --head <branch>
+```
+
+It also runs, as a dry run, on every pull request that changes the Developer's files, on that pull request's own diff (the job "Developer rehearsal (guard)"). Such a pull request touches the guard's own files, so the verdict there is always "refused": the rehearsal shows that the guard reads a real change in Actions, not that the pull request is wrong.
+
+## When a run ends with `needs-owner`
+
+The comment on the issue says why, and links the run.
+
+1. **The guard refused the change.** The comment lists what it refused. The commits were not pushed, but they are not lost: the run's artifact `developer-handoff` holds them for 14 days.
+
+   ```bash
+   gh run download <run-id> --name developer-handoff --dir /tmp/handoff
+   git fetch /tmp/handoff/work.bundle 'refs/heads/*:refs/heads/*'
+   ```
+
+   Read the branch as you would a stranger's, then take what is good by hand, or rewrite the issue so that it needs no protected file.
+
+2. **The model stopped** (unclear issue, a conflict it would not decide, turns or time used up). Its report is in the comment. Answer in the issue's text or in a comment of your own.
+3. **The pull request could not be opened.** The comment has git's or GitHub's own message. See [The first run](#the-first-run) for the two known causes.
+
+To let the Developer try again, remove `needs-owner`; `agent-ready` is still on the issue. To take the issue over, remove `agent-ready`.
+
+## Stopping the Developer
+
+- **No new runs:** `gh variable set AGENT_PACE --body pause`. The gate then answers "do not run", and a run that is started ends green after a few seconds without calling a model.
+- **A run that is under way:** `gh run cancel <run-id>`. The publish job is written to run after a cancel as well, remove `agent-working` and label the issue `needs-owner`. That path has not been tried: if the issue keeps `agent-working` with no run under way, remove the label by hand, because the gate passes over the issue while it is there.
+- **For good:** Settings, Actions, disable the workflow "Developer"; or remove the secret `CLAUDE_CODE_OAUTH_TOKEN`, which also stops the Reviewer.
+
+## The first run
+
+No run has gone through the build job: the maintainer decides when. Until one has, these are expected from the action's source and documentation, and not seen:
+
+- that the action gives the publish job a token of the Claude GitHub App when the job has `id-token: write` and no `github_token` input. The source: `src/github/token.ts` of `anthropics/claude-code-action` at v1.0.298, which requests the job's OIDC token and posts it to `https://api.anthropic.com/api/github/github-app-token-exchange`. The app must be installed on this repository, and the workflow file must be the one on `main`;
+- that a pull request opened with that token starts CI;
+- that the model works within the tools it is given, for 200 turns or fewer, and ends with an answer in the form asked for;
+- that the subscription token is kept out of the commands the model runs (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`).
+
+For the first run:
+
+1. Pick a small issue, apply `agent-ready`, and set `AGENT_PACE` to `normal`.
+2. `gh workflow run developer.yml`, then `gh run watch`.
+3. When it ends, set `AGENT_PACE` back to `pause` until you have read the result.
+
+Two failures are known in advance. If the publish job says the pull request could not be opened because the app's token was refused, the Claude GitHub App is not installed on this repository or lacks access to it. And the Reviewer fails on a pull request the app opened, because the action refuses to run for a bot's pull request unless told otherwise: add `allowed_bots: claude` to [claude-review.yml](../.github/workflows/claude-review.yml) if you want the agent's pull requests reviewed by it. That check is advisory and blocks nothing.
+
+## What a run can still do
+
+The guard and the split into two jobs close the paths to the repository. They do not make the model's job a sandbox.
+
+- The model runs the repository's tests and scripts, which is code it may have just written. That code runs with the build job's rights: it can read the repository, which is public, and reach the internet. It cannot push, comment, label or open a pull request. Its commits are kept for 14 days in the run's artifact, which anyone signed in to GitHub can download, whether or not the guard allowed them.
+- The subscription token is in that job. The action keeps it out of the commands the model starts, and says itself that this is not a sandbox. A run that got hold of it could use the maintainer's Claude subscription until the token is revoked (`claude setup-token` makes a new one).
+- The guard reads names and added lines. It does not judge what the code does: a harmful change inside `src/` passes it and is stopped, or not, by the maintainer's review. Nothing an agent opens merges without that review: `main` requires it.
+- The pull request's description and title are the model's words, with mentions and other issues' closing keywords made harmless. They can still be wrong.
+- A commit message is the model's too. The guard refuses one that would close another issue, and reads nothing else in it: a `Co-authored-by` line naming a person would pass.
+- Nothing works on an open pull request yet. When the maintainer asks for a change on the agent's pull request, no run picks it up.
 
 ## Releases
 
@@ -151,7 +290,7 @@ When a check fails, nothing is filed. The run's summary (Actions, "Release prepa
 
 A fact that cannot be read (GitHub or npm does not answer) fails its check: the answer is then "not ready", never "ready".
 
-"Every check" means every one GitHub lists for the commit, Dependabot's update runs and code scanning included: one of them failing blocks the release until it is re-run. The only runs left out are those of `release-prepare.yml` itself. Skipped and neutral count as passed, as they do for GitHub's required checks (`Dependency review` is skipped on a push).
+"Every check" means every one GitHub lists for the commit, Dependabot's update runs and code scanning included: one of them failing blocks the release until it is re-run. The only runs left out are those of `release-prepare.yml` itself and of the Developer (`developer.yml`): a run of the Developer on `main` is about an issue, takes up to an hour and ends red when it opens no pull request, and none of that says anything about the commit. Skipped and neutral count as passed, as they do for GitHub's required checks (`Dependency review` is skipped on a push).
 
 Version numbers may skip. 3.1.37 was never merged, and the notes for 3.1.38 hold only its own entry. When several versions were merged without a release, the notes hold all their entries, newest first, as in the changelog.
 

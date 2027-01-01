@@ -1,0 +1,27 @@
+[
+  {
+    "type": "system",
+    "subtype": "init",
+    "message": "Claude Code initialized",
+    "model": "claude-sonnet-5-5"
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 34003,
+    "num_turns": 8,
+    "total_cost_usd": 0.1960089,
+    "permission_denials_count": 0,
+    "modelUsage": {
+      "claude-haiku-5-5": {
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000
+      },
+      "claude-sonnet-5-5": {
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000
+      }
+    }
+  }
+]

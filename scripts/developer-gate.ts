@@ -24,6 +24,8 @@ export const DEFAULTS = {
   agentLogins: ["claude[bot]"] as readonly string[],
   readyLabel: "agent-ready",
   workingLabel: "agent-working",
+  /** A run stopped on the issue and the owner has not answered: the agent does not take it again. */
+  needsOwnerLabel: "needs-owner",
   /** A pull request with this label counts as the agent's, whoever opened it. */
   agentPrLabel: "agent",
   /** Issues kept for people: the agent never takes one, whatever else it is labelled. */
@@ -242,6 +244,9 @@ function refusal(
   }
   if (hasLabel(issue, DEFAULTS.workingLabel)) {
     return `it carries ${DEFAULTS.workingLabel}: a run is already building it`;
+  }
+  if (hasLabel(issue, DEFAULTS.needsOwnerLabel)) {
+    return `it carries ${DEFAULTS.needsOwnerLabel}: a run stopped on it, and the owner removes the label to let the agent try again`;
   }
   const reserved = DEFAULTS.reservedLabels.find((name) => hasLabel(issue, name));
   if (reserved) return `it carries "${reserved}", which is kept for people`;
