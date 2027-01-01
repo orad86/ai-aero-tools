@@ -68,7 +68,7 @@ export const DATASETS: Record<DatasetId, DatasetMeta> = {
     source:
       "OurAirports airports.csv, the airports with an ICAO code (https://ourairports.com/data/); scripts/build-airports.ts",
     license: "Public domain",
-    builtAt: "2027-01-01T00:36:03.807Z",
+    builtAt: "2027-01-01T11:16:56.390Z",
     followsAirac: false,
     frozen: false,
   },

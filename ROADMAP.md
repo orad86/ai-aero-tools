@@ -17,7 +17,7 @@ The parts already connect: `generate_flight_briefing` builds the whole briefing 
 | Step                        | Today                                                                                                                                                    | What is missing                                                              |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | **1. Route**                | Airway routes on every continent, North Atlantic tracks, countries to avoid                                                                              | Current data. The main airway snapshot is from May 2026 and can't be updated |
-| **2. Airports and runways** | Position, runways and frequencies                                                                                                                        | Runway lengths for the 1,508 airports added in January 2027                  |
+| **2. Airports and runways** | Position, runways and frequencies                                                                                                                        | Runway lengths for the 1,525 airports added in January 2027                  |
 | **3. Weather**              | METAR, TAF, forecast winds, SIGMETs, icing, significant weather charts; how far day-ahead wind forecasts have been off at an airport                     | How reliable ceiling and visibility forecasts have been                      |
 | **4. NOTAMs**               | Worldwide, with a key; sorted by importance and filtered to one flight                                                                                   | The same filter in the briefing document                                     |
 | **5. Aircraft performance** | Unless you give your own figures: a typical cruise fuel flow for many types, and the same 1,500 ft/min climb for all of them                             | Climb, cruise and descent figures from the manual                            |
@@ -57,7 +57,7 @@ Fuel, time, runway and loading all depend on the aircraft. Today most figures ar
 
 In December 2026 we tested 435 airport pairs in 11 regions. 12 had no airway route, and 102 came out more than 25% longer than the direct distance. Helsinki to Stockholm gave 1,601 NM instead of 215. The tool warns about such routes; the fix is better data.
 
-Working today: the bundled airports are rebuilt from [OurAirports](https://ourairports.com/data/) (public domain) by a script (`scripts/build-airports.ts`): 10,898 airports, 1,508 more than before.
+Working today: the bundled airports are rebuilt from [OurAirports](https://ourairports.com/data/) (public domain) by a script (`scripts/build-airports.ts`): 10,892 airports, 1,502 more than before.
 
 Next:
 

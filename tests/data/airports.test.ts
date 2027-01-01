@@ -3,7 +3,15 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { buildAirports, parseCsv, render, report, type Row } from "../../scripts/build-airports";
+import {
+  buildAirports,
+  EXCLUDED_CODES,
+  parseCsv,
+  render,
+  report,
+  withBuiltAt,
+  type Row,
+} from "../../scripts/build-airports";
 import {
   AIRPORTS_BUILT_AT,
   COMPLETE_AIRPORT_DATABASE,
@@ -17,7 +25,7 @@ import {
 } from "../../src/tools/airspace/shared/airport-lookup";
 import { distanceNm } from "../../src/utils/geodesy";
 
-// The header and 12 rows of OurAirports' airports.csv as downloaded on 2027-01-01, copied with grep.
+// The header and 13 rows of OurAirports' airports.csv as downloaded on 2027-01-01, copied with grep.
 const SAMPLE = readFileSync(join(__dirname, "../fixtures/ourairports-airports-sample.csv"), "utf8");
 const rows = parseCsv(SAMPLE);
 
@@ -46,7 +54,7 @@ const SMALL_SAMPLE = { maxLostShare: 1 };
 
 describe("parseCsv (OurAirports airports.csv)", () => {
   it("reads quoted cells with a comma or a doubled quote", () => {
-    expect(rows).toHaveLength(12);
+    expect(rows).toHaveLength(13);
     expect(row("03OI").name).toBe("Cleveland Clinic, Marymount Hospital Heliport");
     expect(row("LGKF").name).toBe('Kefalonia International Airport "Anna Pollatou"');
   });
@@ -98,7 +106,7 @@ describe("buildAirports", () => {
       expect(codes(build.airports)).not.toContain(ident);
     expect(build.kinds.closed).toEqual({ rows: 1, withIcaoCode: 0, listed: 0 });
     expect(build.kinds.heliport).toEqual({ rows: 2, withIcaoCode: 0, listed: 0 });
-    expect(build.kinds.large_airport).toEqual({ rows: 3, withIcaoCode: 3, listed: 3 });
+    expect(build.kinds.large_airport).toEqual({ rows: 4, withIcaoCode: 4, listed: 3 });
   });
 
   it("leaves out a closed airport even when its row still has an ICAO code", () => {
@@ -108,13 +116,36 @@ describe("buildAirports", () => {
     expect(build.kinds.closed).toEqual({ rows: 2, withIcaoCode: 1, listed: 0 });
   });
 
+  it("never lists a code the script excludes (XXXX, OurAirports' North Pole entry)", () => {
+    expect(row("GL-0021").icao_code).toBe("XXXX");
+    expect(row("GL-0021").type).toBe("large_airport");
+    expect(EXCLUDED_CODES.has("XXXX")).toBe(true);
+    const build = buildAirports(rows, []);
+    expect(codes(build.airports)).not.toContain("XXXX");
+    expect(build.skipped).toEqual(["XXXX: excluded by the script"]);
+  });
+
   describe("with a previous build", () => {
     const gone: Airport = { ...before("LLBG"), icao: "QQQQ", name: "No longer in OurAirports" };
-    const previous = [before("KPBI"), before("UESK"), before("CYJT"), before("LLBG"), gone];
+    const northPole: Airport = { ...before("GL-0021"), icao: "XXXX" };
+    const previous = [
+      before("KPBI"),
+      before("UESK"),
+      before("CYJT"),
+      before("LLBG"),
+      gone,
+      northPole,
+    ];
 
-    it("keeps every code the previous build had", () => {
+    it("keeps every code the previous build had, except the closed, removed and excluded ones", () => {
       const build = buildAirports(rows, previous, SMALL_SAMPLE);
-      for (const airport of previous) expect(codes(build.airports)).toContain(airport.icao);
+      const droppedCodes = ["CYJT", "QQQQ", "XXXX"];
+      for (const airport of previous) {
+        if (droppedCodes.includes(airport.icao))
+          expect(codes(build.airports)).not.toContain(airport.icao);
+        else expect(codes(build.airports)).toContain(airport.icao);
+      }
+      expect(build.dropped.map((entry) => entry.icao)).toEqual(droppedCodes);
       expect(build.added).toEqual(["CYHC", "FAAR", "FACC", "KDJT", "LGKF", "LLHZ"]);
     });
 
@@ -131,30 +162,23 @@ describe("buildAirports", () => {
       expect(build.remarks.KPBI).toMatch(/lists this airport as KDJT/);
     });
 
-    it("keeps a closed or removed airport as the previous build had it, and says so", () => {
+    it("drops a closed, removed or excluded airport, and says why", () => {
       const build = buildAirports(rows, previous, SMALL_SAMPLE);
-      expect(build.unlisted).toEqual([
-        { icao: "CYJT", reason: "closed", kept: true },
-        { icao: "QQQQ", reason: "not in OurAirports", kept: true },
+      expect(build.dropped).toEqual([
+        { icao: "CYJT", reason: "closed" },
+        { icao: "QQQQ", reason: "not in OurAirports" },
+        { icao: "XXXX", reason: "excluded by the script" },
       ]);
-      expect(build.airports.find((airport) => airport.icao === "CYJT")).toEqual(before("CYJT"));
-      expect(build.remarks.CYJT).toMatch(/marks it closed/);
-      expect(report(build, previous.length)).toMatch(/CYJT \(closed, kept\)/);
-    });
-
-    it("drops the closed and removed airports with dropUnlisted, and keeps the rest", () => {
-      const build = buildAirports(rows, previous, { ...SMALL_SAMPLE, dropUnlisted: true });
-      expect(codes(build.airports)).not.toContain("CYJT");
-      expect(codes(build.airports)).not.toContain("QQQQ");
-      expect(codes(build.airports)).toEqual(expect.arrayContaining(["KPBI", "UESK", "LLBG"]));
-      expect(build.unlisted.every((entry) => !entry.kept)).toBe(true);
+      expect(build.remarks.CYJT).toBeUndefined();
+      expect(report(build, previous.length)).toMatch(/dropped \(3\): CYJT \(closed\)/);
     });
 
     it("does not take an identifier at another place for the same airport", () => {
       const elsewhere = before("UESK", { lat: Number(row("LLBG").latitude_deg) });
       const build = buildAirports(rows, [elsewhere], SMALL_SAMPLE);
       expect(build.former).toEqual([]);
-      expect(build.airports.find((airport) => airport.icao === "UESK")).toEqual(elsewhere);
+      expect(build.dropped).toEqual([{ icao: "UESK", reason: "not in OurAirports" }]);
+      expect(codes(build.airports)).not.toContain("UESK");
     });
 
     it("reports an airport that moved", () => {
@@ -164,7 +188,7 @@ describe("buildAirports", () => {
     });
 
     it("refuses a file that lost more than 2 % of the previous build's codes", () => {
-      expect(() => buildAirports(rows, previous)).toThrow(/4 of the 5 airports .* cut short/);
+      expect(() => buildAirports(rows, previous)).toThrow(/5 of the 6 airports .* cut short/);
     });
   });
 
@@ -178,19 +202,39 @@ describe("buildAirports", () => {
     );
     const build = buildAirports(noPosition, []);
     expect(codes(build.airports)).not.toContain("LLHZ");
-    expect(build.skipped).toEqual(["LLHZ: no usable position"]);
+    expect(build.skipped).toEqual(["XXXX: excluded by the script", "LLHZ: no usable position"]);
   });
 });
 
 describe("render", () => {
   it("writes every airport on its own line, and the array reads back unchanged", () => {
-    const build = buildAirports(rows, [before("CYJT")], SMALL_SAMPLE);
+    const build = buildAirports(rows, [before("KPBI"), before("CYJT")], SMALL_SAMPLE);
     const text = render(build, { fetchedAt: "2027-01-01T00:00:00.000Z", lastModified: null });
     expect(text).toContain("// Total airports: 8\n");
     expect(text).toContain('export const AIRPORTS_BUILT_AT = "2027-01-01T00:00:00.000Z";');
-    expect(text).toMatch(/icao: "CYJT".*\/\/ kept from the previous build/);
+    expect(text).toMatch(
+      /icao: "KPBI".*\/\/ former ICAO code: OurAirports lists this airport as KDJT/,
+    );
+    expect(text).not.toContain("CYJT");
     const literal = /COMPLETE_AIRPORT_DATABASE: Airport\[\] = (\[[\s\S]*\]);/.exec(text)?.[1];
     expect(new Function(`return ${literal ?? ""}`)()).toEqual(build.airports);
+  });
+});
+
+describe("withBuiltAt", () => {
+  const dataMeta = readFileSync(join(__dirname, "../../src/data/data-meta.ts"), "utf8");
+
+  it("sets the build date of the airports record in data-meta.ts, and nothing else", () => {
+    const changed = withBuiltAt(dataMeta, "2031-02-03T04:05:06.000Z");
+    expect(changed).toMatch(/airports: \{[^}]*builtAt: "2031-02-03T04:05:06.000Z"/);
+    expect(changed.split("2031-02-03T04:05:06.000Z")).toHaveLength(2);
+    expect(withBuiltAt(changed, DATASETS.airports.builtAt)).toBe(dataMeta);
+  });
+
+  it("refuses a data-meta.ts without an airports record", () => {
+    expect(() => withBuiltAt(dataMeta.replace("  airports: {", "  airfields: {"), "x")).toThrow(
+      /no "airports" record/,
+    );
   });
 });
 
@@ -210,6 +254,12 @@ describe("the bundled airports", () => {
     await expect(requireBundledAirport("ZZZZ", "search by position")).rejects.toThrow(
       /ZZZZ is not in the bundled airport database.*search by position/,
     );
+  });
+
+  it("does not list a closed airport (CYJT) or OurAirports' North Pole entry (XXXX)", async () => {
+    expect(row("CYJT").type).toBe("closed");
+    expect(await findBundledAirport("CYJT")).toBeUndefined();
+    expect(await findBundledAirport("XXXX")).toBeUndefined();
   });
 
   it("finds an airport that has an ICAO code and no IATA code", async () => {

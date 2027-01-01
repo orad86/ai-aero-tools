@@ -2,18 +2,18 @@
 //
 //   npx tsx scripts/build-airports.ts                   downloads the file and rebuilds
 //   npx tsx scripts/build-airports.ts --csv <file>      rebuilds from a copy already downloaded
-//   npx tsx scripts/build-airports.ts --drop-unlisted   also leaves out what OurAirports has closed or removed
 //
-// Listed: every row with an ICAO code (`icao_code`) whose type is not "closed", under that code.
-// The tools look airports up by ICAO code, so a row without one is left out.
+// Listed: every row with an ICAO code (`icao_code`) whose type is not "closed", under that code,
+// except the codes in EXCLUDED_CODES. The tools look airports up by ICAO code, so a row without one
+// is left out.
 //
 // A code the previous build had is not dropped silently:
 // - former: OurAirports still has an open airport under that identifier (`ident`) at the same place,
 //   but has withdrawn or changed its ICAO code. Kept under the old code with today's data.
-// - unlisted: OurAirports marks it closed, or no longer has it. Kept as the previous build had it,
-//   or left out with --drop-unlisted.
+// - dropped: OurAirports marks it closed, or no longer has it. Left out, and reported: a closed
+//   airport must not be offered as an open one.
 //
-// Then set `builtAt` of `airports` in src/data/data-meta.ts to the date the script prints.
+// It also sets `builtAt` of `airports` in src/data/data-meta.ts to the date fetched.
 
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -23,6 +23,7 @@ import { distanceNm } from "../src/utils/geodesy";
 
 export const SOURCE_URL = "https://davidmegginson.github.io/ourairports-data/airports.csv";
 const OUTPUT = resolve(__dirname, "../src/data/airports.ts");
+const DATA_META = resolve(__dirname, "../src/data/data-meta.ts");
 
 const COLUMNS = [
   "ident",
@@ -33,6 +34,13 @@ const COLUMNS = [
   "scheduled_service",
   "icao_code",
 ] as const;
+
+/**
+ * ICAO codes of OurAirports that are never listed. XXXX: OurAirports gives it to "North Pole Santa
+ * Airport" at 90°N, a joke entry typed as a large airport with scheduled service. It is not an ICAO
+ * location indicator, and find_nearby_airports would offer it as a real airport.
+ */
+export const EXCLUDED_CODES: ReadonlySet<string> = new Set(["XXXX"]);
 
 /** The build stops when more of the previous build's codes than this are no longer listed. */
 export const MAX_LOST_SHARE = 0.02;
@@ -96,15 +104,15 @@ export interface Build {
   added: string[];
   /** Codes kept for an open airport whose ICAO code OurAirports withdrew (`listedAs` null) or changed. */
   former: { icao: string; listedAs: string | null }[];
-  /** Codes of the previous build that OurAirports marks closed or no longer has. */
-  unlisted: { icao: string; reason: "closed" | "not in OurAirports"; kept: boolean }[];
-  /** Rows with an ICAO code that could not be used, with the reason. */
+  /** Codes of the previous build left out: closed or gone in OurAirports, or in EXCLUDED_CODES. */
+  dropped: { icao: string; reason: "closed" | "not in OurAirports" | "excluded by the script" }[];
+  /** Rows with an ICAO code that were not listed, with the reason. */
   skipped: string[];
   /** Listed airports more than MOVED_NM from their place in the previous build. */
   moved: { icao: string; nm: number }[];
   /** Per OurAirports type: rows in the file, rows with an ICAO code, rows listed. */
   kinds: Record<string, { rows: number; withIcaoCode: number; listed: number }>;
-  /** Comment for the line of a former or unlisted code. */
+  /** Comment for the line of a former code. */
   remarks: Record<string, string>;
 }
 
@@ -140,9 +148,9 @@ const place = (airport: Airport) => ({ latitude: airport.lat, longitude: airport
 export function buildAirports(
   rows: readonly Row[],
   previous: readonly Airport[],
-  options: { dropUnlisted?: boolean; maxLostShare?: number } = {},
+  options: { maxLostShare?: number } = {},
 ): Build {
-  const { dropUnlisted = false, maxLostShare = MAX_LOST_SHARE } = options;
+  const { maxLostShare = MAX_LOST_SHARE } = options;
   const byCode = new Map<string, Airport>();
   const byIdent = new Map<string, Row>();
   const skipped: string[] = [];
@@ -155,7 +163,9 @@ export function buildAirports(
     if (icao === "") continue;
     kind.withIcaoCode += 1;
     if (row.type === "closed") continue;
-    const airport = toAirport(row, icao);
+    const airport = EXCLUDED_CODES.has(icao)
+      ? `${icao}: excluded by the script`
+      : toAirport(row, icao);
     if (typeof airport === "string") skipped.push(airport);
     else if (byCode.has(icao)) throw new Error(`Two OurAirports rows have the ICAO code ${icao}`);
     else {
@@ -181,9 +191,13 @@ export function buildAirports(
     .sort((first, second) => second.nm - first.nm);
 
   const former: Build["former"] = [];
-  const unlisted: Build["unlisted"] = [];
+  const dropped: Build["dropped"] = [];
   const remarks: Build["remarks"] = {};
   for (const before of lost) {
+    if (EXCLUDED_CODES.has(before.icao)) {
+      dropped.push({ icao: before.icao, reason: "excluded by the script" });
+      continue;
+    }
     const row = byIdent.get(before.icao);
     const current = row && row.type !== "closed" ? toAirport(row, before.icao) : "no open row";
     if (
@@ -198,19 +212,15 @@ export function buildAirports(
         : "former ICAO code: OurAirports lists this airport without one";
       continue;
     }
-    const reason = row?.type === "closed" ? "closed" : "not in OurAirports";
-    unlisted.push({ icao: before.icao, reason, kept: !dropUnlisted });
-    if (dropUnlisted) continue;
-    byCode.set(before.icao, before);
-    remarks[before.icao] =
-      reason === "closed"
-        ? "kept from the previous build: OurAirports marks it closed"
-        : "kept from the previous build: OurAirports no longer has this code";
+    dropped.push({
+      icao: before.icao,
+      reason: row?.type === "closed" ? "closed" : "not in OurAirports",
+    });
   }
   const airports = [...byCode.values()].sort((first, second) =>
     first.icao < second.icao ? -1 : 1,
   );
-  return { airports, listed, added, former, unlisted, skipped, moved, kinds, remarks };
+  return { airports, listed, added, former, dropped, skipped, moved, kinds, remarks };
 }
 
 export interface Fetched {
@@ -222,7 +232,6 @@ export interface Fetched {
 
 /** The text of src/data/airports.ts. */
 export function render(build: Build, { fetchedAt, lastModified }: Fetched): string {
-  const kept = build.unlisted.filter((entry) => entry.kept).length;
   const lines = build.airports.map((airport) => {
     const remark = build.remarks[airport.icao];
     const record = `{ icao: ${JSON.stringify(airport.icao)}, name: ${JSON.stringify(airport.name)}, lat: ${String(airport.lat)}, lon: ${String(airport.lon)}, type: ${JSON.stringify(airport.type)}, scheduled_service: ${JSON.stringify(airport.scheduled_service)} },`;
@@ -233,8 +242,7 @@ export function render(build: Build, { fetchedAt, lastModified }: Fetched): stri
 // Fetched: ${fetchedAt}${lastModified ? ` (the file's Last-Modified: ${lastModified})` : ""}
 // Total airports: ${String(build.airports.length)}
 //   ${String(build.listed)} listed by OurAirports with an ICAO code (closed airports left out);
-//   ${String(build.former.length)} under a former ICAO code: still open in OurAirports, which has withdrawn or changed the code;
-//   ${String(kept)} kept from the previous build: OurAirports marks them closed or no longer has them.
+//   ${String(build.former.length)} under a former ICAO code: still open in OurAirports, which has withdrawn or changed the code.
 
 export interface Airport {
   icao: string;
@@ -253,6 +261,19 @@ ${lines.join("\n")}
 `;
 }
 
+/** The text of src/data/data-meta.ts with `builtAt` of its `airports` record set. */
+export function withBuiltAt(dataMeta: string, builtAt: string): string {
+  const record = /(\n {2}airports: \{[^}]*?builtAt: ")[^"]*(")/;
+  if (!record.test(dataMeta))
+    throw new Error(
+      'src/data/data-meta.ts has no "airports" record with a builtAt: nothing was written',
+    );
+  return dataMeta.replace(
+    record,
+    (_match, start: string, end: string) => `${start}${builtAt}${end}`,
+  );
+}
+
 /** What the build did, for the terminal and the pull request. */
 export function report(build: Build, previousCount: number): string {
   const kinds = Object.entries(build.kinds)
@@ -261,9 +282,7 @@ export function report(build: Build, previousCount: number): string {
       ([type, count]) =>
         `  ${type.padEnd(16)}${String(count.rows).padStart(7)}${String(count.withIcaoCode).padStart(16)}${String(count.listed).padStart(8)}`,
     );
-  const unlisted = build.unlisted.map(
-    (entry) => `${entry.icao} (${entry.reason}, ${entry.kept ? "kept" : "dropped"})`,
-  );
+  const dropped = build.dropped.map((entry) => `${entry.icao} (${entry.reason})`);
   const list = (items: string[]) => (items.length > 0 ? items.join(", ") : "none");
   return [
     `  ${"type".padEnd(16)}${"rows".padStart(7)}${"with ICAO code".padStart(16)}${"listed".padStart(8)}`,
@@ -271,7 +290,7 @@ export function report(build: Build, previousCount: number): string {
     `Previous build: ${String(previousCount)} airports. This build: ${String(build.airports.length)}.`,
     `Listed by OurAirports: ${String(build.listed)}. New codes: ${String(build.added.length)}.`,
     `Former codes kept (${String(build.former.length)}): ${list(build.former.map((entry) => `${entry.icao} (${entry.listedAs ? `now ${entry.listedAs}` : "code withdrawn"})`))}`,
-    `Closed or removed in OurAirports (${String(build.unlisted.length)}): ${list(unlisted)}`,
+    `Codes of the previous build dropped (${String(build.dropped.length)}): ${list(dropped)}`,
     `Rows with an ICAO code left out (${String(build.skipped.length)}): ${list(build.skipped)}`,
     `Moved more than ${String(MOVED_NM)} NM (${String(build.moved.length)}): ${list(build.moved.map((entry) => `${entry.icao} ${String(entry.nm)} NM`))}`,
   ].join("\n");
@@ -303,13 +322,13 @@ async function main(): Promise<void> {
   if (csvAt >= 0 && !path) throw new Error("--csv needs the path of an airports.csv file");
   const source = path ? localCopy(path) : await download();
   const previous = (await import("../src/data/airports")).COMPLETE_AIRPORT_DATABASE;
-  const build = buildAirports(parseCsv(source.text), previous, {
-    dropUnlisted: process.argv.includes("--drop-unlisted"),
-  });
+  const build = buildAirports(parseCsv(source.text), previous);
+  const dataMeta = withBuiltAt(readFileSync(DATA_META, "utf8"), source.fetchedAt);
   writeFileSync(OUTPUT, render(build, source));
+  writeFileSync(DATA_META, dataMeta);
   console.log(report(build, previous.length));
   console.log(
-    `Wrote ${OUTPUT}. Now set builtAt of "airports" in src/data/data-meta.ts to ${source.fetchedAt}`,
+    `Wrote ${OUTPUT} and set builtAt of "airports" in ${DATA_META} to ${source.fetchedAt}`,
   );
 }
 
