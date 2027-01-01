@@ -181,6 +181,8 @@ It refuses the whole change when the diff:
 | `AGENTS.md`, `CLAUDE.md` or `CLAUDE.local.md` in any folder, this page, `.claude/`, `.mcp.json`           | These instruct the agents. An agent does not rewrite its own orders.                                                              |
 | `ROADMAP.md`                                                                                              | The maintainer's statement of direction.                                                                                          |
 | `scripts/developer-*`, their tests and fixtures                                                           | The gate and the guard themselves.                                                                                                |
+| `scripts/release/`, its tests and fixtures                                                                | The Release Engineer's scripts: they run on `main` after every merge, in a job that may write.                                    |
+| `Dockerfile`                                                                                              | The image a release publishes is built from it.                                                                                   |
 | `.husky/`, `.gitmodules`, `.gitattributes`                                                                | They change what git runs or how it reads files.                                                                                  |
 | A file that looks like a secret: `.env` (not `.env.example`), keys, certificates, `.npmrc`, credentials   | Nothing of the kind belongs in the repository.                                                                                    |
 | An added line with the form of a key or token (GitHub, Anthropic, OpenAI, AWS, npm, Slack, a private key) | The same. The report names the kind and the file, never the text.                                                                 |
@@ -250,7 +252,7 @@ Two failures are known in advance. If the publish job says the pull request coul
 
 The guard and the split into two jobs close the paths to the repository. They do not make the model's job a sandbox.
 
-- The model runs the repository's tests and scripts, which is code it may have just written. That code runs with the build job's rights: it can read the repository, which is public, and reach the internet. It cannot push, comment, label or open a pull request.
+- The model runs the repository's tests and scripts, which is code it may have just written. That code runs with the build job's rights: it can read the repository, which is public, and reach the internet. It cannot push, comment, label or open a pull request. Its commits are kept for 14 days in the run's artifact, which anyone signed in to GitHub can download, whether or not the guard allowed them.
 - The subscription token is in that job. The action keeps it out of the commands the model starts, and says itself that this is not a sandbox. A run that got hold of it could use the maintainer's Claude subscription until the token is revoked (`claude setup-token` makes a new one).
 - The guard reads names and added lines. It does not judge what the code does: a harmful change inside `src/` passes it and is stopped, or not, by the maintainer's review. Nothing an agent opens merges without that review: `main` requires it.
 - The pull request's description and title are the model's words, with mentions and other issues' closing keywords made harmless. They can still be wrong.

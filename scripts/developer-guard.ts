@@ -144,6 +144,11 @@ export function protectedPath(path: string): string | null {
   ) {
     return "it is the agent's own gate or guard, or a test of one";
   }
+  // release-prepare.yml runs these on every push to main, in a job that may write.
+  if (/^(scripts|tests|tests\/fixtures)\/release\//.test(lower)) {
+    return "it is the release's own gate, which runs on main with write access, or a test of it";
+  }
+  if (lower === "dockerfile") return "the image a release publishes is built from it";
   return null;
 }
 

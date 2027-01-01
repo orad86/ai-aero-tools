@@ -74,8 +74,10 @@ describe("protectedPath", () => {
       [
         "AGENTS.md",
         "CLAUDE.md",
+        "Dockerfile",
         "ROADMAP.md",
         "docs/agents.md",
+        ...TRACKED.filter((path) => /^(scripts|tests|tests\/fixtures)\/release\//.test(path)),
         ...TRACKED.filter((path) => /^(scripts|tests\/scripts)\/developer-/.test(path)),
         ...TRACKED.filter((path) => /^tests\/fixtures\/developer-[^/]+\//.test(path)),
       ].sort(),
@@ -102,6 +104,11 @@ describe("protectedPath", () => {
     "scripts/developer-new.ts",
     "tests/scripts/developer-gate.test.ts",
     "tests/fixtures/developer-gate/pulls-open.json",
+    "scripts/release/evaluate.ts",
+    "scripts/release/new-step.ts",
+    "tests/release/evaluate.test.ts",
+    "tests/fixtures/release/package.json",
+    "Dockerfile",
   ])("protects %s", (path) => {
     expect(protectedPath(path)).not.toBeNull();
   });
@@ -113,6 +120,10 @@ describe("protectedPath", () => {
     "github/workflows/ci.yml",
     "scripts/build-airports.ts",
     "scripts/developers.ts",
+    "scripts/release.ts",
+    "src/release/notes.ts",
+    "docs/release/Dockerfile",
+    "docker-compose.yml",
     "tests/scripts/release.test.ts",
     "README.md",
     "CHANGELOG.md",
