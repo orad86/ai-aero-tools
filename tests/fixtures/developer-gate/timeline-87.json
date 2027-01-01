@@ -1,0 +1,74 @@
+[
+  {
+    "event": "labeled",
+    "created_at": "2026-12-29T21:19:26Z",
+    "actor": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "label": {
+      "name": "help wanted"
+    }
+  },
+  {
+    "event": "labeled",
+    "created_at": "2026-12-29T21:19:26Z",
+    "actor": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "label": {
+      "name": "good first issue"
+    }
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2026-12-29T21:21:21Z",
+    "actor": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "source": {
+      "type": "issue",
+      "issue": {
+        "number": 89,
+        "state": "closed",
+        "repository": {
+          "full_name": "orad86/ai-aero-tools"
+        },
+        "pull_request": {
+          "url": "https://api.github.com/repos/orad86/ai-aero-tools/pulls/89"
+        }
+      }
+    }
+  },
+  {
+    "event": "commented",
+    "created_at": "2026-12-29T22:16:49Z",
+    "actor": {
+      "login": "drex11137-bot",
+      "type": "User"
+    }
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2026-12-29T22:24:45Z",
+    "actor": {
+      "login": "drex11137-bot",
+      "type": "User"
+    },
+    "source": {
+      "type": "issue",
+      "issue": {
+        "number": 94,
+        "state": "open",
+        "repository": {
+          "full_name": "orad86/ai-aero-tools"
+        },
+        "pull_request": {
+          "url": "https://api.github.com/repos/orad86/ai-aero-tools/pulls/94"
+        }
+      }
+    }
+  }
+]

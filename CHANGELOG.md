@@ -2,6 +2,16 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
+## [3.1.39] - 2027-01-01
+
+### Added
+
+- The first parts of the Developer, an AI agent that will build issues the maintainer hands to it: its gate (`scripts/developer-gate.ts`), a script with no model that decides whether a run may start and on which issue; its standing instructions (`.github/agents/developer.md`); and a workflow that runs the gate. Nothing is built by the agent yet. `docs/agents.md` explains the pace switch, the `agent-ready` label and what the gate refuses ([#121](https://github.com/orad86/ai-aero-tools/issues/121)).
+
+### Fixed
+
+- Claude's review also runs when commits are pushed to an open pull request. It ran only when the pull request opened, so later commits were not reviewed ([#122](https://github.com/orad86/ai-aero-tools/issues/122)).
+
 ## [3.1.38] - 2027-01-01
 
 ### Added

@@ -1,0 +1,299 @@
+[
+  {
+    "number": 122,
+    "title": "Claude review does not run on commits pushed after a pull request opens",
+    "created_at": "2027-01-01T20:47:19Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [],
+    "assignees": []
+  },
+  {
+    "number": 121,
+    "title": "Developer agent: the gate that decides whether it may run, its role, and the workflow skeleton",
+    "created_at": "2027-01-01T20:47:18Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [],
+    "assignees": []
+  },
+  {
+    "number": 120,
+    "title": "feat: reference flights, a file format and a test runner (3.1.39)",
+    "created_at": "2027-01-01T00:58:37Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [],
+    "assignees": [],
+    "pull_request": {
+      "url": "https://api.github.com/repos/orad86/ai-aero-tools/pulls/120"
+    }
+  },
+  {
+    "number": 118,
+    "title": "feat: scoreboard of the roadmap's numbers as one JSON file (3.1.39)",
+    "created_at": "2027-01-01T00:27:37Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [],
+    "assignees": [],
+    "pull_request": {
+      "url": "https://api.github.com/repos/orad86/ai-aero-tools/pulls/118"
+    }
+  },
+  {
+    "number": 117,
+    "title": "Reference flights: a file format and a test runner, seeded with the roadmap's two test flights",
+    "created_at": "2027-01-01T00:16:54Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [],
+    "assignees": []
+  },
+  {
+    "number": 115,
+    "title": "Scoreboard: write the roadmap's numbers to one JSON file by script",
+    "created_at": "2027-01-01T00:16:52Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [],
+    "assignees": []
+  },
+  {
+    "number": 104,
+    "title": "build(deps): Bump the minor-and-patch group across 1 directory with 11 updates",
+    "created_at": "2026-12-30T08:36:19Z",
+    "user": {
+      "login": "dependabot[bot]",
+      "type": "Bot"
+    },
+    "labels": [],
+    "assignees": [],
+    "pull_request": {
+      "url": "https://api.github.com/repos/orad86/ai-aero-tools/pulls/104"
+    }
+  },
+  {
+    "number": 94,
+    "title": "Add a keyless Python MCP client example",
+    "created_at": "2026-12-29T22:24:44Z",
+    "user": {
+      "login": "drex11137-bot",
+      "type": "User"
+    },
+    "labels": [],
+    "assignees": [],
+    "pull_request": {
+      "url": "https://api.github.com/repos/orad86/ai-aero-tools/pulls/94"
+    }
+  },
+  {
+    "number": 87,
+    "title": "Examples: call the tools from Python",
+    "created_at": "2026-12-29T21:19:24Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [
+      {
+        "name": "help wanted"
+      },
+      {
+        "name": "good first issue"
+      }
+    ],
+    "assignees": []
+  },
+  {
+    "number": 86,
+    "title": "Docs: a tested setup guide for one more MCP client",
+    "created_at": "2026-12-29T21:19:23Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [
+      {
+        "name": "help wanted"
+      },
+      {
+        "name": "good first issue"
+      }
+    ],
+    "assignees": []
+  },
+  {
+    "number": 85,
+    "title": "calculate_e6b: return the ground speed in climb and descent planning",
+    "created_at": "2026-12-29T21:19:21Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [
+      {
+        "name": "help wanted"
+      },
+      {
+        "name": "good first issue"
+      }
+    ],
+    "assignees": []
+  },
+  {
+    "number": 84,
+    "title": "Verify one aircraft's cruise fuel flow",
+    "created_at": "2026-12-29T21:19:20Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [
+      {
+        "name": "help wanted"
+      },
+      {
+        "name": "good first issue"
+      }
+    ],
+    "assignees": []
+  },
+  {
+    "number": 83,
+    "title": "Weight and balance: verify one aircraft",
+    "created_at": "2026-12-29T21:19:18Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [
+      {
+        "name": "help wanted"
+      },
+      {
+        "name": "good first issue"
+      }
+    ],
+    "assignees": []
+  },
+  {
+    "number": 82,
+    "title": "get_airport: keep elevation, IATA code and country when the live service fails",
+    "created_at": "2026-12-29T21:19:17Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [
+      {
+        "name": "help wanted"
+      },
+      {
+        "name": "good first issue"
+      }
+    ],
+    "assignees": []
+  },
+  {
+    "number": 81,
+    "title": "get_navaid: add frequencies and types",
+    "created_at": "2026-12-29T21:19:15Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [
+      {
+        "name": "help wanted"
+      },
+      {
+        "name": "good first issue"
+      }
+    ],
+    "assignees": []
+  },
+  {
+    "number": 80,
+    "title": "Plan a flight you know and compare the briefing (no code needed)",
+    "created_at": "2026-12-29T21:19:14Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [
+      {
+        "name": "help wanted"
+      },
+      {
+        "name": "good first issue"
+      }
+    ],
+    "assignees": []
+  },
+  {
+    "number": 45,
+    "title": "build(deps-dev): Bump @types/node from 25.9.12 to 26.6.12",
+    "created_at": "2026-12-15T11:10:05Z",
+    "user": {
+      "login": "dependabot[bot]",
+      "type": "Bot"
+    },
+    "labels": [],
+    "assignees": [],
+    "pull_request": {
+      "url": "https://api.github.com/repos/orad86/ai-aero-tools/pulls/45"
+    }
+  },
+  {
+    "number": 36,
+    "title": "search_knowledge_base: keyword search over a local library of reference documents",
+    "created_at": "2026-12-14T13:24:08Z",
+    "user": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "labels": [],
+    "assignees": []
+  },
+  {
+    "number": 14,
+    "title": "build(deps-dev): Bump @vitest/coverage-v8 from 4.1.12 to 5.1.2",
+    "created_at": "2026-12-08T09:03:19Z",
+    "user": {
+      "login": "dependabot[bot]",
+      "type": "Bot"
+    },
+    "labels": [],
+    "assignees": [],
+    "pull_request": {
+      "url": "https://api.github.com/repos/orad86/ai-aero-tools/pulls/14"
+    }
+  },
+  {
+    "number": 13,
+    "title": "build(deps-dev): Bump vitest from 4.1.12 to 5.1.2 in the vitest group across 1 directory",
+    "created_at": "2026-12-08T09:02:51Z",
+    "user": {
+      "login": "dependabot[bot]",
+      "type": "Bot"
+    },
+    "labels": [],
+    "assignees": [],
+    "pull_request": {
+      "url": "https://api.github.com/repos/orad86/ai-aero-tools/pulls/13"
+    }
+  }
+]
