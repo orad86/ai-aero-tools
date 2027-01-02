@@ -265,7 +265,7 @@ A release is prepared by scripts and published by the owner. The scripts are the
 
 ### What happens
 
-1. A pull request with a new version (in `package.json`, `package-lock.json` and `server.json`) and its `CHANGELOG.md` entry is merged into `main`.
+1. A pull request with a new version (in `package.json`, `package-lock.json` and `server.json`) and its `CHANGELOG.md` entry is merged into `main`. The version changes only with a change to what ships (the package built from `src/` and `skills/`, the image, `server.json`), and a release is prepared only then: a merge that ships nothing files nothing, whatever the version says.
 2. The job **Prepare the release** starts on that commit. The other workflows have only just started, so it waits for them, 45 minutes at most, and then runs the checks below.
 3. When every check passes it writes two things, and updates them if they exist:
    - a draft release `vX.Y.Z` on that exact commit, whose notes are the `CHANGELOG.md` entries of every version after the last one on npm, unchanged, then the checks with their evidence and what publishing does;
@@ -287,6 +287,7 @@ When a check fails, nothing is filed. The run's summary (Actions, "Release prepa
 | release.yml publishes to npm when a tag v\* is pushed                | The file at that commit has `on: push: tags: ["v*"]` and an `npm publish` with `--provenance`.                                                   |
 | Every check on the commit has completed successfully                 | Every check run, workflow run and commit status of the commit has finished as success, skipped or neutral, and there is at least one. See below. |
 | The commit is the head of main                                       | `main` still points to the commit. When it has moved, the run for the newer commit decides.                                                      |
+| Something that ships has changed since the last published version    | A file that ships (`scripts/release/ships.ts` lists them) differs from the tag of npm's latest version in more than its version lines.           |
 
 A fact that cannot be read (GitHub or npm does not answer) fails its check: the answer is then "not ready", never "ready".
 

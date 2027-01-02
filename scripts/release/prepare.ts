@@ -22,10 +22,13 @@ import type {
   Result,
   WorkflowRun,
 } from "./evaluate";
-import { evaluate, RELEASE_WORKFLOW, renderReport } from "./evaluate";
-import { fileRelease } from "./file";
+import { evaluate, publishedTag, RELEASE_WORKFLOW, renderReport } from "./evaluate";
+import type { Source } from "./evaluate";
+import { fileRelease, issueTitle, openReleaseIssues } from "./file";
 import type { GitHub } from "./github";
 import { gh, npmVersions, read } from "./github";
+import type { ChangedFile, Changes } from "./ships";
+import { SHIPS_CHECK, VERSION_MANIFESTS } from "./ships";
 
 export interface Readers {
   github: GitHub;
@@ -88,12 +91,75 @@ export function collectChecks(
   };
 }
 
+/**
+ * GitHub lists at most this many files for a comparison, all with its first page, and does not say
+ * when it stopped (REST reference, "Compare two commits"): a list this long is treated as cut.
+ */
+export const COMPARE_FILE_LIMIT = 300;
+
+interface Comparison {
+  status?: unknown;
+  base_commit?: { sha?: unknown };
+  files?: ChangedFile[];
+}
+
+/** What differs between the last published version (npm's latest, at its tag) and the commit. */
+function readChanges(
+  github: GitHub,
+  at: { repo: string; commit: string },
+  published: { npmVersions: Source<string[]>; tags: Source<string[]> },
+): Changes {
+  const { npmVersions: versions, tags } = published;
+  if (!versions.ok) throw new Error(`npm could not be read: ${versions.error}`);
+  if (!tags.ok) throw new Error(`the tags could not be read: ${tags.error}`);
+  const base = publishedTag(versions.value, tags.value);
+  // One commit a page keeps the answer small: the files all come with the first page.
+  const comparison = github.get(
+    `repos/${at.repo}/compare/${base}...${at.commit}?per_page=1`,
+  ) as Comparison;
+  const { status, files } = comparison;
+  const baseCommit = comparison.base_commit?.sha;
+  // "ahead" or "identical": the tag is the commit or an ancestor of it, so the files listed are
+  // exactly those that differ between the two.
+  if (status !== "ahead" && status !== "identical")
+    throw new Error(`${base} is not an ancestor of the commit: GitHub calls the commit ${status}`);
+  if (!Array.isArray(files) || typeof baseCommit !== "string")
+    throw new Error(`the comparison with ${base} has no list of files`);
+  const manifestsAtBase: Record<string, string> = {};
+  for (const file of files)
+    if (VERSION_MANIFESTS.includes(file.filename) && file.status === "modified")
+      manifestsAtBase[file.filename] = github.getText(
+        `repos/${at.repo}/contents/${file.filename}?ref=${baseCommit}`,
+      );
+  return {
+    base,
+    files: files.map(({ filename, status: change, previous_filename }) => ({
+      filename,
+      status: change,
+      ...(previous_filename === undefined ? {} : { previous_filename }),
+    })),
+    cut: files.length >= COMPARE_FILE_LIMIT,
+    manifestsAtBase,
+  };
+}
+
 /** Everything evaluate() needs, read at one commit. */
 export function collect(readers: Readers, repo: string, branch: string, commit: string): RepoState {
   const { github } = readers;
   const file = (path: string) =>
     read(() => github.getText(`repos/${repo}/contents/${path}?ref=${commit}`));
   const packageJson = file("package.json");
+  const tags = read(() =>
+    flatten<{ ref: string }>(
+      github.getPages(`repos/${repo}/git/matching-refs/tags/v?per_page=100`),
+    ).map((tag) => tag.ref.replace(/^refs\/tags\//, "")),
+  );
+  const versions = read(() => {
+    if (!packageJson.ok) throw new Error("package.json could not be read");
+    const name: unknown = (JSON.parse(packageJson.value) as { name?: unknown }).name;
+    if (typeof name !== "string") throw new Error("package.json has no name");
+    return readers.npmVersions(name);
+  });
   return {
     repo,
     commit,
@@ -103,22 +169,41 @@ export function collect(readers: Readers, repo: string, branch: string, commit: 
     serverJson: file("server.json"),
     changelog: file("CHANGELOG.md"),
     releaseWorkflow: file(RELEASE_WORKFLOW),
-    tags: read(() =>
-      flatten<{ ref: string }>(
-        github.getPages(`repos/${repo}/git/matching-refs/tags/v?per_page=100`),
-      ).map((tag) => tag.ref.replace(/^refs\/tags\//, "")),
-    ),
+    tags,
     releases: read(() =>
       flatten<ReleaseRef>(github.getPages(`repos/${repo}/releases?per_page=100`)),
     ),
-    npmVersions: read(() => {
-      if (!packageJson.ok) throw new Error("package.json could not be read");
-      const name: unknown = (JSON.parse(packageJson.value) as { name?: unknown }).name;
-      if (typeof name !== "string") throw new Error("package.json has no name");
-      return readers.npmVersions(name);
-    }),
+    npmVersions: versions,
+    changes: read(() => readChanges(github, { repo, commit }, { npmVersions: versions, tags })),
     ...collectChecks(readers, repo, branch, commit),
   };
+}
+
+/**
+ * What an earlier run filed for this version, for a run that finds nothing ships. They are left as
+ * they are, and nothing is sent: deleting a draft and closing an issue are the owner's to do.
+ */
+export function earlierFilings(github: GitHub, result: Result): string[] {
+  const { repo, tag, version } = result;
+  if (tag === null || version === null) return [];
+  const lines: string[] = [];
+  const draft = read(() =>
+    flatten<ReleaseRef>(github.getPages(`repos/${repo}/releases?per_page=100`)).find(
+      (release) => release.tag_name === tag && release.draft,
+    ),
+  );
+  if (!draft.ok) lines.push(`Whether a draft release ${tag} exists could not be read.`);
+  else if (draft.value)
+    lines.push(`An earlier run filed the draft release ${tag}: ${draft.value.html_url}`);
+  const issue = read(() =>
+    openReleaseIssues(github, repo).find((open) => open.title === issueTitle(version)),
+  );
+  if (!issue.ok) lines.push(`Whether an issue "${issueTitle(version)}" is open could not be read.`);
+  else if (issue.value)
+    lines.push(`An earlier run opened the issue #${issue.value.number}: ${issue.value.html_url}`);
+  if ((draft.ok && draft.value) || (issue.ok && issue.value))
+    lines.push("Nothing of this was closed or deleted: that is the owner's to do.");
+  return lines;
 }
 
 export interface WaitOptions {
@@ -228,6 +313,8 @@ function main(): void {
     lines.push("Dry run: no draft release and no issue were filed.", "");
   } else {
     lines.push("Nothing was filed.", "");
+    if (result.checks.some((check) => check.id === SHIPS_CHECK && !check.pass))
+      lines.push(...earlierFilings(gh, result).map((line) => `- ${line}`), "");
   }
   if (result.notes !== null) {
     lines.push("<details><summary>Release notes as they would be filed</summary>", "");
