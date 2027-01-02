@@ -2,13 +2,13 @@
 
 Part of the work on this project is done by AI agents that run in GitHub Actions. They are not hidden: an agent's pull request says it was written by one, and the maintainer reviews and merges every one of them. This page is for the maintainer, who gives the agents their work, and for anyone who wants to know what they may do.
 
-| Agent            | What it does                                                                                                              | State                                                                                  |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Reviewer         | Comments on pull requests, the Developer's included, with `claude-sonnet-5-6`. Advice only: it does not approve or block. | Running: [claude-review.yml](../.github/workflows/claude-review.yml)                   |
-| Developer        | Builds one issue the maintainer handed to it, and opens one pull request.                                                 | Built, no pull request opened yet: [developer.yml](../.github/workflows/developer.yml) |
-| Release Engineer | Prepares a release as a draft for the maintainer to publish. Scripts only, no model.                                      | Running: [release-prepare.yml](../.github/workflows/release-prepare.yml)               |
+| Agent            | What it does                                                                                                              | State                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Reviewer         | Comments on pull requests, the Developer's included, with `claude-sonnet-5-6`. Advice only: it does not approve or block. | Running: [claude-review.yml](../.github/workflows/claude-review.yml)          |
+| Developer        | Builds one issue the maintainer handed to it, and opens one pull request.                                                 | Running, started by hand: [developer.yml](../.github/workflows/developer.yml) |
+| Release Engineer | Prepares a release as a draft for the maintainer to publish. Scripts only, no model.                                      | Running: [release-prepare.yml](../.github/workflows/release-prepare.yml)      |
 
-The Developer has run once for real, on 1 January 2027 (run [53219080344](https://github.com/orad86/ai-aero-tools/actions/runs/53219080344), issue #129). The gate, the claim, the model's session and the report on the issue worked. The model changed nothing, because none of its commands could start: [What the model's job can reach](#what-the-models-job-can-reach) has the cause, the fix and what a run can do now. No run has yet opened a pull request, so the Claude GitHub App's token, the pull request it opens and CI on it are still unproven: see [What no run has shown yet](#what-no-run-has-shown-yet). Its standing instructions are [.github/agents/developer.md](../.github/agents/developer.md).
+The Developer has run twice for real, both times on issue #129. The first run (1 January 2027, [53219080344](https://github.com/orad86/ai-aero-tools/actions/runs/53219080344)) changed nothing, because none of the model's commands could start: [What the model's job can reach](#what-the-models-job-can-reach) has the cause and the fix. The second (2 January 2027, [53225418891](https://github.com/orad86/ai-aero-tools/actions/runs/53225418891)) built the issue in 61 turns and 9.8 minutes, and the Claude GitHub App opened pull request #137, on which CI and the Reviewer ran. See [What the runs have shown](#what-the-runs-have-shown). Its standing instructions are [.github/agents/developer.md](../.github/agents/developer.md).
 
 Agents never take an issue labelled `good first issue` or `help wanted`, and never one a person is assigned to. Those are for people.
 
@@ -255,7 +255,7 @@ The comment on the issue says why, and links the run.
    Read the branch as you would a stranger's, then take what is good by hand, or rewrite the issue so that it needs no protected file.
 
 2. **The model stopped** (unclear issue, a conflict it would not decide, turns or time used up). Its report is in the comment. Answer in the issue's text or in a comment of your own.
-3. **The pull request could not be opened.** The comment has git's or GitHub's own message. See [What no run has shown yet](#what-no-run-has-shown-yet) for the known causes.
+3. **The pull request could not be opened.** The comment has git's or GitHub's own message. See [What the runs have shown](#what-the-runs-have-shown) for the known causes.
 4. **The model was not started**, because the sandbox its commands run in could not be set up. The step "Set up the sandbox the model's commands run in" of the build job says why, and [What the sandbox needs](#what-the-sandbox-needs) what to do.
 
 To let the Developer try again, remove `needs-owner`; `agent-ready` is still on the issue. To take the issue over, remove `agent-ready`.
@@ -266,19 +266,28 @@ To let the Developer try again, remove `needs-owner`; `agent-ready` is still on 
 - **A run that is under way:** `gh run cancel <run-id>`. The publish job is written to run after a cancel as well, remove `agent-working` and label the issue `needs-owner`. That path has not been tried: if the issue keeps `agent-working` with no run under way, remove the label by hand, because the gate passes over the issue while it is there.
 - **For good:** Settings, Actions, disable the workflow "Developer"; or remove the secret `CLAUDE_CODE_OAUTH_TOKEN`, which also stops the Reviewer.
 
-## What no run has shown yet
+## What the runs have shown
 
-One run has gone through the build job: [53219080344](https://github.com/orad86/ai-aero-tools/actions/runs/53219080344), on 1 January 2027, for issue #129. What it showed:
+Two runs have gone through the build job, both for issue #129.
+
+The first, [53219080344](https://github.com/orad86/ai-aero-tools/actions/runs/53219080344) on 1 January 2027:
 
 - the gate chose the issue, the claim labelled it `agent-working`, and the report removed that label, commented on the issue and labelled it `needs-owner`;
 - the model (`claude-sonnet-5-6`) stayed within the tools it was given and ended after 34 turns and 1.1 minutes with an answer in the form asked for, which said it had stopped and why;
 - none of its commands could start. That is fixed: see [What the model's job can reach](#what-the-models-job-can-reach), which also shows that the subscription token's name is not in the environment of the commands the model runs.
 
-These are still expected from the action's source and documentation, and not seen:
+The second, [53225418891](https://github.com/orad86/ai-aero-tools/actions/runs/53225418891) on 2 January 2027:
 
-- that the action gives the publish job a token of the Claude GitHub App when the job has `id-token: write` and no `github_token` input. The source: `src/github/token.ts` of `anthropics/claude-code-action` at v1.0.298, which requests the job's OIDC token and posts it to `https://api.anthropic.com/api/github/github-app-token-exchange`. The app must be installed on this repository, and the workflow file must be the one on `main`;
-- that a pull request opened with that token starts CI;
-- that the model builds a whole issue within 200 turns and 45 minutes. The shell and the file tools were shown with a fixed prompt and the smallest model, not in a build.
+- the sandbox started, and the model built the whole issue in 61 turns and 9.8 minutes, running the CI set itself;
+- the guard allowed the change (8 files, tests and documents only);
+- the action gave the publish job a token of the Claude GitHub App in exchange for the job's OIDC token, and the pull request (#137) was opened by `app/claude`;
+- CI started on that pull request, and the Reviewer reviewed it;
+- the report removed `agent-working`, and was then refused the label `agent` on the pull request (HTTP 403), so the run ended as a failure. The publish job's token had `issues: write` and `pull-requests: read`; it now has `pull-requests: write`. The label was added by hand.
+
+Not seen yet:
+
+- the report labelling a pull request with the corrected permission;
+- a run that is cancelled, or one the guard refuses, outside the rehearsals.
 
 For the next run:
 

@@ -257,8 +257,10 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read # clone main: the scripts that run here are main's, never the run's
-      issues: write # labels and the comment on the issue; the label agent on the pull request
-      pull-requests: read # find the pull request the app opened
+      issues: write # labels and the comment on the issue
+      # Find the pull request the app opened, and label it agent. GitHub refuses a label on a pull
+      # request to a token with issues: write alone (HTTP 403 in run 53225418891).
+      pull-requests: write
       id-token: write # the action trades this job's OIDC token for the Claude GitHub App's token
     env:
       ISSUE: ${{ needs.gate.outputs.issue }}
