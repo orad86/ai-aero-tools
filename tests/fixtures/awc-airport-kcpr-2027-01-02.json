@@ -1,0 +1,30 @@
+[
+  {
+    "icaoId": "KCPR",
+    "iataId": "CPR",
+    "faaId": "CPR",
+    "name": "CASPER/CASPER/NATRONA COUNTY INTL ",
+    "state": "WY",
+    "country": "US",
+    "source": "FAA",
+    "type": "ARP",
+    "lat": 42.9059,
+    "lon": -106.4636,
+    "elev": 1629,
+    "magdec": "12E",
+    "owner": "P",
+    "rwyNum": "2",
+    "rwyLength": "L",
+    "rwyType": "A",
+    "services": "S",
+    "tower": "T",
+    "beacon": "B",
+    "operations": "0",
+    "freqs": "LCL/P,118.3;ATIS,126.15",
+    "priority": "1",
+    "runways": [
+      { "id": "03/21", "dimension": "10165x150", "surface": "A", "alignment": 44 },
+      { "id": "08/26", "dimension": "8679x150", "surface": "A", "alignment": 89 }
+    ]
+  }
+]
