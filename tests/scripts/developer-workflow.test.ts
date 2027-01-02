@@ -204,6 +204,23 @@ describe("the build job, where the model runs", () => {
     expect(TEXT).not.toMatch(/bypassPermissions|dangerously-skip-permissions|permission-mode auto/);
   });
 
+  it("lets the model edit files inside the checkout by a rule, and nowhere else", () => {
+    // With the scrub on the session starts in the mode "default", where an edit needs a rule.
+    const edits = listed(BUILD, "allowedTools").filter((rule) =>
+      /^(Edit|Write|NotebookEdit)/.test(rule),
+    );
+    expect(edits).toEqual(["Edit(/**)"]);
+    for (const rule of [
+      "Edit(/.github/**)",
+      "Edit(/AGENTS.md)",
+      "Edit(/CLAUDE.md)",
+      "Edit(/ROADMAP.md)",
+    ]) {
+      expect(listed(BUILD, "disallowedTools")).toContain(rule);
+    }
+    expect(BUILD).not.toContain("--add-dir");
+  });
+
   const allowed = listed(BUILD, "allowedTools");
   const denied = listed(BUILD, "disallowedTools");
 
@@ -212,6 +229,7 @@ describe("the build job, where the model runs", () => {
       "Read",
       "Grep",
       "Glob",
+      "Edit(/**)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
