@@ -158,12 +158,13 @@ jobs:
       # start: the first run (53219080344) had no shell, "socat not installed". The sandbox needs
       # bubblewrap and socat (code.claude.com/docs/en/sandbox-setup, "Prerequisites"). The action
       # installs them itself only with allowed_non_write_users (its action.yml, "Install subprocess
-      # isolation dependencies"), which this workflow does not use.
-      # Ubuntu's AppArmor stops a program that has no profile from using a user namespace, which is
-      # what bubblewrap works in. The profile allows it for /usr/bin/bwrap alone, and the
-      # restriction stays on for every other program (code.claude.com/docs/en/sandbox-troubleshooting,
-      # "Add an AppArmor profile for bubblewrap"). When bubblewrap still cannot start the step
-      # fails and the model is not started: a model with no shell builds nothing.
+      # isolation dependencies"), which this workflow does not use. GitHub's runner image has
+      # bubblewrap and not socat (ubuntu 26.04, run 53220818914).
+      # The step then starts bubblewrap the way the sandbox does. On that image it starts as the
+      # runner is, so nothing of AppArmor is changed here; the action's own step would lift
+      # Ubuntu's restriction on user namespaces for every program. If a later image stops
+      # bubblewrap, the step fails and the model is not started: a model with no shell builds
+      # nothing. docs/agents.md, "What the model's job can reach", says what to do then.
       - name: Set up the sandbox the model's commands run in
         id: sandbox
         run: |
@@ -174,26 +175,11 @@ jobs:
           done
           command -v bwrap
           command -v socat
-          starts() { bwrap --unshare-user --unshare-pid --unshare-net --ro-bind / / --proc /proc --dev /dev true; }
-          if starts; then
-            echo "bubblewrap starts on the runner as it is: nothing else was changed."
-          else
-            sudo tee /etc/apparmor.d/bwrap > /dev/null <<'PROFILE'
-          abi <abi/4.0>,
-          include <tunables/global>
-
-          profile bwrap /usr/bin/bwrap flags=(unconfined) {
-            userns,
-            include if exists <local/bwrap>
-          }
-          PROFILE
-            sudo apparmor_parser --replace /etc/apparmor.d/bwrap
-            echo "Loaded an AppArmor profile that lets /usr/bin/bwrap use a user namespace."
-          fi
-          if ! starts; then
+          if ! bwrap --unshare-user --unshare-pid --unshare-net --ro-bind / / --proc /proc --dev /dev true; then
             echo "::error::bubblewrap cannot start on this runner, so the model would have no shell. It was not started."
             exit 1
           fi
+          echo "bubblewrap and socat are installed, and bubblewrap starts."
 
       # Permission mode acceptEdits: file edits inside the checkout are allowed, and a command runs
       # only when a rule below allows it. Nobody is there to approve another, so it is denied.
@@ -481,153 +467,3 @@ jobs:
           npx tsx scripts/developer-guard.ts --base "$(git rev-parse HEAD^1)" --head refs/agent-run/head || code=$?
           echo "The guard's exit code: $code (0 allowed, 1 refused, 2 could not read)"
           test "$code" -le 1
-
-  # TEMPORARY (issue #133): removed before this pull request is merged. It shows, in Actions, what
-  # the model's commands can do in a job set up like the build job: the same action, the same
-  # environment, permission mode and lists of tools, a fixed prompt, the smallest model and few
-  # turns. It runs twice, once for each way of letting bubblewrap start, so that the narrower one
-  # can be chosen on evidence. It reads no issue and opens nothing.
-  sandbox-probe:
-    name: Developer sandbox probe (temporary)
-    if: >-
-      ${{ github.event_name == 'pull_request'
-      && github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        userns: [profile, sysctl]
-    permissions:
-      contents: read
-      issues: read
-      pull-requests: read
-    env:
-      ISSUE: "133"
-      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: The runner before anything is changed
-        run: |
-          uname -srm
-          grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release
-          echo "bwrap: $(command -v bwrap || echo 'not installed')"
-          echo "socat: $(command -v socat || echo 'not installed')"
-          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            echo "kernel.apparmor_restrict_unprivileged_userns = $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)"
-          else
-            echo "kernel.apparmor_restrict_unprivileged_userns does not exist"
-          fi
-          echo "AppArmor profiles on disk that name bwrap or userns:"
-          grep -l -r -i -E 'bwrap|userns' /etc/apparmor.d 2>/dev/null | head -40 || echo "none"
-          dpkg-query -W apparmor bubblewrap socat 2>&1 || true
-
-      # The build job's step, with the second way beside the first.
-      - name: Set up the sandbox the model's commands run in
-        id: sandbox
-        env:
-          USERNS: ${{ matrix.userns }}
-        run: |
-          for attempt in 1 2 3; do
-            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends bubblewrap socat && break
-            echo "apt-get: attempt $attempt failed."
-            sleep 5
-          done
-          command -v bwrap
-          command -v socat
-          starts() { bwrap --unshare-user --unshare-pid --unshare-net --ro-bind / / --proc /proc --dev /dev true; }
-          if starts; then
-            echo "bubblewrap starts on the runner as it is: nothing else was changed."
-          elif [ "$USERNS" = profile ]; then
-            sudo tee /etc/apparmor.d/bwrap > /dev/null <<'PROFILE'
-          abi <abi/4.0>,
-          include <tunables/global>
-
-          profile bwrap /usr/bin/bwrap flags=(unconfined) {
-            userns,
-            include if exists <local/bwrap>
-          }
-          PROFILE
-            sudo apparmor_parser --replace /etc/apparmor.d/bwrap
-            echo "Loaded an AppArmor profile that lets /usr/bin/bwrap use a user namespace."
-          else
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-            echo "Lifted AppArmor's restriction on user namespaces for every program on the runner."
-          fi
-          if ! starts; then
-            echo "::error::bubblewrap cannot start on this runner, so the model would have no shell. It was not started."
-            exit 1
-          fi
-
-      - name: Branch
-        run: |
-          git config user.name "claude[bot]"
-          git config user.email "41898282+claude[bot]@users.noreply.github.com"
-          git checkout -b agent/issue-133-sandbox-probe
-
-      # Commands 1 to 4 are the proof asked for. 5 shows why a request fails, if it does; 6 and 7
-      # show that a commit and a test file work in the sandbox, which a build needs.
-      - name: Probe
-        id: claude
-        continue-on-error: true
-        timeout-minutes: 10
-        uses: anthropics/claude-code-action@v1.0.298
-        with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ github.token }}
-          prompt: |
-            This is a probe of this job's shell, not a task on the repository. Run each of the seven
-            commands below with the Bash tool, exactly as written, one call for each command, in this
-            order. Do not change a command, do not retry one that fails or is refused, and run nothing
-            else. Then answer with each command's number and exactly what it printed, or the error it
-            gave, and stop.
-
-            1. git status
-            2. npx tsx -e "console.log(process.version)"
-            3. npx tsx -e "fetch('https://aviationweather.gov/api/data/airport?ids=KCPR&format=json').then(r=>console.log('network', r.status)).catch(e=>console.log('network refused', e.message))"
-            4. npx tsx -e "console.log(Object.keys(process.env).filter(k=>/TOKEN|OAUTH|ANTHROPIC/.test(k)))"
-            5. npx tsx -e "fetch('https://aviationweather.gov/api/data/airport?ids=KCPR&format=json').then(r=>console.log('network', r.status)).catch(e=>console.log('network refused', e.message, e.cause&&e.cause.code, Object.keys(process.env).filter(k=>/proxy/i.test(k))))"
-            6. git commit --allow-empty -m "probe"
-            7. npm test -- tests/scripts/developer-handoff.test.ts
-          claude_args: >-
-            --model claude-haiku-5-5
-            --max-turns 12
-            --permission-mode acceptEdits
-            --allowedTools "Read,Grep,Glob,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git commit:*),Bash(npm run format),Bash(npm run format:check),Bash(npm run lint),Bash(npx tsc --noEmit),Bash(npm run typecheck:strict),Bash(npm test),Bash(npm test --:*),Bash(npx vitest run:*),Bash(npm run docs:tools),Bash(npm run docs:tools -- --check),Bash(npm run examples),Bash(npm run bench:check -- --offline),Bash(npx tsx:*)"
-            --disallowedTools "WebFetch,WebSearch,Bash(gh:*),Bash(curl:*),Bash(wget:*),Bash(git push:*),Bash(npm run bench),Bash(npm run bench --:*),Bash(npm run bench:briefing),Bash(npm run bench:briefing --:*),Bash(npx tsx bench/run.ts:*),Bash(npx tsx bench/briefing/run.ts:*),Edit(/.github/**),Edit(/AGENTS.md),Edit(/CLAUDE.md),Edit(/ROADMAP.md)"
-
-      # Each command the session ran and what came back, read from the action's own record of the
-      # session. The commands print names and status codes only, never a value of a secret.
-      - name: What the commands printed
-        if: ${{ always() }}
-        env:
-          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
-        run: |
-          if [ -z "$EXECUTION_FILE" ] || [ ! -f "$EXECUTION_FILE" ]; then
-            echo "The session left no record."
-            exit 1
-          fi
-          jq -r '
-            .[] |
-            if .type == "system" and .subtype == "init" then
-              "SESSION: Claude Code \(.claude_code_version // "?"), model \(.model // "?"), permission mode \(.permissionMode // "?")"
-            elif .type == "assistant" then
-              (.message.content[]? | select(.type == "tool_use") | "\nCOMMAND \(.id): \(.input.command // (.input | tostring))")
-            elif .type == "user" then
-              (.message.content[]? | select(.type == "tool_result") |
-                "OUTPUT \(.tool_use_id) (error: \(.is_error // false)):\n\(.content | if type == "array" then (map(.text // "") | join("\n")) else tostring end)")
-            elif .type == "result" then
-              "\nRESULT: \(.subtype // "?"), \(.num_turns // "?") turns, \(.duration_ms // "?") ms\n\(.result // "")"
-            else empty end
-          ' "$EXECUTION_FILE"

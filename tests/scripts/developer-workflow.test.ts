@@ -160,20 +160,21 @@ describe("the build job, where the model runs", () => {
     expect(step).toContain("command -v bwrap\n");
     expect(step).toContain("command -v socat\n");
     // The step ends by starting bubblewrap as the sandbox does, and fails the job when it cannot.
-    expect(step).toContain("--unshare-user --unshare-pid --unshare-net");
-    expect(step).toMatch(/if ! starts; then\n +echo "::error::[^\n]+\n +exit 1\n +fi\n/);
+    expect(step).toMatch(
+      /if ! bwrap --unshare-user --unshare-pid --unshare-net [^\n]+ true; then\n +echo "::error::[^\n]+\n +exit 1\n +fi\n/,
+    );
     expect(step).not.toContain("continue-on-error");
     // The pack step is told, so that the report says the model was never started.
     expect(BUILD).toContain("        id: sandbox\n");
     expect(BUILD).toContain("SANDBOX_OUTCOME: ${{ steps.sandbox.outcome }}");
   });
 
-  it("lets bubblewrap alone use a user namespace, and switches off neither scrub nor sandbox", () => {
-    expect(BUILD).toContain("profile bwrap /usr/bin/bwrap flags=(unconfined) {");
-    expect(BUILD).toContain("sudo apparmor_parser --replace /etc/apparmor.d/bwrap");
-    expect(BUILD).not.toContain("apparmor_restrict_unprivileged_userns");
+  it("changes no kernel or AppArmor setting, and switches off neither scrub nor sandbox", () => {
+    expect(TEXT).not.toMatch(/sysctl|apparmor_parser|\/etc\/apparmor|\/proc\/sys/);
     expect(TEXT).not.toMatch(/CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "?0/);
     expect(TEXT).not.toMatch(/dangerouslyDisableSandbox|--settings|excludedCommands/);
+    // The job sets the scrub once, for all its steps: no step has a value of its own.
+    expect(BUILD.match(/CLAUDE_CODE_SUBPROCESS_ENV_SCRUB/g)).toHaveLength(1);
   });
 
   it("writes no cache and keeps no checkout credential", () => {
