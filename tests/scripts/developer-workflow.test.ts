@@ -150,6 +150,33 @@ describe("the build job, where the model runs", () => {
     expect(BUILD).toContain('CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"');
   });
 
+  it("sets up the sandbox of the model's commands before the model, and fails without it", () => {
+    const setup = BUILD.indexOf("- name: Set up the sandbox the model's commands run in\n");
+    const model = BUILD.indexOf("uses: anthropics/claude-code-action");
+    expect(setup).toBeGreaterThan(0);
+    expect(model).toBeGreaterThan(setup);
+    const step = BUILD.slice(setup, BUILD.indexOf("- name: Build the issue\n"));
+    expect(step).toContain("apt-get install -y --no-install-recommends bubblewrap socat");
+    expect(step).toContain("command -v bwrap\n");
+    expect(step).toContain("command -v socat\n");
+    // It ends by starting bubblewrap in namespaces of its own, and fails the job when it cannot.
+    expect(step).toMatch(
+      /if ! bwrap --unshare-user --unshare-pid --unshare-net [^\n]+ true; then\n +echo "::error::[^\n]+\n +exit 1\n +fi\n/,
+    );
+    expect(step).not.toContain("continue-on-error");
+    // The pack step is told, so that the report says the model was never started.
+    expect(BUILD).toContain("        id: sandbox\n");
+    expect(BUILD).toContain("SANDBOX_OUTCOME: ${{ steps.sandbox.outcome }}");
+  });
+
+  it("changes no kernel or AppArmor setting, and switches off neither scrub nor sandbox", () => {
+    expect(TEXT).not.toMatch(/sysctl|apparmor_parser|\/etc\/apparmor|\/proc\/sys/);
+    expect(TEXT).not.toMatch(/CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "?0/);
+    expect(TEXT).not.toMatch(/dangerouslyDisableSandbox|--settings|excludedCommands/);
+    // The job sets the scrub once, for all its steps: no step has a value of its own.
+    expect(BUILD.match(/CLAUDE_CODE_SUBPROCESS_ENV_SCRUB/g)).toHaveLength(1);
+  });
+
   it("writes no cache and keeps no checkout credential", () => {
     expect(BUILD).toContain("persist-credentials: false");
     expect(BUILD).toContain("package-manager-cache: false");
@@ -177,6 +204,23 @@ describe("the build job, where the model runs", () => {
     expect(TEXT).not.toMatch(/bypassPermissions|dangerously-skip-permissions|permission-mode auto/);
   });
 
+  it("lets the model edit files inside the checkout by a rule, and nowhere else", () => {
+    // With the scrub on the session starts in the mode "default", where an edit needs a rule.
+    const edits = listed(BUILD, "allowedTools").filter((rule) =>
+      /^(Edit|Write|NotebookEdit)/.test(rule),
+    );
+    expect(edits).toEqual(["Edit(/**)"]);
+    for (const rule of [
+      "Edit(/.github/**)",
+      "Edit(/AGENTS.md)",
+      "Edit(/CLAUDE.md)",
+      "Edit(/ROADMAP.md)",
+    ]) {
+      expect(listed(BUILD, "disallowedTools")).toContain(rule);
+    }
+    expect(BUILD).not.toContain("--add-dir");
+  });
+
   const allowed = listed(BUILD, "allowedTools");
   const denied = listed(BUILD, "disallowedTools");
 
@@ -185,6 +229,7 @@ describe("the build job, where the model runs", () => {
       "Read",
       "Grep",
       "Glob",
+      "Edit(/**)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",

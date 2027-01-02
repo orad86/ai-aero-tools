@@ -435,9 +435,18 @@ export function unpack(input: UnpackInput, git: Git): Plan {
 // Command line
 // ---------------------------------------------------------------------------------------------
 
-/** Why the model never ran: the task step's own reason, when that step did not succeed. */
+/** Said when the step that sets up the sandbox of the model's commands failed. */
+export const NO_SANDBOX =
+  "the model was not started: the sandbox its commands run in could not be set up (the step before the model in the build job says why)";
+
+/**
+ * Why the model never ran: the task step's own reason when that step did not succeed, or the
+ * failure of the step that sets up the sandbox.
+ */
 export function stoppedFrom(env: NodeJS.ProcessEnv): string | undefined {
-  if (!env.TASK_OUTCOME || env.TASK_OUTCOME === "success") return undefined;
+  if (!env.TASK_OUTCOME || env.TASK_OUTCOME === "success") {
+    return env.SANDBOX_OUTCOME === "failure" ? NO_SANDBOX : undefined;
+  }
   let reason: unknown;
   try {
     const lines = readFileSync(env.TASK_FILE ?? "", "utf8")

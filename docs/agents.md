@@ -2,13 +2,13 @@
 
 Part of the work on this project is done by AI agents that run in GitHub Actions. They are not hidden: an agent's pull request says it was written by one, and the maintainer reviews and merges every one of them. This page is for the maintainer, who gives the agents their work, and for anyone who wants to know what they may do.
 
-| Agent            | What it does                                                                                                              | State                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Reviewer         | Comments on pull requests, the Developer's included, with `claude-sonnet-5-6`. Advice only: it does not approve or block. | Running: [claude-review.yml](../.github/workflows/claude-review.yml)           |
-| Developer        | Builds one issue the maintainer handed to it, and opens one pull request.                                                 | Built, first run not made: [developer.yml](../.github/workflows/developer.yml) |
-| Release Engineer | Prepares a release as a draft for the maintainer to publish. Scripts only, no model.                                      | Running: [release-prepare.yml](../.github/workflows/release-prepare.yml)       |
+| Agent            | What it does                                                                                                              | State                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Reviewer         | Comments on pull requests, the Developer's included, with `claude-sonnet-5-6`. Advice only: it does not approve or block. | Running: [claude-review.yml](../.github/workflows/claude-review.yml)                   |
+| Developer        | Builds one issue the maintainer handed to it, and opens one pull request.                                                 | Built, no pull request opened yet: [developer.yml](../.github/workflows/developer.yml) |
+| Release Engineer | Prepares a release as a draft for the maintainer to publish. Scripts only, no model.                                      | Running: [release-prepare.yml](../.github/workflows/release-prepare.yml)               |
 
-The Developer has never run for real. Everything that needs no model is tested and has run in Actions: the gate, the task, the handoff between the two jobs, the guard and the report. The model's run, the Claude GitHub App's token and the pull request it opens are proven only by the first run the maintainer starts: see [The first run](#the-first-run). Its standing instructions are [.github/agents/developer.md](../.github/agents/developer.md).
+The Developer has run once for real, on 1 January 2027 (run [53219080344](https://github.com/orad86/ai-aero-tools/actions/runs/53219080344), issue #129). The gate, the claim, the model's session and the report on the issue worked. The model changed nothing, because none of its commands could start: [What the model's job can reach](#what-the-models-job-can-reach) has the cause, the fix and what a run can do now. No run has yet opened a pull request, so the Claude GitHub App's token, the pull request it opens and CI on it are still unproven: see [What no run has shown yet](#what-no-run-has-shown-yet). Its standing instructions are [.github/agents/developer.md](../.github/agents/developer.md).
 
 Agents never take an issue labelled `good first issue` or `help wanted`, and never one a person is assigned to. Those are for people.
 
@@ -37,7 +37,7 @@ A sprint carries its start time, in UTC or with its offset (`2027-01-02T09:00Z`,
 
 ## Handing an issue to the Developer
 
-1. Write the issue so that it can be built without a question: what to build, what is out of scope, and when it is done.
+1. Write the issue so that it can be built without a question: what to build, what is out of scope, and when it is done. The model cannot search the web or open a page, so what it must know is in the issue or in the repository. Data from a live service must already be in the repository, and the issue names the file; or the issue says where the data is: which tool call or request returns it. See [What the model's job can reach](#what-the-models-job-can-reach).
 2. Apply the label `agent-ready` yourself: `gh issue edit <number> --add-label agent-ready`.
 
 The label is the order. It counts only when the repository's owner applied it: the gate reads who applied it from the issue's history. To take an issue back, remove the label.
@@ -140,7 +140,7 @@ A run is one start of [developer.yml](../.github/workflows/developer.yml) by han
 | **build**   | The model builds the issue and commits on `agent/issue-<number>-<slug>`. It cannot push.                                                             | No: it can read, and nothing else                                       |
 | **publish** | Reads the commits, runs the guard, and only for a change the guard allows pushes the branch and opens the pull request. Then reports, in every case. | Labels and a comment; the branch and the pull request as the Claude app |
 
-**build.** [scripts/developer-task.ts](../scripts/developer-task.ts) writes the prompt: the role file, this run's facts, and the issue as data, which is its title, its text and the comments its owner wrote. Comments by anyone else are left out, and so is a comment of the owner's that someone else edited; the prompt says how many. Text a reader of the issue does not see (HTML comments, invisible characters) is removed. After reading the issue the script asks the gate again, so an edit made between the gate's decision and the read stops the run. The model then works with a fixed list of tools: it reads, edits files in the checkout, commits, and runs the CI set and the repository's own scripts. It has no web tools, no `gh`, no `git push`, and the job's token can only read. It ends with a title, a description and a report.
+**build.** [scripts/developer-task.ts](../scripts/developer-task.ts) writes the prompt: the role file, this run's facts, and the issue as data, which is its title, its text and the comments its owner wrote. Comments by anyone else are left out, and so is a comment of the owner's that someone else edited; the prompt says how many. Text a reader of the issue does not see (HTML comments, invisible characters) is removed. After reading the issue the script asks the gate again, so an edit made between the gate's decision and the read stops the run. The model then works with a fixed list of tools: it reads, edits files in the checkout, commits, and runs the CI set and the repository's own scripts. It has no web tools, no `gh`, no `git push`, and the job's token can only read. [What the model's job can reach](#what-the-models-job-can-reach) says what that comes to in practice. It ends with a title, a description and a report.
 
 **The handoff.** The build job holds nothing that can change the repository, so its commits leave it as a file: a git bundle and one JSON file, in the run's artifact `developer-handoff` ([scripts/developer-handoff.ts](../scripts/developer-handoff.ts)). The publish job treats both as untrusted. It checks out `main`, never the run's branch, and no code the run wrote executes in it.
 
@@ -168,6 +168,40 @@ The turns and the duration are the session's own figures, passed on by the build
 | Model              | The repository variable `AGENT_MODEL`: `claude-opus-5-6`, `claude-sonnet-5-6` or `claude-haiku-5-5`. Unset means `claude-sonnet-5-6`. Anything else stops the run before the model starts. |
 
 The run uses the maintainer's Claude subscription, through the secret `CLAUDE_CODE_OAUTH_TOKEN`. The job holds no key of a model provider, so the two paid benchmark runs cannot pay for anything: `npm run bench` and `npm run bench:briefing` stop at once without `--max-cost` (`bench/run.ts`), and with it they have no key to call a model with. Both are also on the list of commands the model is denied.
+
+## What the model's job can reach
+
+Seen in Actions on 2 January 2027, in a job set up like the build job: the same step for the sandbox, the same action (Claude Code 2.1.345), environment, permission mode and lists of tools, with a fixed prompt. The run is [53221825924](https://github.com/orad86/ai-aero-tools/actions/runs/53221825924), job "Developer sandbox probe (temporary)", step "What the session did"; the two runs before it, 53220818914 and 53221351589, show the rest. The job was temporary and is not in the workflow.
+
+| What                                       | Result                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A shell                                    | Yes, for the commands on the list: `git status`, `git add`, `git commit`, `npx tsx` and `npm test -- <file>` all ran. No command outside the list was tried.                                                                                                                                                                        |
+| The file tools (Edit, Write)               | Inside the checkout: yes. Under `.github/`: denied by rule. A file Claude Code protects (`.mcp.json` was tried): refused. Outside the checkout (the runner's temporary folder was tried): refused.                                                                                                                                  |
+| The network, from a command                | Yes. A script run with `npx tsx` got HTTP 200 from `aviationweather.gov` and from `example.com`. Two hosts were tried, and no proxy was set for the command: nothing was seen to limit the hosts.                                                                                                                                   |
+| The web, for the model itself              | No. `WebFetch`, `WebSearch`, `curl`, `wget` and `gh` are denied by name. The model cannot search or read a page.                                                                                                                                                                                                                    |
+| Environment variables with a secret's name | `GITHUB_TOKEN` and `GH_TOKEN`: this job's token, which can only read. Not there: `CLAUDE_CODE_OAUTH_TOKEN`, and the copies of the job's token the action keeps under other names. The other names that match `TOKEN`, `OAUTH` or `ANTHROPIC` are 14 settings of the action, which its log shows empty, and `MAX_MCP_OUTPUT_TOKENS`. |
+| Other processes                            | A command saw 7 processes. It runs in a process namespace of its own, which is how the scrub keeps a command from reading the session's environment through `/proc`, says Claude Code's documentation. Reading it was not tried.                                                                                                    |
+| Files outside the checkout, from a command | Read-only. `npm test` ends with "Could not write summary … EROFS", because vitest may not write the run's summary file. The tests' result stands.                                                                                                                                                                                   |
+| Files the model did not make               | From a command, `git status` lists `.bashrc`, `.gitconfig`, `.mcp.json`, `.idea`, `.vscode` and five more as untracked: the sandbox's placeholders. `git add -A` fails on them, so files are staged by name. They are gone when the session ends.                                                                                   |
+
+Only names, counts and status codes were printed: no value of a secret is in those logs.
+
+### What the sandbox needs
+
+The build job sets `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`. With it Claude Code takes what looks like a credential out of the environment of the commands it starts, and on Linux runs them in a process namespace of their own ([environment variables](https://code.claude.com/docs/en/env-vars), "What the subprocess environment scrub removes"). It uses its sandbox for that, and when the sandbox cannot start, every command is refused: that was the first run, "Sandbox is required but failed to initialize: Sandbox dependencies not available: socat not installed".
+
+- The sandbox needs two programs, bubblewrap and socat ([Set up Bash sandboxing](https://code.claude.com/docs/en/sandbox-setup), "Prerequisites"). GitHub's runner image (Ubuntu 26.04) has bubblewrap and not socat.
+- The action installs both itself, and lifts Ubuntu's AppArmor restriction on user namespaces, only when `allowed_non_write_users` is set (`action.yml` of `anthropics/claude-code-action` at v1.0.298, step "Install subprocess isolation dependencies"). This workflow sets the scrub itself and not that input, so nothing was installed.
+- The build job now installs the two packages in a step before the model, and then starts bubblewrap in namespaces of its own. On today's image it starts as the runner is, with the restriction still on (`kernel.apparmor_restrict_unprivileged_userns = 1`), so the step changes no AppArmor or kernel setting.
+- With the scrub on, the session also starts in the permission mode `default`, whatever `--permission-mode` says: seen in those runs, and outside Actions with Claude Code 2.1.358. Claude Code's documentation, as far as it was searched, does not mention it. In that mode an edit needs a rule, so the build job allows `Edit(/**)`, which is the checkout and nothing outside it.
+
+If that step fails on a later runner image, the model is not started and the report on the issue says so. Then, in this order: add an AppArmor profile that lets `/usr/bin/bwrap` alone use a user namespace ([Troubleshoot Bash sandboxing](https://code.claude.com/docs/en/sandbox-troubleshooting), "Add an AppArmor profile for bubblewrap"); if that is not enough, lift the restriction for the whole runner as the action does (`sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`). Neither has been needed or tried here. Do not set the scrub to `0`: the subscription token would then be in the environment of every command the model runs.
+
+### What this means for an issue
+
+- The model cannot look anything up. A fact the build depends on is in the issue or in the repository.
+- **Data from a live service must already be in the repository, or the issue must say where it is.** "In the repository" means the issue names the file, for example `tests/fixtures/awc-airport-kcpr-2027-01-02.json` for issue #129. "Where it is" means the tool call or the request that returns it: a command of the run can reach the service, so the model can capture the record by running the repository's own code, and its pull request says what was fetched and when. An issue that does neither ends with `needs-owner`.
+- The network is open to the code a run executes, and the model's instructions are what keep its use to the issue's data. Treat an issue that asks the Developer to fetch something as you would a script you run yourself.
 
 ## What the guard refuses
 
@@ -221,7 +255,8 @@ The comment on the issue says why, and links the run.
    Read the branch as you would a stranger's, then take what is good by hand, or rewrite the issue so that it needs no protected file.
 
 2. **The model stopped** (unclear issue, a conflict it would not decide, turns or time used up). Its report is in the comment. Answer in the issue's text or in a comment of your own.
-3. **The pull request could not be opened.** The comment has git's or GitHub's own message. See [The first run](#the-first-run) for the two known causes.
+3. **The pull request could not be opened.** The comment has git's or GitHub's own message. See [What no run has shown yet](#what-no-run-has-shown-yet) for the known causes.
+4. **The model was not started**, because the sandbox its commands run in could not be set up. The step "Set up the sandbox the model's commands run in" of the build job says why, and [What the sandbox needs](#what-the-sandbox-needs) what to do.
 
 To let the Developer try again, remove `needs-owner`; `agent-ready` is still on the issue. To take the issue over, remove `agent-ready`.
 
@@ -231,16 +266,21 @@ To let the Developer try again, remove `needs-owner`; `agent-ready` is still on 
 - **A run that is under way:** `gh run cancel <run-id>`. The publish job is written to run after a cancel as well, remove `agent-working` and label the issue `needs-owner`. That path has not been tried: if the issue keeps `agent-working` with no run under way, remove the label by hand, because the gate passes over the issue while it is there.
 - **For good:** Settings, Actions, disable the workflow "Developer"; or remove the secret `CLAUDE_CODE_OAUTH_TOKEN`, which also stops the Reviewer.
 
-## The first run
+## What no run has shown yet
 
-No run has gone through the build job: the maintainer decides when. Until one has, these are expected from the action's source and documentation, and not seen:
+One run has gone through the build job: [53219080344](https://github.com/orad86/ai-aero-tools/actions/runs/53219080344), on 1 January 2027, for issue #129. What it showed:
+
+- the gate chose the issue, the claim labelled it `agent-working`, and the report removed that label, commented on the issue and labelled it `needs-owner`;
+- the model (`claude-sonnet-5-6`) stayed within the tools it was given and ended after 34 turns and 1.1 minutes with an answer in the form asked for, which said it had stopped and why;
+- none of its commands could start. That is fixed: see [What the model's job can reach](#what-the-models-job-can-reach), which also shows that the subscription token's name is not in the environment of the commands the model runs.
+
+These are still expected from the action's source and documentation, and not seen:
 
 - that the action gives the publish job a token of the Claude GitHub App when the job has `id-token: write` and no `github_token` input. The source: `src/github/token.ts` of `anthropics/claude-code-action` at v1.0.298, which requests the job's OIDC token and posts it to `https://api.anthropic.com/api/github/github-app-token-exchange`. The app must be installed on this repository, and the workflow file must be the one on `main`;
 - that a pull request opened with that token starts CI;
-- that the model works within the tools it is given, for 200 turns or fewer, and ends with an answer in the form asked for;
-- that the subscription token is kept out of the commands the model runs (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`).
+- that the model builds a whole issue within 200 turns and 45 minutes. The shell and the file tools were shown with a fixed prompt and the smallest model, not in a build.
 
-For the first run:
+For the next run:
 
 1. Pick a small issue, apply `agent-ready`, and set `AGENT_PACE` to `normal`.
 2. `gh workflow run developer.yml`, then `gh run watch`.
@@ -250,10 +290,10 @@ One failure is known in advance. If the publish job says the pull request could 
 
 ## What a run can still do
 
-The guard and the split into two jobs close the paths to the repository. They do not make the model's job a sandbox.
+The guard and the split into two jobs close the paths to the repository. They do not make the model's job a sealed box: Claude Code's sandbox limits where a command can write, and its own documentation says it is not a security boundary.
 
-- The model runs the repository's tests and scripts, which is code it may have just written. That code runs with the build job's rights: it can read the repository, which is public, and reach the internet. It cannot push, comment, label or open a pull request. Its commits are kept for 14 days in the run's artifact, which anyone signed in to GitHub can download, whether or not the guard allowed them.
-- The subscription token is in that job. The action keeps it out of the commands the model starts, and says itself that this is not a sandbox. A run that got hold of it could use the maintainer's Claude subscription until the token is revoked (`claude setup-token` makes a new one).
+- The model runs the repository's tests and scripts, which is code it may have just written. That code runs with the build job's rights: it can read the repository, which is public, and reach the internet, as [seen](#what-the-models-job-can-reach). It cannot push, comment, label or open a pull request. Its commits are kept for 14 days in the run's artifact, which anyone signed in to GitHub can download, whether or not the guard allowed them.
+- The subscription token is in that job. Claude Code keeps it out of the environment of the commands the model starts: its name was not there when a command listed the names. The action calls this best effort. A run that got hold of it could use the maintainer's Claude subscription until the token is revoked (`claude setup-token` makes a new one).
 - The guard reads names and added lines. It does not judge what the code does: a harmful change inside `src/` passes it and is stopped, or not, by the maintainer's review. Nothing an agent opens merges without that review: `main` requires it.
 - The pull request's description and title are the model's words, with mentions and other issues' closing keywords made harmless. They can still be wrong.
 - A commit message is the model's too. The guard refuses one that would close another issue, and reads nothing else in it: a `Co-authored-by` line naming a person would pass.
@@ -261,11 +301,13 @@ The guard and the split into two jobs close the paths to the repository. They do
 
 ## Releases
 
+A release is prepared only when `main` holds a version npm does not have. That happens only after a pull request that changes what ships to users (`src/`, `skills/`, `README.md`, `DATA-SOURCES.md`): only such a pull request carries a new version and a `CHANGELOG.md` entry ([AGENTS.md](../AGENTS.md)). A change to workflows, the agents' scripts and rules, tests, fixtures or internal documents carries neither, and after it is merged nothing is filed, unless an earlier version still waits to be published: its draft then moves to the new commit.
+
 A release is prepared by scripts and published by the owner. The scripts are the Release Engineer: [release-prepare.yml](../.github/workflows/release-prepare.yml) and [scripts/release/](../scripts/release/), with no model. They never create a tag, never publish a release and never run `npm publish`. They write a draft and an issue, and the owner presses one button.
 
 ### What happens
 
-1. A pull request with a new version (in `package.json`, `package-lock.json` and `server.json`) and its `CHANGELOG.md` entry is merged into `main`. The version changes only with a change to what ships (the package built from `src/` and `skills/`, the image, `server.json`), and a release is prepared only then: a merge that ships nothing files nothing, whatever the version says.
+1. A pull request that changes the package is merged into `main`, with its new version (in `package.json`, `package-lock.json` and `server.json`) and its `CHANGELOG.md` entry. A release is prepared only then: a merge that ships nothing files nothing, whatever the version says.
 2. The job **Prepare the release** starts on that commit. The other workflows have only just started, so it waits for them, 45 minutes at most, and then runs the checks below.
 3. When every check passes it writes two things, and updates them if they exist:
    - a draft release `vX.Y.Z` on that exact commit, whose notes are the `CHANGELOG.md` entries of every version after the last one on npm, unchanged, then the checks with their evidence and what publishing does;

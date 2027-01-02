@@ -9,6 +9,7 @@
 - **Pure tools stay pure.** Calculators, `generate_nav_log`, `generate_flight_plan`, `generate_general_declaration` and the `render_*` tools take all their data as arguments and call nothing.
 - **Outputs are usable by an agent.** Return content, not a link the agent cannot open (eCFR reader pages, for example, redirect bots to a check page). Errors are actionable: what was wrong, what is expected, an example.
 - **Untrusted text is escaped.** Every value interpolated into HTML or SVG goes through `escapeHtml` / `escapeXml`. A URL that comes from a caller goes through `safeFetch` with an allowlist.
+- **The version follows the package.** `package.json`, `package-lock.json` and `server.json` get a new patch version, and `CHANGELOG.md` an entry, only when a pull request changes what ships to users: `src/` and `skills/` (the package's `dist/` and `skills/`), `README.md` or `DATA-SOURCES.md`. A change to workflows, the agents' scripts and rules, tests, fixtures or internal documents takes neither, and its pull request says so.
 - **Large datasets load lazily**, through `src/data/loaders.ts`. A rebuilt dataset updates its record in `src/data/data-meta.ts` in the same change. Generated data files are rebuilt by their script, never edited.
 
 ## Adding or changing a tool

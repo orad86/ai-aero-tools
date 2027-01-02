@@ -112,8 +112,10 @@ jobs:
       pull-requests: read # the gate's second look counts the open pull requests
     env:
       ISSUE: ${{ needs.gate.outputs.issue }}
-      # Claude Code keeps its own credentials and the job's tokens out of the commands it starts.
-      # Best effort, says the action (docs/security.md): see "What a run can still do" in docs/agents.md.
+      # Claude Code takes what looks like a credential out of the environment of the commands it
+      # starts, and on Linux runs them in its sandbox, where they cannot read another process's
+      # environment. Best effort, says the action (docs/security.md). What a command can still
+      # reach: "What the model's job can reach" in docs/agents.md.
       CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
     steps:
       - uses: actions/checkout@v7.0.1
@@ -152,8 +154,41 @@ jobs:
           git config user.email "41898282+claude[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
 
-      # Permission mode acceptEdits: file edits inside the checkout are allowed, and a command runs
-      # only when a rule below allows it. Nobody is there to approve another, so it is denied.
+      # With the scrub on, Claude Code refuses every command of the model when its sandbox cannot
+      # start: the first run (53219080344) had no shell, "socat not installed". The sandbox needs
+      # bubblewrap and socat (code.claude.com/docs/en/sandbox-setup, "Prerequisites"). The action
+      # installs them itself only with allowed_non_write_users (its action.yml, "Install subprocess
+      # isolation dependencies"), which this workflow does not use. GitHub's runner image has
+      # bubblewrap and not socat (ubuntu 26.04, run 53220818914).
+      # The step then starts bubblewrap with a user, a process and a network namespace of its own.
+      # On that image it starts as the runner is, so nothing of AppArmor is changed here; the
+      # action's own step would lift Ubuntu's restriction on user namespaces for every program.
+      # If a later image stops bubblewrap, the step fails and the model is not started: a model
+      # with no shell builds nothing. docs/agents.md, "What the model's job can reach", says what
+      # to do then.
+      - name: Set up the sandbox the model's commands run in
+        id: sandbox
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends bubblewrap socat && break
+            echo "apt-get: attempt $attempt failed."
+            sleep 5
+          done
+          command -v bwrap
+          command -v socat
+          if ! bwrap --unshare-user --unshare-pid --unshare-net --ro-bind / / --proc /proc --dev /dev true; then
+            echo "::error::bubblewrap cannot start on this runner, so the model would have no shell. It was not started."
+            exit 1
+          fi
+          echo "bubblewrap and socat are installed, and bubblewrap starts."
+
+      # The session asks before a tool call that no rule allows, and nobody is there to answer, so
+      # such a call is denied. With the scrub on, the session starts in that mode (default)
+      # whatever --permission-mode says, so the flag below states the intent and the rule
+      # Edit(/**) is what lets the model change files (a Write was refused without it in run
+      # 53221351589 and made with it in 53221825924). A rule's leading "/" is the checkout, so
+      # nothing outside it can be edited.
+      #   Edit(/**)                create and change files inside the checkout, with Edit or Write
       #   Read, Grep, Glob         read the code
       #   git status/diff/log/show see the change
       #   git add/rm/mv/restore/commit  commit on the run's branch (no push, fetch, checkout, reset)
@@ -175,7 +210,7 @@ jobs:
             --model ${{ steps.task.outputs.model }}
             --max-turns 200
             --permission-mode acceptEdits
-            --allowedTools "Read,Grep,Glob,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git commit:*),Bash(npm run format),Bash(npm run format:check),Bash(npm run lint),Bash(npx tsc --noEmit),Bash(npm run typecheck:strict),Bash(npm test),Bash(npm test --:*),Bash(npx vitest run:*),Bash(npm run docs:tools),Bash(npm run docs:tools -- --check),Bash(npm run examples),Bash(npm run bench:check -- --offline),Bash(npx tsx:*)"
+            --allowedTools "Read,Grep,Glob,Edit(/**),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git commit:*),Bash(npm run format),Bash(npm run format:check),Bash(npm run lint),Bash(npx tsc --noEmit),Bash(npm run typecheck:strict),Bash(npm test),Bash(npm test --:*),Bash(npx vitest run:*),Bash(npm run docs:tools),Bash(npm run docs:tools -- --check),Bash(npm run examples),Bash(npm run bench:check -- --offline),Bash(npx tsx:*)"
             --disallowedTools "WebFetch,WebSearch,Bash(gh:*),Bash(curl:*),Bash(wget:*),Bash(git push:*),Bash(npm run bench),Bash(npm run bench --:*),Bash(npm run bench:briefing),Bash(npm run bench:briefing --:*),Bash(npx tsx bench/run.ts:*),Bash(npx tsx bench/briefing/run.ts:*),Edit(/.github/**),Edit(/AGENTS.md),Edit(/CLAUDE.md),Edit(/ROADMAP.md)"
             --json-schema '{"type":"object","properties":{"status":{"type":"string","enum":["ready","stopped"]},"title":{"type":"string"},"body":{"type":"string"},"report":{"type":"string"}},"required":["status","title","body","report"]}'
 
@@ -188,6 +223,7 @@ jobs:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
           TASK_OUTCOME: ${{ steps.task.outcome }}
           TASK_FILE: ${{ runner.temp }}/developer-task.json
+          SANDBOX_OUTCOME: ${{ steps.sandbox.outcome }}
           BRANCH: ${{ steps.task.outputs.branch }}
           MODEL: ${{ steps.task.outputs.model }}
         run: >-

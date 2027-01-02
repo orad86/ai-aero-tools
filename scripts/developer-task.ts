@@ -19,7 +19,7 @@
 // could not read something.
 //
 // Not covered: text that is visible on the page but easy to miss (a collapsed <details> block, a
-// long code block), and anything the issue links to. The model has no web access in the run.
+// long code block), and anything the issue links to. The model has no web tools in the run.
 
 import { randomUUID } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
@@ -203,7 +203,7 @@ export function buildTask(input: TaskInput): Task {
     `- Build issue #${issue.number} and no other.`,
     `- You are on the branch \`${branch}\`, created from main for this run. Commit on it. Do not create, switch or delete branches.`,
     "- Dependencies are installed (`npm ci --ignore-scripts`).",
-    "- This job cannot write to GitHub and has no web access. You cannot push, open a pull request, comment, or fetch a page. Do not try: commit your work, and end the run with your final answer.",
+    "- This job cannot write to GitHub, and you have no web tools. You cannot push, open a pull request, comment, search the web or open a page. Do not try: commit your work, and end the run with your final answer.",
     "- After you end, a script with no model reads the branch's diff against main, and a second job pushes the branch and opens the pull request with the title and description you return. It adds `Closes #<number>` and the sentence about the AI agent when they are missing.",
     "- That script refuses the whole change when it touches any of these, so leave them alone and describe what should change in the description instead: anything under `.github/`; any `AGENTS.md` or `CLAUDE.md` (`docs/agents.md` too); `.claude/`; `ROADMAP.md`; `scripts/developer-*` and `scripts/release/`, with their tests; `Dockerfile`; `package.json` apart from its `version`; `package-lock.json` apart from the package's own version; the generated files in `src/data/`; a file that looks like a secret; a binary file or a symbolic link. It also refuses more than 40 files or 3,000 changed lines.",
     "- Your final answer has four fields. `status`: `ready` when the branch holds finished, committed work that should become a pull request, `stopped` when it should not. `title`: the pull request's title. `body`: the pull request's description, as your instructions describe it. `report`: your report.",
