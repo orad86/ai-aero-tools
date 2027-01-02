@@ -261,11 +261,13 @@ The guard and the split into two jobs close the paths to the repository. They do
 
 ## Releases
 
+A release is prepared only when `main` holds a version npm does not have. That happens only after a pull request that changes what ships to users (`src/`, `skills/`, `README.md`, `DATA-SOURCES.md`): only such a pull request carries a new version and a `CHANGELOG.md` entry ([AGENTS.md](../AGENTS.md)). A change to workflows, the agents' scripts and rules, tests, fixtures or internal documents carries neither, and after it is merged nothing is filed, unless an earlier version still waits to be published: its draft then moves to the new commit.
+
 A release is prepared by scripts and published by the owner. The scripts are the Release Engineer: [release-prepare.yml](../.github/workflows/release-prepare.yml) and [scripts/release/](../scripts/release/), with no model. They never create a tag, never publish a release and never run `npm publish`. They write a draft and an issue, and the owner presses one button.
 
 ### What happens
 
-1. A pull request with a new version (in `package.json`, `package-lock.json` and `server.json`) and its `CHANGELOG.md` entry is merged into `main`.
+1. A pull request that changes the package is merged into `main`, with its new version (in `package.json`, `package-lock.json` and `server.json`) and its `CHANGELOG.md` entry.
 2. The job **Prepare the release** starts on that commit. The other workflows have only just started, so it waits for them, 45 minutes at most, and then runs the checks below.
 3. When every check passes it writes two things, and updates them if they exist:
    - a draft release `vX.Y.Z` on that exact commit, whose notes are the `CHANGELOG.md` entries of every version after the last one on npm, unchanged, then the checks with their evidence and what publishing does;

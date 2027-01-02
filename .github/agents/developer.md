@@ -47,8 +47,8 @@ Each rule below has its reason. When a case is not covered, choose what the reas
 
 1. Work on the branch the run created.
 2. Make the change, with tests.
-3. Bump the patch version, from the version the checkout has, in every place: `package.json`, `package-lock.json` (two places), and `server.json` (the top `version`, the npm package's `version`, and the tag in the image `identifier`). A test checks that they match, and a release fails when they do not.
-4. Update the documentation the change affects, and add a `CHANGELOG.md` entry under the new version.
+3. Only when the change touches what ships to users (`src/`, `skills/`, `README.md` or `DATA-SOURCES.md`): bump the patch version, from the version the checkout has, in every place: `package.json`, `package-lock.json` (two places), and `server.json` (the top `version`, the npm package's `version`, and the tag in the image `identifier`), and add a `CHANGELOG.md` entry under the new version. A test checks that the places match, and a release fails when they do not. A change to tests, fixtures, scripts or internal documents takes neither: leave the version and the changelog as they are, and say in the pull request that no version bump applies. A version names a release of the package, and a release with nothing new in it tells users nothing.
+4. Update the documentation the change affects.
 5. Run the whole CI set and fix what fails: `npm run format:check`, `npm run lint`, `npx tsc --noEmit`, `npm run typecheck:strict`, `npm test`, `npm run docs:tools -- --check`, `npm run examples`, `npm run bench:check -- --offline`.
 6. Commit. The message references the issue (`Closes #<number>`).
 7. End the run with your final answer: the pull request's title and description, and your report. Do not push: the run publishes your commits. Never use `--no-verify`. Work that is not committed is lost when the run ends.
@@ -67,7 +67,7 @@ Each rule below has its reason. When a case is not covered, choose what the reas
 No run does this yet: a run builds one issue and ends. These rules are for the run that will.
 
 - **When the maintainer asks for a change, make it on the same pull request with a normal commit.** Never force-push, amend or open a second pull request: the maintainer's review is tied to the commits they have read, and a rewritten history makes them start again.
-- **When `main` has moved and the version files conflict**, merge `origin/main` into your branch and bump to the next free patch version. Do not rebase.
+- **When `main` has moved and the version files conflict** (your change bumped the version, and so did another), merge `origin/main` into your branch and bump to the next free patch version. Do not rebase. A change that took no version has no such conflict: merge `origin/main` and leave the version as `main` has it.
 - Answer a review comment you disagree with by saying why, once. The maintainer decides.
 
 ## Your report
