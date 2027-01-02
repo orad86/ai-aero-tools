@@ -112,8 +112,10 @@ jobs:
       pull-requests: read # the gate's second look counts the open pull requests
     env:
       ISSUE: ${{ needs.gate.outputs.issue }}
-      # Claude Code keeps its own credentials and the job's tokens out of the commands it starts.
-      # Best effort, says the action (docs/security.md): see "What a run can still do" in docs/agents.md.
+      # Claude Code takes what looks like a credential out of the environment of the commands it
+      # starts, and on Linux runs them in its sandbox, where they cannot read another process's
+      # environment. Best effort, says the action (docs/security.md). What a command can still
+      # reach: "What the model's job can reach" in docs/agents.md.
       CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
     steps:
       - uses: actions/checkout@v7.0.1
@@ -152,6 +154,47 @@ jobs:
           git config user.email "41898282+claude[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
 
+      # With the scrub on, Claude Code refuses every command of the model when its sandbox cannot
+      # start: the first run (53219080344) had no shell, "socat not installed". The sandbox needs
+      # bubblewrap and socat (code.claude.com/docs/en/sandbox-setup, "Prerequisites"). The action
+      # installs them itself only with allowed_non_write_users (its action.yml, "Install subprocess
+      # isolation dependencies"), which this workflow does not use.
+      # Ubuntu's AppArmor stops a program that has no profile from using a user namespace, which is
+      # what bubblewrap works in. The profile allows it for /usr/bin/bwrap alone, and the
+      # restriction stays on for every other program (code.claude.com/docs/en/sandbox-troubleshooting,
+      # "Add an AppArmor profile for bubblewrap"). When bubblewrap still cannot start the step
+      # fails and the model is not started: a model with no shell builds nothing.
+      - name: Set up the sandbox the model's commands run in
+        id: sandbox
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends bubblewrap socat && break
+            echo "apt-get: attempt $attempt failed."
+            sleep 5
+          done
+          command -v bwrap
+          command -v socat
+          starts() { bwrap --unshare-user --unshare-pid --unshare-net --ro-bind / / --proc /proc --dev /dev true; }
+          if starts; then
+            echo "bubblewrap starts on the runner as it is: nothing else was changed."
+          else
+            sudo tee /etc/apparmor.d/bwrap > /dev/null <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+            include if exists <local/bwrap>
+          }
+          PROFILE
+            sudo apparmor_parser --replace /etc/apparmor.d/bwrap
+            echo "Loaded an AppArmor profile that lets /usr/bin/bwrap use a user namespace."
+          fi
+          if ! starts; then
+            echo "::error::bubblewrap cannot start on this runner, so the model would have no shell. It was not started."
+            exit 1
+          fi
+
       # Permission mode acceptEdits: file edits inside the checkout are allowed, and a command runs
       # only when a rule below allows it. Nobody is there to approve another, so it is denied.
       #   Read, Grep, Glob         read the code
@@ -188,6 +231,7 @@ jobs:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
           TASK_OUTCOME: ${{ steps.task.outcome }}
           TASK_FILE: ${{ runner.temp }}/developer-task.json
+          SANDBOX_OUTCOME: ${{ steps.sandbox.outcome }}
           BRANCH: ${{ steps.task.outputs.branch }}
           MODEL: ${{ steps.task.outputs.model }}
         run: >-

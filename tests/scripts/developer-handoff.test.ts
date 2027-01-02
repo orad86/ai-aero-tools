@@ -13,6 +13,7 @@ import {
   finalTitle,
   main,
   readHandoff,
+  NO_SANDBOX,
   SCHEMA,
   sessionFrom,
   shownBlock,
@@ -341,6 +342,17 @@ describe("stoppedFrom", () => {
     );
     expect(stoppedFrom({ TASK_OUTCOME: "skipped" })).toMatch(/could not be prepared/);
   });
+
+  it("says the model was not started when its sandbox could not be set up", () => {
+    expect(stoppedFrom({ TASK_OUTCOME: "success", SANDBOX_OUTCOME: "failure" })).toBe(NO_SANDBOX);
+    expect(NO_SANDBOX).toMatch(/^the model was not started: the sandbox/);
+    // Only a failure of that step: it is skipped when the task failed, and the task's reason wins.
+    expect(stoppedFrom({ TASK_OUTCOME: "success", SANDBOX_OUTCOME: "success" })).toBeUndefined();
+    expect(stoppedFrom({ TASK_OUTCOME: "success", SANDBOX_OUTCOME: "skipped" })).toBeUndefined();
+    expect(stoppedFrom({ TASK_OUTCOME: "failure", SANDBOX_OUTCOME: "skipped" })).toMatch(
+      /could not be prepared/,
+    );
+  });
 });
 
 describe("pack and unpack, on real git repositories", () => {
@@ -480,6 +492,19 @@ describe("pack and unpack, on real git repositories", () => {
       reason: "the run's task could not be prepared: Pace is pause.",
       sha: null,
     });
+  });
+
+  it("says the model was not started when the build job could not set up its sandbox", () => {
+    const { base, handoffDir, out } = started();
+    // The branch exists and the model never ran: no answer, no session, no commit.
+    packed(base, handoffDir, {
+      STRUCTURED_OUTPUT: "",
+      TASK_OUTCOME: "success",
+      SANDBOX_OUTCOME: "failure",
+    });
+    const unpack = unpacked(base, handoffDir, out);
+    expect(unpack.exitCode).toBe(1);
+    expect(JSON.parse(unpack.line)).toMatchObject({ ready: false, reason: NO_SANDBOX, sha: null });
   });
 
   it("refuses a result whose commits are missing, unreadable, or for another branch", () => {

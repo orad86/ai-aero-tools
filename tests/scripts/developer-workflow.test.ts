@@ -150,6 +150,32 @@ describe("the build job, where the model runs", () => {
     expect(BUILD).toContain('CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"');
   });
 
+  it("sets up the sandbox of the model's commands before the model, and fails without it", () => {
+    const setup = BUILD.indexOf("- name: Set up the sandbox the model's commands run in\n");
+    const model = BUILD.indexOf("uses: anthropics/claude-code-action");
+    expect(setup).toBeGreaterThan(0);
+    expect(model).toBeGreaterThan(setup);
+    const step = BUILD.slice(setup, BUILD.indexOf("- name: Build the issue\n"));
+    expect(step).toContain("apt-get install -y --no-install-recommends bubblewrap socat");
+    expect(step).toContain("command -v bwrap\n");
+    expect(step).toContain("command -v socat\n");
+    // The step ends by starting bubblewrap as the sandbox does, and fails the job when it cannot.
+    expect(step).toContain("--unshare-user --unshare-pid --unshare-net");
+    expect(step).toMatch(/if ! starts; then\n +echo "::error::[^\n]+\n +exit 1\n +fi\n/);
+    expect(step).not.toContain("continue-on-error");
+    // The pack step is told, so that the report says the model was never started.
+    expect(BUILD).toContain("        id: sandbox\n");
+    expect(BUILD).toContain("SANDBOX_OUTCOME: ${{ steps.sandbox.outcome }}");
+  });
+
+  it("lets bubblewrap alone use a user namespace, and switches off neither scrub nor sandbox", () => {
+    expect(BUILD).toContain("profile bwrap /usr/bin/bwrap flags=(unconfined) {");
+    expect(BUILD).toContain("sudo apparmor_parser --replace /etc/apparmor.d/bwrap");
+    expect(BUILD).not.toContain("apparmor_restrict_unprivileged_userns");
+    expect(TEXT).not.toMatch(/CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "?0/);
+    expect(TEXT).not.toMatch(/dangerouslyDisableSandbox|--settings|excludedCommands/);
+  });
+
   it("writes no cache and keeps no checkout credential", () => {
     expect(BUILD).toContain("persist-credentials: false");
     expect(BUILD).toContain("package-manager-cache: false");
