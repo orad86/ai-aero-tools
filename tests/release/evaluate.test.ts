@@ -45,6 +45,7 @@ describe("evaluate: main on 2027-01-01", () => {
       ["release-workflow", true],
       ["checks-passed", true],
       ["head-of-main", true],
+      ["ships-changed", true],
     ]);
     expect(result.ready).toBe(true);
     expect(result.released).toBe(false);
@@ -55,6 +56,9 @@ describe("evaluate: main on 2027-01-01", () => {
     expect(evidence["checks-passed"]).toContain("13 check runs completed");
     expect(evidence["checks-passed"]).toContain("not run: Dependency review skipped");
     expect(evidence["head-of-main"]).toBe(`main is at ${MAIN}`);
+    expect(evidence["ships-changed"]).toBe(
+      "3 of the 12 files changed since v3.1.36 ship: DATA-SOURCES.md, src/data/airports.ts, src/data/data-meta.ts",
+    );
   });
 
   it("reports every check by name with pass or fail and its evidence", () => {

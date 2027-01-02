@@ -56,6 +56,7 @@ describe("collect", () => {
       "tags",
       "releases",
       "npmVersions",
+      "changes",
       "branchHead",
       "checkRuns",
       "workflowRuns",
@@ -122,9 +123,11 @@ describe("collect", () => {
     expect(state.npmVersions).toEqual({ ok: false, error: "npm view: ETIMEDOUT" });
     const result = evaluate(state);
     expect(result.ready).toBe(false);
+    // Without npm there is no last published version to compare with: the ninth check fails too.
     expect(result.checks.filter((check) => !check.pass).map((check) => check.id)).toEqual([
       "no-release",
       "not-on-npm",
+      "ships-changed",
     ]);
   });
 });

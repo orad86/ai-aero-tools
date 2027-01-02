@@ -1,0 +1,19 @@
+{
+  "status": "ahead",
+  "total_commits": 1,
+  "base_commit": { "sha": "9c8c1aa50b9bfbd8212e3bb897155662d82d5d00" },
+  "files": [
+    { "filename": "CHANGELOG.md", "status": "modified" },
+    { "filename": "DATA-SOURCES.md", "status": "modified" },
+    { "filename": "ROADMAP.md", "status": "modified" },
+    { "filename": "docs/data-pipeline.md", "status": "modified" },
+    { "filename": "package-lock.json", "status": "modified" },
+    { "filename": "package.json", "status": "modified" },
+    { "filename": "scripts/build-airports.ts", "status": "added" },
+    { "filename": "server.json", "status": "modified" },
+    { "filename": "src/data/airports.ts", "status": "modified" },
+    { "filename": "src/data/data-meta.ts", "status": "modified" },
+    { "filename": "tests/data/airports.test.ts", "status": "added" },
+    { "filename": "tests/fixtures/ourairports-airports-sample.csv", "status": "added" }
+  ]
+}
