@@ -30,7 +30,9 @@ import {
 //   timeline-87.json   GET /repos/{repo}/issues/87/timeline           (labelled by the owner; mentioned by
 //                      closed pull request 89 and open pull request 94), less two cross-references
 //                      that came from a private repository
-// No issue carried agent-ready on that day, so no real answer shows that label. The tests add it to
+//   timeline-129.json  GET /repos/{repo}/issues/129/timeline, read on 2027-01-02: labelled agent-ready
+//                      by the owner, built by the agent (pull request 137, whose text is kept), merged
+// No issue carried agent-ready on the first day, so no real answer shows that label. The tests add it to
 // the real issues, and build its "labeled" event from the real one in timeline-87.json.
 const fixture = <T>(name: string): T =>
   JSON.parse(readFileSync(join(__dirname, "../fixtures/developer-gate", name), "utf8")) as T;
@@ -38,6 +40,7 @@ const PULLS = fixture<ApiPull[]>("pulls-open.json");
 const ISSUES = fixture<ApiIssue[]>("issues-open.json");
 const TIMELINE_117 = fixture<ApiTimelineEvent[]>("timeline-117.json");
 const TIMELINE_87 = fixture<ApiTimelineEvent[]>("timeline-87.json");
+const TIMELINE_129 = fixture<ApiTimelineEvent[]>("timeline-129.json");
 
 const REPO = "orad86/ai-aero-tools";
 const OWNER = "orad86";
@@ -292,6 +295,45 @@ describe("decide: issues that are never picked", () => {
     // The same history once pull request 120 is merged or closed.
     const closed = PULLS.filter((candidate) => candidate.number !== 120);
     expect(decide(state({ issues: [record], pulls: closed }), CONFIG).issueNumber).toBe(117);
+  });
+
+  describe("an issue the agent already built (real history of 129, built as pull request 137)", () => {
+    const record = (timeline: ApiTimelineEvent[], number = 129) =>
+      ready(115, { issue: { number }, timeline });
+    const built = TIMELINE_129.find((event) => event.source?.issue?.number === 137);
+    const source = built?.source?.issue;
+    if (!built || !source) throw new Error("Pull request 137 is not in the fixture");
+
+    it("is not built again once that pull request is closed: that takes a new label", () => {
+      expect(reasonFor(record(TIMELINE_129))).toBe(
+        "the agent's pull request #137 for it is no longer open: the owner removes agent-ready and applies it again to have it built anew",
+      );
+      const again = [...TIMELINE_129, labelled(OWNER, "2027-01-02T08:00:00Z")];
+      expect(decide(state({ issues: [record(again)] }), CONFIG).run).toBe(true);
+    });
+
+    it("says that the pull request is open while it is", () => {
+      const open = [...PULLS, pull(120, { number: 137, user: { login: "claude[bot]" } })];
+      expect(reasonFor(record(TIMELINE_129), { pulls: open })).toBe(
+        "open pull request #137 already refers to it",
+      );
+    });
+
+    it("may be built after a closed pull request of a person, or one for another issue", () => {
+      const without = TIMELINE_129.filter((event) => event !== built);
+      const other = (change: Partial<typeof source>) => [
+        ...without,
+        { ...built, source: { issue: { ...source, ...change } } },
+      ];
+      const runs = (timeline: ApiTimelineEvent[]) =>
+        decide(state({ issues: [record(timeline)] }), CONFIG).run;
+      // The owner's pull requests 134 and 139 mention the issue too, and are closed.
+      expect(runs(without)).toBe(true);
+      expect(runs(other({ user: { login: OWNER }, labels: [] }))).toBe(true);
+      expect(runs(other({ body: "Closes #1290. Found while building #129." }))).toBe(true);
+      expect(runs(other({ repository: { full_name: "someone/else" } }))).toBe(true);
+      expect(runs(other({ user: { login: OWNER } }))).toBe(false); // it carries the label agent
+    });
   });
 
   it("refuses an issue that carries agent-working", () => {

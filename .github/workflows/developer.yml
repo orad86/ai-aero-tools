@@ -1,7 +1,8 @@
 name: Developer
 
 # The Developer agent (docs/agents.md, .github/agents/developer.md): it builds one issue the owner
-# handed to it and opens one pull request. Started by hand ("Run workflow"); there is no schedule.
+# handed to it and opens one pull request. It starts when the owner labels an issue agent-ready,
+# every six hours for the issues that had to wait, and by hand ("Run workflow").
 #
 #   gate     no model. Decides whether a run may start and on which issue (scripts/developer-gate.ts).
 #   claim    no model. Marks the issue agent-working.
@@ -12,7 +13,7 @@ name: Developer
 #            come into being: the Claude GitHub App's, which pushes the branch and opens the pull
 #            request, so that CI runs on it. Then the run is reported, whatever happened.
 #
-# claim, build and publish run only when the gate said run, only on workflow_dispatch and only from
+# claim, build and publish run only when the gate said run, only on those three starts and only from
 # main. They must never run on a pull request. On a pull request that changes these files the gate
 # is a dry run, and the two rehearsal jobs carry the pull request itself through the handoff and the
 # guard, with no model and no token that can write. Do not make any of these jobs a required check:
@@ -20,6 +21,14 @@ name: Developer
 
 on:
   workflow_dispatch:
+  # Any label on any issue starts a run. The gate job's if lets only the owner's agent-ready
+  # through, and the gate itself reads from the issue's history who applied it.
+  issues:
+    types: [labeled]
+  # GitHub may start a scheduled run late, or leave one out. Nothing is lost: the next one looks at
+  # every issue again.
+  schedule:
+    - cron: "17 */6 * * *"
   pull_request:
     branches: [main]
     paths:
@@ -31,9 +40,17 @@ on:
 
 permissions: {}
 
-# One build at a time: every run that is not a pull request's waits for the one before it.
+# One build at a time: a run that may build waits for the one before it. GitHub keeps only one run
+# waiting in a group and cancels the one that waited before, which loses nothing here, because each
+# run looks at every issue. But a run for another label, or for anyone else's agent-ready, builds
+# nothing and must not take that place, so it gets a group of its own.
 concurrency:
-  group: developer-${{ github.event_name == 'pull_request' && github.ref || 'build' }}
+  group: >-
+    developer-${{ github.event_name == 'pull_request' && github.ref
+    || (github.event_name == 'issues'
+    && !(github.event.label.name == 'agent-ready' && github.event.sender.login == github.repository_owner)
+    && github.run_id)
+    || 'build' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -43,6 +60,7 @@ defaults:
 jobs:
   gate:
     name: Developer gate
+    if: ${{ github.event_name != 'issues' || (github.event.label.name == 'agent-ready' && github.event.sender.login == github.repository_owner) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -79,7 +97,7 @@ jobs:
     name: Developer claim
     needs: gate
     if: >-
-      ${{ github.event_name == 'workflow_dispatch'
+      ${{ contains(fromJSON('["workflow_dispatch", "issues", "schedule"]'), github.event_name)
       && github.ref == 'refs/heads/main'
       && needs.gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
@@ -99,7 +117,7 @@ jobs:
     name: Developer build
     needs: [gate, claim]
     if: >-
-      ${{ github.event_name == 'workflow_dispatch'
+      ${{ contains(fromJSON('["workflow_dispatch", "issues", "schedule"]'), github.event_name)
       && github.ref == 'refs/heads/main'
       && needs.gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
@@ -250,7 +268,7 @@ jobs:
     # job that takes agent-working off the issue again.
     if: >-
       ${{ always()
-      && github.event_name == 'workflow_dispatch'
+      && contains(fromJSON('["workflow_dispatch", "issues", "schedule"]'), github.event_name)
       && github.ref == 'refs/heads/main'
       && needs.gate.outputs.run == 'true' }}
     runs-on: ubuntu-latest
