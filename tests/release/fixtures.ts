@@ -6,6 +6,11 @@
 //   check-runs-pending.json, workflow-runs-pending.json               a commit whose checks were running (bf46333)
 //   tags.json, releases.json, branch-main.json, npm-versions.json
 //   package.json, server.json, CHANGELOG.md (down to 3.1.31), package-lock.json (its version fields)
+//   compare-main.json                    v3.1.36...1a6742b: the 12 files changed since the last published version
+// And for the check of what ships, recorded on 2027-01-02 with main at cedb273 (3.1.41, npm at 3.1.40):
+//   compare-agents-only.json             v3.1.40...cedb273: 24 files, none of which ships
+//   v3.1.40/, v3.1.41/                   the three manifests at that tag and at cedb273
+//   compare-over-limit.json              v3.0.0...cedb273: 406 files changed, of which GitHub lists 300
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -16,6 +21,10 @@ import type { Readers } from "../../scripts/release/prepare";
 export const REPO = "orad86/ai-aero-tools";
 export const MAIN = "1a6742b6e086084087f1e2bb452f55f716de4463";
 export const OTHER = "db1b59894ca688d3bf944ee643bc34293545cec8";
+/** The commit of the tag v3.1.36, the last published version on 2027-01-01. */
+export const PUBLISHED = "9c8c1aa50b9bfbd8212e3bb897155662d82d5d00";
+/** The comparison of main's head with the last published version. */
+export const COMPARE = `repos/${REPO}/compare/v3.1.36...${MAIN}?per_page=1`;
 
 const FIXTURES = resolve(__dirname, "../fixtures/release");
 
@@ -44,7 +53,14 @@ export type Routes = Record<string, unknown>;
 /** What GitHub answered for main's head on 2027-01-01, by request path. */
 export function mainRoutes(): Routes {
   const at = `?ref=${MAIN}`;
+  // The three manifests at v3.1.36 are main's with the other version: "git diff v3.1.36 1a6742b"
+  // shows no other line of them changed.
+  const published = (name: string): string => text(name).replace(/3\.1\.38/g, "3.1.36");
   return {
+    [COMPARE]: json("compare-main.json"),
+    [`repos/${REPO}/contents/package.json?ref=${PUBLISHED}`]: published("package.json"),
+    [`repos/${REPO}/contents/package-lock.json?ref=${PUBLISHED}`]: published("package-lock.json"),
+    [`repos/${REPO}/contents/server.json?ref=${PUBLISHED}`]: published("server.json"),
     [`repos/${REPO}/contents/package.json${at}`]: text("package.json"),
     [`repos/${REPO}/contents/package-lock.json${at}`]: text("package-lock.json"),
     [`repos/${REPO}/contents/server.json${at}`]: text("server.json"),

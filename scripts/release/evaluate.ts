@@ -2,6 +2,9 @@
 // Pure: it reads nothing itself, so every rule is tested in tests/release/evaluate.test.ts.
 // The facts are read by scripts/release/prepare.ts.
 
+import type { Changes } from "./ships";
+import { checkShips, SHIPS_CHECK } from "./ships";
+
 /** A fact that was read, or the reason it could not be. A fact that could not be read fails its check. */
 export type Source<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -54,6 +57,8 @@ export interface RepoState {
   releases: Source<ReleaseRef[]>;
   /** Every version npm has of the package. */
   npmVersions: Source<string[]>;
+  /** The files that differ between the last published version and the commit. */
+  changes: Source<Changes>;
   checkRuns: Source<CheckRun[]>;
   workflowRuns: Source<WorkflowRun[]>;
   statuses: Source<CommitStatus[]>;
@@ -279,6 +284,18 @@ function highest(versions: string[]): string | null {
     (top, version) => (top === null || compareVersions(version, top) > 0 ? version : top),
     null,
   );
+}
+
+/**
+ * The tag of the last published version: the latest version on npm, which must have its tag.
+ * Throws when npm has no version or the tag is missing: there is then nothing to compare with.
+ */
+export function publishedTag(npmVersions: string[], tags: string[]): string {
+  const latest = highest(npmVersions);
+  if (latest === null) throw new Error("npm has no version of the package");
+  if (!tags.includes(`v${latest}`))
+    throw new Error(`npm's latest version is ${latest} and the tag v${latest} does not exist`);
+  return `v${latest}`;
 }
 
 function checkNpm(state: RepoState, packageName: string, version: string): Check {
@@ -558,6 +575,12 @@ export function evaluate(state: RepoState): Result {
     checkReleaseWorkflow(workflow),
     commitChecks.check,
     checkHead(state),
+    // The three manifests were read and parsed for the first check, or there is no version.
+    checkShips(state.changes, {
+      "package.json": state.packageJson.ok ? state.packageJson.value : "",
+      "package-lock.json": state.packageLock.ok ? state.packageLock.value : "",
+      "server.json": state.serverJson.ok ? state.serverJson.value : "",
+    }),
   ];
   const lastPublished = state.npmVersions.ok ? highest(state.npmVersions.value) : null;
   const byId = (id: string): boolean => checks.some((check) => check.id === id && check.pass);
@@ -593,11 +616,15 @@ function cell(text: string): string {
 
 /** The report for the run summary and the terminal. */
 export function renderReport(result: Result): string {
+  const passed = result.checks.filter((check) => check.pass).length;
+  const nothingShips = result.checks.find((check) => check.id === SHIPS_CHECK && !check.pass);
   const lines = [
     `## ${result.headline}`,
     "",
-    `Commit \`${result.commit}\` of \`${result.branch}\` in ${result.repo}.`,
+    `Commit \`${result.commit}\` of \`${result.branch}\` in ${result.repo}: ${passed} of ${result.checks.length} checks passed.`,
     "",
+    // Said in a sentence too: it is the usual reason for "not ready", and no fault in the commit.
+    ...(nothingShips ? [`${nothingShips.evidence}.`, ""] : []),
     "| Check | Result | Evidence |",
     "| --- | --- | --- |",
     ...result.checks.map(

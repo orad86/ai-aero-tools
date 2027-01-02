@@ -1,0 +1,31 @@
+{
+  "status": "ahead",
+  "total_commits": 1,
+  "base_commit": { "sha": "90481cb58f598df3edf82d0dec4af5cf469112cd" },
+  "files": [
+    { "filename": ".github/agents/developer.md", "status": "modified" },
+    { "filename": ".github/workflows/actions.lock", "status": "modified" },
+    { "filename": ".github/workflows/developer.yml", "status": "modified" },
+    { "filename": "CHANGELOG.md", "status": "modified" },
+    { "filename": "docs/agents.md", "status": "modified" },
+    { "filename": "package-lock.json", "status": "modified" },
+    { "filename": "package.json", "status": "modified" },
+    { "filename": "scripts/developer-gate.ts", "status": "modified" },
+    { "filename": "scripts/developer-guard.ts", "status": "added" },
+    { "filename": "scripts/developer-handoff.ts", "status": "added" },
+    { "filename": "scripts/developer-publish.ts", "status": "added" },
+    { "filename": "scripts/developer-task.ts", "status": "added" },
+    { "filename": "scripts/release/evaluate.ts", "status": "modified" },
+    { "filename": "server.json", "status": "modified" },
+    { "filename": "tests/fixtures/developer-build/execution-review.json", "status": "added" },
+    { "filename": "tests/fixtures/developer-build/issue-87.json", "status": "added" },
+    { "filename": "tests/helpers/temp-git.ts", "status": "added" },
+    { "filename": "tests/release/evaluate.test.ts", "status": "modified" },
+    { "filename": "tests/scripts/developer-gate.test.ts", "status": "modified" },
+    { "filename": "tests/scripts/developer-guard.test.ts", "status": "added" },
+    { "filename": "tests/scripts/developer-handoff.test.ts", "status": "added" },
+    { "filename": "tests/scripts/developer-publish.test.ts", "status": "added" },
+    { "filename": "tests/scripts/developer-task.test.ts", "status": "added" },
+    { "filename": "tests/scripts/developer-workflow.test.ts", "status": "added" }
+  ]
+}
