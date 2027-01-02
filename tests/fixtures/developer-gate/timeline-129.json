@@ -1,0 +1,237 @@
+[
+  {
+    "event": "labeled",
+    "created_at": "2027-01-01T23:52:40Z",
+    "actor": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "label": {
+      "name": "agent-ready"
+    }
+  },
+  {
+    "event": "labeled",
+    "created_at": "2027-01-01T23:53:19Z",
+    "actor": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "label": {
+      "name": "agent-working"
+    }
+  },
+  {
+    "event": "unlabeled",
+    "created_at": "2027-01-01T23:55:22Z",
+    "actor": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "label": {
+      "name": "agent-working"
+    }
+  },
+  {
+    "event": "labeled",
+    "created_at": "2027-01-01T23:55:22Z",
+    "actor": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "label": {
+      "name": "needs-owner"
+    }
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2027-01-02T00:03:01Z",
+    "actor": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "source": {
+      "type": "issue",
+      "issue": {
+        "number": 133,
+        "state": "closed",
+        "user": {
+          "login": "orad86"
+        },
+        "labels": [],
+        "repository": {
+          "full_name": "orad86/ai-aero-tools"
+        }
+      }
+    }
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2027-01-02T00:25:21Z",
+    "actor": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "source": {
+      "type": "issue",
+      "issue": {
+        "number": 134,
+        "state": "closed",
+        "user": {
+          "login": "orad86"
+        },
+        "labels": [],
+        "repository": {
+          "full_name": "orad86/ai-aero-tools"
+        },
+        "pull_request": {
+          "url": "https://api.github.com/repos/orad86/ai-aero-tools/pulls/134"
+        }
+      }
+    }
+  },
+  {
+    "event": "unlabeled",
+    "created_at": "2027-01-02T00:50:09Z",
+    "actor": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "label": {
+      "name": "needs-owner"
+    }
+  },
+  {
+    "event": "labeled",
+    "created_at": "2027-01-02T00:50:34Z",
+    "actor": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "label": {
+      "name": "agent-working"
+    }
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2027-01-02T01:01:41Z",
+    "actor": {
+      "login": "claude[bot]",
+      "type": "Bot"
+    },
+    "source": {
+      "type": "issue",
+      "issue": {
+        "number": 137,
+        "state": "closed",
+        "user": {
+          "login": "claude[bot]"
+        },
+        "labels": [
+          {
+            "name": "agent"
+          }
+        ],
+        "body": "`npm test` now gives the same result whether or not aviationweather.gov answers. **CI and the release can still fail on it**, through `bench:check -- --offline` (see the question below).\n\nCloses #129\n\n## Cases found\n\nOnly one of the 48 fixed-answer cases in `tests/bench/cases.test.ts` reached a live service. No other test in the suite did.\n\n| Case | What it asked for live | What it reads now |\n| --- | --- | --- |\n| `chain-glide` | `get_airport` KCPR, from `https://aviationweather.gov/api/data/airport?ids=KCPR&format=json` | `tests/fixtures/awc-airport-kcpr-2027-01-02.json` |\n\nThe fixture was already on `main` (added in #134). According to that commit, it was captured on 2027-01-02 at 00:00:46 UTC by running `get_airport`, and only Prettier changed its layout. The case's other calls (`get_waypoint`, `calculate_glide_range`) use bundled data or pure calculation.\n\n## What changed\n\n- `tests/bench/cases.test.ts` answers that one request from the fixture.\n- `tests/setup/offline-network.ts` and `tests/helpers/network-guard.ts` apply to every test file. A connection through `fetch` or a TCP/TLS socket to anything but this computer is refused, and the test fails naming it, even when the tool handled the refusal. I applied it to the whole suite, not only the benchmark cases, because the aim is that `npm test` does not depend on a network.\n- `tests/network-guard.test.ts` tests the guard.\n- Short notes in `CONTRIBUTING.md`, `bench/README.md` and `docs/architecture.md`.\n\n`get_airport`, the questions, the answer keys and `bench/check.ts` are unchanged, so `bench:check` without `--offline` still asks the real services. No version bump or changelog entry applies: nothing that ships changed.\n\n## How it was verified\n\n**Network blocked.** The block is the guard itself, inside the test process.\n\n- With the guard and without the fixture: 1 of 2124 tests failed. It was `chain-glide`, with the same `elevationFt` error as in the issue.\n- With the fixture: 127 files and 2129 tests passed.\n\n**Broken on purpose, then restored:**\n\n- Removed the KCPR entry: `chain-glide` failed with `Reached the network: …ids=KCPR…`.\n- Stopped the guard recording attempts: 4 of its 5 tests failed.\n- Let a test leave its request unaccounted for, with its own assertions passing: the setup hook failed it.\n- Removed the exception for this computer: the local-server test failed.\n\n**CI set:**\n\n| Command | Result |\n| --- | --- |\n| `npm run format:check` | \"All matched files use Prettier code style!\", after permission errors on placeholder files the sandbox adds |\n| `npm run lint` | 0 errors, 6 warnings (no file in `src/` changed) |\n| `npx tsc --noEmit` | passed |\n| `npm run typecheck:strict` | passed |\n| `npm test` | 2129 passed |\n| `npm run docs:tools -- --check` | up to date |\n| `npm run examples` | ran |\n| `npm run bench:check -- --offline` | passed, with the network available |\n\n## Not verified or not done\n\n- I did not cut the network at the operating-system level.\n- The guard does not watch child processes, or DNS queries on their own. `tests/server/prompts.test.ts` and `skill.test.ts` start the MCP server as a child process. From reading them, they make no call that reaches a service.\n- I did not run `npm run test:coverage`, which is what CI runs in place of `npm test`.\n\n## Question for the maintainer\n\n**Should `bench:check -- --offline` also read the captured KCPR record?**\n\n`--offline` only skips questions whose answer key is read live. `chain-glide` has a fixed key, so it still calls aviationweather.gov. `ci.yml` runs this command before the tests, and `release.yml` reuses `ci.yml`. I left it alone because the issue asks about `npm test`.\n\n- **Yes (recommended):** `--offline` reads the same captured records, and `bench:check` without it stays live. It needs no change under `.github/`.\n- **No:** CI and releases keep depending on the service for this one case.\n\nReply to paste: \"Make bench:check --offline read the captured records too.\"\n\nWritten by an AI agent (Claude) in an unattended run; the maintainer reviews it before merge.\n\nRun: https://github.com/orad86/ai-aero-tools/actions/runs/53225418891 (model `claude-sonnet-5-6`).\n",
+        "repository": {
+          "full_name": "orad86/ai-aero-tools"
+        },
+        "pull_request": {
+          "url": "https://api.github.com/repos/orad86/ai-aero-tools/pulls/137"
+        }
+      }
+    }
+  },
+  {
+    "event": "unlabeled",
+    "created_at": "2027-01-02T01:01:43Z",
+    "actor": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "label": {
+      "name": "agent-working"
+    }
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2027-01-02T01:04:59Z",
+    "actor": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "source": {
+      "type": "issue",
+      "issue": {
+        "number": 138,
+        "state": "closed",
+        "user": {
+          "login": "orad86"
+        },
+        "labels": [],
+        "repository": {
+          "full_name": "orad86/ai-aero-tools"
+        }
+      }
+    }
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2027-01-02T01:05:42Z",
+    "actor": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "source": {
+      "type": "issue",
+      "issue": {
+        "number": 139,
+        "state": "closed",
+        "user": {
+          "login": "orad86"
+        },
+        "labels": [],
+        "repository": {
+          "full_name": "orad86/ai-aero-tools"
+        },
+        "pull_request": {
+          "url": "https://api.github.com/repos/orad86/ai-aero-tools/pulls/139"
+        }
+      }
+    }
+  },
+  {
+    "event": "closed",
+    "created_at": "2027-01-02T01:10:47Z",
+    "actor": {
+      "login": "orad86",
+      "type": "User"
+    }
+  },
+  {
+    "event": "cross-referenced",
+    "created_at": "2027-01-02T01:26:05Z",
+    "actor": {
+      "login": "orad86",
+      "type": "User"
+    },
+    "source": {
+      "type": "issue",
+      "issue": {
+        "number": 140,
+        "state": "open",
+        "user": {
+          "login": "orad86"
+        },
+        "labels": [
+          {
+            "name": "agent-ready"
+          }
+        ],
+        "repository": {
+          "full_name": "orad86/ai-aero-tools"
+        }
+      }
+    }
+  }
+]

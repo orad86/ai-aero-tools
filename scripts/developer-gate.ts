@@ -111,7 +111,14 @@ export interface ApiTimelineEvent {
   actor?: { login: string } | null;
   label?: { name: string };
   source?: {
-    issue?: { number: number; pull_request?: unknown; repository?: { full_name: string } };
+    issue?: {
+      number: number;
+      pull_request?: unknown;
+      repository?: { full_name: string };
+      user?: { login: string } | null;
+      labels?: { name: string }[];
+      body?: string | null;
+    };
   };
 }
 
@@ -167,7 +174,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const hasLabel = (item: Labelled, name: string) => item.labels.some((l) => same(l.name, name));
 const DAY_MS = 86_400_000;
 
-export function isAgentPull(pull: ApiPull, config: GateConfig): boolean {
+export function isAgentPull(pull: Pick<ApiPull, "user" | "labels">, config: GateConfig): boolean {
   const login = pull.user?.login ?? "";
   return (
     config.agentLogins.some((agent) => same(agent, login)) || hasLabel(pull, DEFAULTS.agentPrLabel)
@@ -218,6 +225,30 @@ export function referringPulls(
   return [...found].sort((a, b) => a - b);
 }
 
+/**
+ * The agent's pull request that was opened for the issue after the owner's label, or null. The
+ * publish job makes the closing keywords of other issues harmless, so the one it leaves names the
+ * issue the pull request was built for. Called when no open pull request refers to the issue: what
+ * it finds was closed, or merged without closing the issue.
+ */
+function builtSince(record: IssueRecord, labelledAt: string, config: GateConfig): number | null {
+  const closes = new RegExp(
+    `\\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\\s*:?\\s+#${record.issue.number}\\b`,
+    "i",
+  );
+  let last: number | null = null;
+  for (const event of record.timeline) {
+    const source = event.source?.issue;
+    if (event.event !== "cross-referenced" || !source || source.pull_request === undefined)
+      continue;
+    if (!source.repository || !same(source.repository.full_name, config.repo)) continue;
+    if (!(Date.parse(event.created_at ?? "") > Date.parse(labelledAt))) continue;
+    if (!isAgentPull({ user: source.user ?? null, labels: source.labels ?? [] }, config)) continue;
+    if (closes.test(source.body ?? "")) last = source.number;
+  }
+  return last;
+}
+
 function matchesTopic(issue: ApiIssue, topic: string): boolean {
   const needle = topic.toLowerCase();
   return (
@@ -261,6 +292,10 @@ function refusal(
   const pulls = referringPulls(timeline, state.pulls, config.repo);
   if (pulls.length > 0) {
     return `open pull request ${pulls.map((n) => `#${n}`).join(", ")} already refers to it`;
+  }
+  const built = builtSince(record, labelling.created_at, config);
+  if (built !== null) {
+    return `the agent's pull request #${built} for it is no longer open: the owner removes ${DEFAULTS.readyLabel} and applies it again to have it built anew`;
   }
   if (pace.kind === "sprint" && !matchesTopic(issue, pace.topic)) {
     return `neither its title nor its labels match the sprint topic ${JSON.stringify(pace.topic)}`;

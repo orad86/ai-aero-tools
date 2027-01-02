@@ -2,11 +2,11 @@
 
 Part of the work on this project is done by AI agents that run in GitHub Actions. They are not hidden: an agent's pull request says it was written by one, and the maintainer reviews and merges every one of them. This page is for the maintainer, who gives the agents their work, and for anyone who wants to know what they may do.
 
-| Agent            | What it does                                                                                                              | State                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Reviewer         | Comments on pull requests, the Developer's included, with `claude-sonnet-5-6`. Advice only: it does not approve or block. | Running: [claude-review.yml](../.github/workflows/claude-review.yml)          |
-| Developer        | Builds one issue the maintainer handed to it, and opens one pull request.                                                 | Running, started by hand: [developer.yml](../.github/workflows/developer.yml) |
-| Release Engineer | Prepares a release as a draft for the maintainer to publish. Scripts only, no model.                                      | Running: [release-prepare.yml](../.github/workflows/release-prepare.yml)      |
+| Agent            | What it does                                                                                                              | State                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Reviewer         | Comments on pull requests, the Developer's included, with `claude-sonnet-5-6`. Advice only: it does not approve or block. | Running: [claude-review.yml](../.github/workflows/claude-review.yml)     |
+| Developer        | Builds one issue the maintainer handed to it, and opens one pull request.                                                 | Running: [developer.yml](../.github/workflows/developer.yml)             |
+| Release Engineer | Prepares a release as a draft for the maintainer to publish. Scripts only, no model.                                      | Running: [release-prepare.yml](../.github/workflows/release-prepare.yml) |
 
 The Developer has run twice for real, both times on issue #129. The first run (1 January 2027, [53219080344](https://github.com/orad86/ai-aero-tools/actions/runs/53219080344)) changed nothing, because none of the model's commands could start: [What the model's job can reach](#what-the-models-job-can-reach) has the cause and the fix. The second (2 January 2027, [53225418891](https://github.com/orad86/ai-aero-tools/actions/runs/53225418891)) built the issue in 61 turns and 9.8 minutes, and the Claude GitHub App opened pull request #137, on which CI and the Reviewer ran. See [What the runs have shown](#what-the-runs-have-shown). Its standing instructions are [.github/agents/developer.md](../.github/agents/developer.md).
 
@@ -50,7 +50,15 @@ Three more labels belong to the agents, and a run applies them:
 | `agent`         | a pull request | An agent's, whichever account opened it.                                                                                                          |
 | `needs-owner`   | an issue       | A run ended on it without a pull request, and said why in a comment. The Developer does not take the issue again until the maintainer removes it. |
 
-Then start a run: `gh workflow run developer.yml`, or Actions, "Developer", "Run workflow", on `main`. Nothing starts one by itself: the workflow has no schedule.
+### When a run starts
+
+- **When you apply `agent-ready`.** The label is all it takes. The run builds the oldest issue that can be built, which may be another one than the one you just labelled.
+- **Every six hours**, at 17 minutes past 0, 6, 12 and 18 UTC, for the issues that had to wait: two pull requests were open, several issues were labelled at once, you removed `needs-owner`, or the pace was `pause`. GitHub may start these late or leave one out.
+- **By hand**, when you do not want to wait: `gh workflow run developer.yml`, or Actions, "Developer", "Run workflow", on `main`.
+
+Each run asks the gate first and builds one issue at most. One run works at a time: a second waits for it, and GitHub keeps only the newest of those that wait. Any other label on an issue starts a run that skips every job.
+
+When you label an issue and nothing happens, the gate's reason is in the log of the newest run: `gh run list --workflow developer.yml`, then `gh run view <run-id> --log`.
 
 ## What the gate refuses, and why
 
@@ -70,17 +78,18 @@ A pull request is the agent's when `claude[bot]` opened it or it carries the lab
 
 It builds the oldest open issue that carries `agent-ready`, and passes over an issue when:
 
-| Condition                                                          | Why                                                                                      |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| Someone other than the owner applied `agent-ready`                 | Only the maintainer gives the agents work. The decision names the issue and the account. |
-| The issue's history does not show who applied the label            | An order nobody can be shown to have given is not an order.                              |
-| It carries `agent-working`                                         | A run is already building it.                                                            |
-| It carries `needs-owner`                                           | A run stopped on it. The maintainer has not yet said what to do.                         |
-| It carries `good first issue` or `help wanted`                     | Those are kept for people.                                                               |
-| It is assigned to anyone but the agent                             | A person has claimed it.                                                                 |
-| Someone else changed its title or text after the owner labelled it | The maintainer approved an earlier version. Apply the label again to approve this one.   |
-| An open pull request of this repository refers to it               | Someone is already on it, or the agent already built it.                                 |
-| In a sprint, neither its title nor its labels contain the topic    | The sprint is about something else.                                                      |
+| Condition                                                           | Why                                                                                                                                                                                               |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Someone other than the owner applied `agent-ready`                  | Only the maintainer gives the agents work. The decision names the issue and the account.                                                                                                          |
+| The issue's history does not show who applied the label             | An order nobody can be shown to have given is not an order.                                                                                                                                       |
+| It carries `agent-working`                                          | A run is already building it.                                                                                                                                                                     |
+| It carries `needs-owner`                                            | A run stopped on it. The maintainer has not yet said what to do.                                                                                                                                  |
+| It carries `good first issue` or `help wanted`                      | Those are kept for people.                                                                                                                                                                        |
+| It is assigned to anyone but the agent                              | A person has claimed it.                                                                                                                                                                          |
+| Someone else changed its title or text after the owner labelled it  | The maintainer approved an earlier version. Apply the label again to approve this one.                                                                                                            |
+| An open pull request of this repository refers to it                | Someone is already on it, or the agent already built it.                                                                                                                                          |
+| The agent built it since the label, and that pull request is closed | You turned the result down, or merged it and left the issue open. Without this, the schedule would build it again every six hours. Remove `agent-ready` and apply it again to have it built anew. |
+| In a sprint, neither its title nor its labels contain the topic     | The sprint is about something else.                                                                                                                                                               |
 
 ## Reading the decision
 
@@ -120,7 +129,7 @@ To see the decision from your own machine:
 GH_TOKEN=$(gh auth token) AGENT_PACE=$(gh variable get AGENT_PACE) npx tsx scripts/developer-gate.ts --repo orad86/ai-aero-tools
 ```
 
-To see it under the workflow's own token, which is what counts, start the `Developer` workflow by hand: `gh workflow run developer.yml`. It also runs, as a dry run, on a pull request that changes the gate.
+To see it under the workflow's own token, which is what counts, read the gate's log of any run, or start one by hand: `gh workflow run developer.yml`. It also runs, as a dry run, on a pull request that changes the gate.
 
 ## What the gate does not check
 
@@ -131,7 +140,7 @@ To see it under the workflow's own token, which is what counts, start the `Devel
 
 ## How a run goes
 
-A run is one start of [developer.yml](../.github/workflows/developer.yml) by hand, on `main`. It has four jobs, and a model decides something in only one of them.
+A run is one start of [developer.yml](../.github/workflows/developer.yml) on `main`: [by the label, by the clock or by hand](#when-a-run-starts). It has four jobs, and a model decides something in only one of them.
 
 | Job         | What it does                                                                                                                                         | May write to GitHub                                                     |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
@@ -258,11 +267,11 @@ The comment on the issue says why, and links the run.
 3. **The pull request could not be opened.** The comment has git's or GitHub's own message. See [What the runs have shown](#what-the-runs-have-shown) for the known causes.
 4. **The model was not started**, because the sandbox its commands run in could not be set up. The step "Set up the sandbox the model's commands run in" of the build job says why, and [What the sandbox needs](#what-the-sandbox-needs) what to do.
 
-To let the Developer try again, remove `needs-owner`; `agent-ready` is still on the issue. To take the issue over, remove `agent-ready`.
+To let the Developer try again, remove `needs-owner`; `agent-ready` is still on the issue, so the next scheduled run takes it, or start one by hand. To take the issue over, remove `agent-ready`.
 
 ## Stopping the Developer
 
-- **No new runs:** `gh variable set AGENT_PACE --body pause`. The gate then answers "do not run", and a run that is started ends green after a few seconds without calling a model.
+- **No new runs:** `gh variable set AGENT_PACE --body pause`. The gate then answers "do not run", and every run, whatever started it, ends green after a few seconds without calling a model.
 - **A run that is under way:** `gh run cancel <run-id>`. The publish job is written to run after a cancel as well, remove `agent-working` and label the issue `needs-owner`. That path has not been tried: if the issue keeps `agent-working` with no run under way, remove the label by hand, because the gate passes over the issue while it is there.
 - **For good:** Settings, Actions, disable the workflow "Developer"; or remove the secret `CLAUDE_CODE_OAUTH_TOKEN`, which also stops the Reviewer.
 
@@ -287,12 +296,13 @@ The second, [53225418891](https://github.com/orad86/ai-aero-tools/actions/runs/5
 Not seen yet:
 
 - the report labelling a pull request with the corrected permission;
-- a run that is cancelled, or one the guard refuses, outside the rehearsals.
+- a run that is cancelled, or one the guard refuses, outside the rehearsals;
+- a run started by the label or by the schedule: both real runs were started by hand.
 
 For the next run:
 
-1. Pick a small issue, apply `agent-ready`, and set `AGENT_PACE` to `normal`.
-2. `gh workflow run developer.yml`, then `gh run watch`.
+1. Set `AGENT_PACE` to `normal`, then apply `agent-ready` to a small issue. That starts the run.
+2. Follow it with `gh run watch`.
 3. When it ends, set `AGENT_PACE` back to `pause` until you have read the result.
 
 One failure is known in advance. If the publish job says the pull request could not be opened because the app's token was refused, the Claude GitHub App is not installed on this repository or lacks access to it.

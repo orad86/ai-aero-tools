@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { DEFAULTS } from "../../scripts/developer-gate";
 import { AGENT_EMAILS, LIMITS } from "../../scripts/developer-guard";
 import { DEFAULT_MODEL, MODELS } from "../../scripts/developer-task";
 
@@ -55,15 +56,23 @@ const CLAIM = job("claim");
 const BUILD = job("build");
 const PUBLISH = job("publish");
 const ONLY_A_REAL_RUN =
-  "${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.gate.outputs.run == 'true' }}";
+  "${{ contains(fromJSON('[\"workflow_dispatch\", \"issues\", \"schedule\"]'), github.event_name) && github.ref == 'refs/heads/main' && needs.gate.outputs.run == 'true' }}";
 
 describe("when the workflow runs", () => {
-  it("starts by hand or on a pull request, and never on a schedule", () => {
+  it("starts by hand, on a label, every six hours, or on a pull request", () => {
     const on = TEXT.slice(TEXT.indexOf("\non:\n"), TEXT.indexOf("\npermissions:"));
     const triggers = [...on.matchAll(/^ {2}([a-z_]+):/gm)].map((match) => match[1]);
-    expect(triggers).toEqual(["workflow_dispatch", "pull_request"]);
-    expect(TEXT).not.toMatch(/^\s*schedule:/m);
-    expect(TEXT).not.toMatch(/cron:/);
+    expect(triggers).toEqual(["workflow_dispatch", "issues", "schedule", "pull_request"]);
+    // Only "labeled": an issue that is opened, edited or commented on starts nothing.
+    expect(on).toContain("  issues:\n    types: [labeled]\n");
+    expect(on.match(/cron: .*/g)).toEqual(['cron: "17 */6 * * *"']);
+  });
+
+  it("lets a label start the gate only when it is agent-ready", () => {
+    expect(condition(GATE)).toBe(
+      "${{ github.event_name != 'issues' || github.event.label.name == 'agent-ready' }}",
+    );
+    expect(DEFAULTS.readyLabel).toBe("agent-ready");
   });
 
   it("uses no pull_request_target, and workflow_run only where it was reviewed", () => {
@@ -85,10 +94,12 @@ describe("when the workflow runs", () => {
     }
   });
 
-  it("never runs two builds at once, and never cancels one that is under way", () => {
-    expect(TEXT).toContain(
-      "  group: developer-${{ github.event_name == 'pull_request' && github.ref || 'build' }}\n" +
-        "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n",
+  it("never runs two builds at once, never cancels one under way, and keeps other labels out of the queue", () => {
+    const block = TEXT.slice(TEXT.indexOf("\nconcurrency:\n"), TEXT.indexOf("\ndefaults:"));
+    expect(block.replace(/\s+/g, " ").trim()).toBe(
+      "concurrency: group: >- developer-${{ github.event_name == 'pull_request' && github.ref " +
+        "|| (github.event_name == 'issues' && github.event.label.name != 'agent-ready' && github.run_id) " +
+        "|| 'build' }} cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
     );
   });
 
@@ -98,7 +109,7 @@ describe("when the workflow runs", () => {
 });
 
 describe("the jobs that act", () => {
-  it("run only on a start by hand, from main, when the gate said run", () => {
+  it("run only on a start by hand, by label or by the clock, from main, when the gate said run", () => {
     expect(condition(CLAIM)).toBe(ONLY_A_REAL_RUN);
     expect(condition(BUILD)).toBe(ONLY_A_REAL_RUN);
     expect(condition(PUBLISH)).toBe(ONLY_A_REAL_RUN.replace("${{ ", "${{ always() && "));
@@ -113,7 +124,7 @@ describe("the jobs that act", () => {
       expect(text, id).not.toContain("secrets.");
       expect(text, id).not.toContain("claude-code-action");
       expect(Object.values(permissions(text)), id).not.toContain("write");
-      expect(condition(id === "gate" ? `\n    if: x\n` : text)).not.toContain("workflow_dispatch");
+      expect(condition(text), id).not.toContain("workflow_dispatch");
     }
     expect(condition(job("rehearse-pack"))).toBe("${{ github.event_name == 'pull_request' }}");
     expect(condition(job("rehearse-guard"))).toBe("${{ github.event_name == 'pull_request' }}");
