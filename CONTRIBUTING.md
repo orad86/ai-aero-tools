@@ -15,7 +15,7 @@ npm ci
 npm test
 ```
 
-Node 22 or later. No keys are needed for the tests: every network call is mocked.
+Node 22 or later. No keys and no network are needed for the tests: every call to a live service is mocked, or answered with a response captured from it. A test that reaches the network fails and names what it asked for (`tests/setup/offline-network.ts`).
 
 ## Before you open a pull request
 

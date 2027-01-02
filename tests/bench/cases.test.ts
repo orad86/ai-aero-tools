@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { CASES } from "../../bench/cases";
 import { checkCase } from "../../bench/check";
@@ -6,6 +9,28 @@ import * as ref from "../../bench/reference";
 import { gradeAnswer } from "../../bench/grade";
 
 const fixed = CASES.filter((c) => typeof c.expected !== "function");
+
+// Live responses the cases ask for, as the service sent them (apart from Prettier's layout).
+// KCPR: captured by running get_airport on 2027-01-02 at 00:00:46 UTC.
+// A request that is not listed here fails the case that made it (tests/setup/offline-network.ts).
+const CAPTURED: Record<string, string> = {
+  "https://aviationweather.gov/api/data/airport?ids=KCPR&format=json":
+    "awc-airport-kcpr-2027-01-02.json",
+};
+
+beforeAll(() => {
+  const offlineFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
+    const file = CAPTURED[input];
+    if (!file) return offlineFetch(input, init);
+    const body = readFileSync(join(__dirname, "../fixtures", file), "utf8");
+    return Promise.resolve(new Response(body));
+  });
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("benchmark questions", () => {
   it("have unique ids and a source", () => {

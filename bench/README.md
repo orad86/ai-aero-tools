@@ -155,6 +155,8 @@ npm run bench:check -- --offline  # what CI runs
 
 It calls the tool that fits each question and compares the result with the expected answer. `known_issue` marks a tool error that is already filed.
 
+`--offline` leaves out the questions whose answer is read live, but `chain-glide` still asks aviationweather.gov for KCPR. `npm test` runs the same questions with no network: a response they need is captured from the service and kept in `tests/fixtures/` (listed in `tests/bench/cases.test.ts`).
+
 ## Run it (paid)
 
 ```bash
