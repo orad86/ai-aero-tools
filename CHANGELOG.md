@@ -2,15 +2,6 @@
 
 All notable changes to `ai-aero-tools` are documented here. The project follows [Semantic Versioning](https://semver.org).
 
-## [3.1.43] - 2027-01-02
-
-### Changed
-
-- The Reviewer names its model, `claude-sonnet-5-6`, instead of running on the review action's default, which was an older model and could change with an update of the action.
-- The Reviewer also reviews the pull requests the Claude GitHub App opens, which are the Developer's. Until now the action refused them, because their actor is a bot.
-
-Version 3.1.42 is left for the Developer's first pull request, which was being built when this change was made.
-
 ## [3.1.41] - 2027-01-02
 
 ### Added
