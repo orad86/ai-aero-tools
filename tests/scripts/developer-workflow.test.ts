@@ -159,7 +159,7 @@ describe("the build job, where the model runs", () => {
     expect(step).toContain("apt-get install -y --no-install-recommends bubblewrap socat");
     expect(step).toContain("command -v bwrap\n");
     expect(step).toContain("command -v socat\n");
-    // The step ends by starting bubblewrap as the sandbox does, and fails the job when it cannot.
+    // It ends by starting bubblewrap in namespaces of its own, and fails the job when it cannot.
     expect(step).toMatch(
       /if ! bwrap --unshare-user --unshare-pid --unshare-net [^\n]+ true; then\n +echo "::error::[^\n]+\n +exit 1\n +fi\n/,
     );
