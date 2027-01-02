@@ -339,10 +339,11 @@ describe("the build job, where the model runs", () => {
 
 describe("the publish job", () => {
   it("may label and comment, and may ask for the app's token; it has no write to the code", () => {
+    // pull-requests: write is what lets it label the pull request (403 without it, run 53225418891).
     expect(permissions(PUBLISH)).toEqual({
       contents: "read",
       issues: "write",
-      "pull-requests": "read",
+      "pull-requests": "write",
       "id-token": "write",
     });
   });
