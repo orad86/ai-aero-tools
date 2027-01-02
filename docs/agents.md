@@ -56,9 +56,9 @@ Three more labels belong to the agents, and a run applies them:
 - **Every six hours**, at 17 minutes past 0, 6, 12 and 18 UTC, for the issues that had to wait: two pull requests were open, several issues were labelled at once, you removed `needs-owner`, or the pace was `pause`. GitHub may start these late or leave one out.
 - **By hand**, when you do not want to wait: `gh workflow run developer.yml`, or Actions, "Developer", "Run workflow", on `main`.
 
-Each run asks the gate first and builds one issue at most. One run works at a time: a second waits for it, and GitHub keeps only the newest of those that wait. Any other label on an issue starts a run that skips every job.
+Each run asks the gate first and builds one issue at most. One run works at a time: a second waits for it, and GitHub keeps only the newest of those that wait. Any other label, and `agent-ready` from anyone but the owner, starts a run that skips every job.
 
-When you label an issue and nothing happens, the gate's reason is in the log of the newest run: `gh run list --workflow developer.yml`, then `gh run view <run-id> --log`.
+When you label an issue and nothing happens, the gate's reason is in the log of the newest run on `main` that was not skipped: `gh run list --workflow developer.yml --branch main`, then `gh run view <run-id> --log`.
 
 ## What the gate refuses, and why
 
@@ -146,7 +146,7 @@ A run is one start of [developer.yml](../.github/workflows/developer.yml) on `ma
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | **gate**    | Decides whether a run may start, and on which issue. When the answer is no, the other jobs are skipped and the run ends green.                       | No                                                                      |
 | **claim**   | Labels the issue `agent-working`.                                                                                                                    | Labels on issues                                                        |
-| **build**   | The model builds the issue and commits on `agent/issue-<number>-<slug>`. It cannot push.                                                             | No: it can read, and nothing else                                       |
+| **build**   | The model builds the issue and commits on `agent/issue-<number>-<slug>-<run>`. It cannot push.                                                       | No: it can read, and nothing else                                       |
 | **publish** | Reads the commits, runs the guard, and only for a change the guard allows pushes the branch and opens the pull request. Then reports, in every case. | Labels and a comment; the branch and the pull request as the Claude app |
 
 **build.** [scripts/developer-task.ts](../scripts/developer-task.ts) writes the prompt: the role file, this run's facts, and the issue as data, which is its title, its text and the comments its owner wrote. Comments by anyone else are left out, and so is a comment of the owner's that someone else edited; the prompt says how many. Text a reader of the issue does not see (HTML comments, invisible characters) is removed. After reading the issue the script asks the gate again, so an edit made between the gate's decision and the read stops the run. The model then works with a fixed list of tools: it reads, edits files in the checkout, commits, and runs the CI set and the repository's own scripts. It has no web tools, no `gh`, no `git push`, and the job's token can only read. [What the model's job can reach](#what-the-models-job-can-reach) says what that comes to in practice. It ends with a title, a description and a report.

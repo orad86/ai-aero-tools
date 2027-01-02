@@ -68,15 +68,19 @@ export function chooseModel(raw: string | undefined): string {
   );
 }
 
-/** The branch of one run: agent/issue-<n>-<slug>, the slug from the title, ASCII, at most 40 long. */
-export function branchName(issue: number, title: string): string {
+/**
+ * The branch of one run: agent/issue-<n>-<slug>-<run>, the slug from the title, ASCII, at most 40
+ * long. The run makes it new each time: the branch of a closed pull request stays in the
+ * repository, and a second build pushed to it without force would be refused.
+ */
+export function branchName(issue: number, title: string, run = ""): string {
   const slug = title
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 40)
     .replace(/-+$/g, "");
-  return `agent/issue-${issue}-${slug === "" ? "change" : slug}`;
+  return `agent/issue-${issue}-${slug === "" ? "change" : slug}${run === "" ? "" : `-${run}`}`;
 }
 
 // Zero-width and direction characters, the byte order mark, and the Unicode "tag" block, which
@@ -149,12 +153,14 @@ export interface TaskInput {
   role: string;
   /** A value the issue's text cannot contain. Random in a run. */
   boundary: string;
+  /** Digits and dashes that no other run has, for the branch's name. Empty outside Actions. */
+  run?: string;
 }
 
 /** The prompt of one run. Pure. Throws Refused when the text cannot be passed whole. */
 export function buildTask(input: TaskInput): Task {
   const { repo, owner, issue, role, boundary } = input;
-  const branch = branchName(issue.number, issue.title);
+  const branch = branchName(issue.number, issue.title, input.run);
   let removed = 0;
   const visible = (text: string): string => {
     const result = visibleText(text);
@@ -417,6 +423,7 @@ export async function main(
       issue,
       role,
       boundary: unique(),
+      run: [env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT].filter(Boolean).join("-"),
     });
     const line = JSON.stringify({
       ready: true,

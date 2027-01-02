@@ -28,6 +28,7 @@ import {
   type IssueComment,
   type IssueText,
 } from "../../scripts/developer-task";
+import { branchPattern } from "../../scripts/developer-handoff";
 
 // issue-87.json: the answer of GitHub's GraphQL API to this script's own query for issue 87 of
 // orad86/ai-aero-tools, read on 2027-01-01 with `gh api graphql` (only the layout is changed). The owner wrote the
@@ -135,6 +136,14 @@ describe("branchName", () => {
   it("has a slug even when the title has no letter or digit", () => {
     expect(branchName(9, "— ! —")).toBe("agent/issue-9-change");
     expect(branchName(9, "../../main; rm -rf")).toBe("agent/issue-9-main-rm-rf");
+  });
+
+  it("is new for each run, and still a name the publish job accepts", () => {
+    const first = branchName(123456, "word ".repeat(20), "53225418891-1");
+    expect(first).toBe("agent/issue-123456-word-word-word-word-word-word-word-word-53225418891-1");
+    expect(branchName(123456, "word ".repeat(20), "53225418891-2")).not.toBe(first);
+    expect(branchPattern(123456).test(first)).toBe(true);
+    expect(first.length).toBeLessThanOrEqual(80); // the limit in developer-handoff.ts
   });
 });
 
@@ -440,6 +449,15 @@ describe("main", () => {
     expect(result.line).not.toContain("Python MCP SDK");
     expect(result.output).toContain("\nmodel=claude-sonnet-5-6\n");
     expect(result.output).toContain(`Title: ${REAL.title}`);
+  });
+
+  it("names the branch after the run it is in", async () => {
+    const { fetcher } = github({ issue: () => ANSWER_87 });
+    const inRun = { ...env, GITHUB_RUN_ID: "53225418891", GITHUB_RUN_ATTEMPT: "2" };
+    const result = await main(inRun, ["--issue", "87", "--dry-run"], deps(fetcher));
+    const branch = "agent/issue-87-examples-call-the-tools-from-python-53225418891-2";
+    expect(JSON.parse(result.line)).toMatchObject({ branch });
+    expect(result.output).toContain(`You are on the branch \`${branch}\``);
   });
 
   const gateAnswers = (labels: string[], edit: unknown) => {

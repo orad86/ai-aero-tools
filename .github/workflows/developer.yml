@@ -21,8 +21,8 @@ name: Developer
 
 on:
   workflow_dispatch:
-  # Any label on any issue starts a run. The gate job's if lets only agent-ready through, and the
-  # gate itself reads from the issue's history that the owner applied it.
+  # Any label on any issue starts a run. The gate job's if lets only the owner's agent-ready
+  # through, and the gate itself reads from the issue's history who applied it.
   issues:
     types: [labeled]
   # GitHub may start a scheduled run late, or leave one out. Nothing is lost: the next one looks at
@@ -42,12 +42,14 @@ permissions: {}
 
 # One build at a time: a run that may build waits for the one before it. GitHub keeps only one run
 # waiting in a group and cancels the one that waited before, which loses nothing here, because each
-# run looks at every issue. But a run for another label builds nothing and must not take that place,
-# so it gets a group of its own.
+# run looks at every issue. But a run for another label, or for anyone else's agent-ready, builds
+# nothing and must not take that place, so it gets a group of its own.
 concurrency:
   group: >-
     developer-${{ github.event_name == 'pull_request' && github.ref
-    || (github.event_name == 'issues' && github.event.label.name != 'agent-ready' && github.run_id)
+    || (github.event_name == 'issues'
+    && !(github.event.label.name == 'agent-ready' && github.event.sender.login == github.repository_owner)
+    && github.run_id)
     || 'build' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -58,7 +60,7 @@ defaults:
 jobs:
   gate:
     name: Developer gate
-    if: ${{ github.event_name != 'issues' || github.event.label.name == 'agent-ready' }}
+    if: ${{ github.event_name != 'issues' || (github.event.label.name == 'agent-ready' && github.event.sender.login == github.repository_owner) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

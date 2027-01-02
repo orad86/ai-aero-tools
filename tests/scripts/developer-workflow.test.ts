@@ -57,6 +57,8 @@ const BUILD = job("build");
 const PUBLISH = job("publish");
 const ONLY_A_REAL_RUN =
   "${{ contains(fromJSON('[\"workflow_dispatch\", \"issues\", \"schedule\"]'), github.event_name) && github.ref == 'refs/heads/main' && needs.gate.outputs.run == 'true' }}";
+const OWNERS_LABEL =
+  "(github.event.label.name == 'agent-ready' && github.event.sender.login == github.repository_owner)";
 
 describe("when the workflow runs", () => {
   it("starts by hand, on a label, every six hours, or on a pull request", () => {
@@ -68,10 +70,8 @@ describe("when the workflow runs", () => {
     expect(on.match(/cron: .*/g)).toEqual(['cron: "17 */6 * * *"']);
   });
 
-  it("lets a label start the gate only when it is agent-ready", () => {
-    expect(condition(GATE)).toBe(
-      "${{ github.event_name != 'issues' || github.event.label.name == 'agent-ready' }}",
-    );
+  it("lets a label start the gate only when it is agent-ready and the owner applied it", () => {
+    expect(condition(GATE)).toBe(`\${{ github.event_name != 'issues' || ${OWNERS_LABEL} }}`);
     expect(DEFAULTS.readyLabel).toBe("agent-ready");
   });
 
@@ -98,7 +98,7 @@ describe("when the workflow runs", () => {
     const block = TEXT.slice(TEXT.indexOf("\nconcurrency:\n"), TEXT.indexOf("\ndefaults:"));
     expect(block.replace(/\s+/g, " ").trim()).toBe(
       "concurrency: group: >- developer-${{ github.event_name == 'pull_request' && github.ref " +
-        "|| (github.event_name == 'issues' && github.event.label.name != 'agent-ready' && github.run_id) " +
+        `|| (github.event_name == 'issues' && !${OWNERS_LABEL} && github.run_id) ` +
         "|| 'build' }} cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
     );
   });
