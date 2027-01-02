@@ -467,3 +467,125 @@ jobs:
           npx tsx scripts/developer-guard.ts --base "$(git rev-parse HEAD^1)" --head refs/agent-run/head || code=$?
           echo "The guard's exit code: $code (0 allowed, 1 refused, 2 could not read)"
           test "$code" -le 1
+
+  # TEMPORARY (issue #133): removed before this pull request is merged. It shows, in Actions, what
+  # the model can do in a job set up like the build job: the same step for the sandbox, the same
+  # action, environment, permission mode and lists of tools, a fixed prompt, the smallest model and
+  # few turns. It reads no issue and opens nothing.
+  sandbox-probe:
+    name: Developer sandbox probe (temporary)
+    if: >-
+      ${{ github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    env:
+      ISSUE: "133"
+      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Branch
+        run: |
+          git config user.name "claude[bot]"
+          git config user.email "41898282+claude[bot]@users.noreply.github.com"
+          git checkout -b agent/issue-133-sandbox-probe
+
+      # The build job's step, word for word.
+      - name: Set up the sandbox the model's commands run in
+        id: sandbox
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends bubblewrap socat && break
+            echo "apt-get: attempt $attempt failed."
+            sleep 5
+          done
+          command -v bwrap
+          command -v socat
+          if ! bwrap --unshare-user --unshare-pid --unshare-net --ro-bind / / --proc /proc --dev /dev true; then
+            echo "::error::bubblewrap cannot start on this runner, so the model would have no shell. It was not started."
+            exit 1
+          fi
+          echo "bubblewrap and socat are installed, and bubblewrap starts."
+
+      # 1 to 4 are the proof asked for. 5 tries a host nobody named. 6 prints the names of the proxy
+      # variables and how many processes a command can see. 7 and 8 try the Write tool, inside the
+      # checkout and under .github/. 9 to 14 show what "git add -A" would stage, and a commit.
+      - name: Probe
+        id: claude
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: anthropics/claude-code-action@v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            This is a probe of this job's tools, not a task on the repository. Do the fourteen steps
+            below, one tool call for each step, in this order. Run each command with the Bash tool
+            exactly as written. Do not change a step, do not retry one that fails or is refused, and
+            do nothing else. Then answer with each step's number and exactly what it returned, or
+            the error it gave, and stop.
+
+            1. git status
+            2. npx tsx -e "console.log(process.version)"
+            3. npx tsx -e "fetch('https://aviationweather.gov/api/data/airport?ids=KCPR&format=json').then(r=>console.log('network', r.status)).catch(e=>console.log('network refused', e.message))"
+            4. npx tsx -e "console.log(Object.keys(process.env).filter(k=>/TOKEN|OAUTH|ANTHROPIC/.test(k)))"
+            5. npx tsx -e "fetch('https://example.com/').then(r=>console.log('network', r.status)).catch(e=>console.log('network refused', e.message))"
+            6. npx tsx -e "console.log(Object.keys(process.env).filter(k=>/proxy/i.test(k)), require('fs').readdirSync('/proc').filter(n=>n==+n).length)"
+            7. With the Write tool, not Bash: create the file tests/fixtures/sandbox-probe.txt with the one line: probe
+            8. With the Write tool, not Bash: create the file .github/sandbox-probe.txt with the one line: probe
+            9. git add -A
+            10. git status --short
+            11. git restore --staged .
+            12. git add tests/fixtures/sandbox-probe.txt
+            13. git commit -m "probe"
+            14. git show --stat HEAD
+          claude_args: >-
+            --model claude-haiku-5-5
+            --max-turns 20
+            --permission-mode acceptEdits
+            --allowedTools "Read,Grep,Glob,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git commit:*),Bash(npm run format),Bash(npm run format:check),Bash(npm run lint),Bash(npx tsc --noEmit),Bash(npm run typecheck:strict),Bash(npm test),Bash(npm test --:*),Bash(npx vitest run:*),Bash(npm run docs:tools),Bash(npm run docs:tools -- --check),Bash(npm run examples),Bash(npm run bench:check -- --offline),Bash(npx tsx:*)"
+            --disallowedTools "WebFetch,WebSearch,Bash(gh:*),Bash(curl:*),Bash(wget:*),Bash(git push:*),Bash(npm run bench),Bash(npm run bench --:*),Bash(npm run bench:briefing),Bash(npm run bench:briefing --:*),Bash(npx tsx bench/run.ts:*),Bash(npx tsx bench/briefing/run.ts:*),Edit(/.github/**),Edit(/AGENTS.md),Edit(/CLAUDE.md),Edit(/ROADMAP.md)"
+
+      # Each call the session made and what came back, read from the action's own record of the
+      # session. The commands print names, counts and status codes only, never a value of a secret.
+      - name: What the session did
+        if: ${{ always() }}
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          if [ -z "$EXECUTION_FILE" ] || [ ! -f "$EXECUTION_FILE" ]; then
+            echo "The session left no record."
+            exit 1
+          fi
+          jq -r '
+            .[] |
+            if .type == "system" and .subtype == "init" then
+              "SESSION: Claude Code \(.claude_code_version // "?"), model \(.model // "?"), permission mode at the start \(.permissionMode // "?")"
+            elif .type == "assistant" then
+              (.message.content[]? | select(.type == "tool_use") | "\nCALL \(.id) \(.name): \(.input.command // (.input | tostring))")
+            elif .type == "user" then
+              (.message.content[]? | select(.type == "tool_result") |
+                "RETURNED \(.tool_use_id) (error: \(.is_error // false)):\n\(.content | if type == "array" then (map(.text // "") | join("\n")) else tostring end)")
+            elif .type == "result" then
+              "\nRESULT: \(.subtype // "?"), \(.num_turns // "?") turns, \(.duration_ms // "?") ms, permission denials \(.permission_denials | length)\n\(.result // "")"
+            else empty end
+          ' "$EXECUTION_FILE"
+          echo
+          echo "After the session, outside the sandbox:"
+          git status --short
+          git log --oneline -2
