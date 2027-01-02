@@ -108,6 +108,7 @@ The navigation tools answer from bundled data alone, with no network.
 
 - **Contract test** (`tests/tools/generic-contract.test.ts`): tool names follow `<verb>_<noun>` from the closed verb list, and parameters are camelCase with unit suffixes. Descriptions give no workflow commands, and any tool they name is a public tool.
 - **Isolation test** (`tests/tools/isolation.test.ts`): each tool runs alone on its example, with the network failing. It must return the result envelope and call no other tool.
+- **Offline suite:** a test that reaches the network through `fetch` or a socket fails, even when the tool handled the refusal (`tests/setup/offline-network.ts`). Child processes that a test starts are not watched.
 - **Registration test:** the tool count, no instance-bound parameters (`flightId`, `userId`, `sessionId`, `documentId`), and the subpath exports.
 - **Strict checks** on every reviewed folder (`review-scope.json`): strict ESLint (complexity, size and naming limits) and `noUncheckedIndexedAccess` (`npm run typecheck:strict`).
 - **Generated docs:** `npm run docs:tools -- --check` fails CI when [tools-reference.md](tools-reference.md) or the README table is out of date.
